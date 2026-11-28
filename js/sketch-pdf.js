@@ -1,5 +1,5 @@
 // Render the same geometry as the editor; the technical perspective uses Ferro's A3 frame.
-async function ferroSketchPdf(model,angle,brief,files,brand) {
+async function ferroSketchPdf(model,angle,brief,files,brand,review={rows:[],hints:[]}) {
   const {PDFDocument,StandardFonts,rgb}=await import('./vendor/pdf-lib.min.mjs');
   const pdf=await PDFDocument.create();
   pdf.setTitle('Ferro · Byggskisse');
@@ -59,6 +59,77 @@ async function ferroSketchPdf(model,angle,brief,files,brand) {
     box(335.2,262,74.6,24.7,rgb(.90,.93,.96));
     rule(335,262,410,262);text(339,269,'TEGNINGSNR.',8,regular,muted);text(339,281,'F-90.01',23,bold);
   }
+  // Characters outside the standard font's set are replaced, so a room name never breaks the PDF.
+  function safe(font,value) {
+    try {font.encodeText(value);return value;}
+    catch {return [...value].map(ch=>{try {font.encodeText(ch);return ch;} catch {return '?';}}).join('');}
+  }
+  function wrap(font,value,size,max) {
+    const words=safe(font,value).split(' '),lines=[];let line='';
+    for(const word of words) {
+      const next=line?line+' '+word:word;
+      if(line && font.widthOfTextAtSize(next,size)>max) {lines.push(line);line=word;} else line=next;
+    }
+    if(line) lines.push(line);
+    return lines;
+  }
+  // First page: the exterior, the summary table and the open checks in the A3 title-block frame.
+  function summarySheet(picture) {
+    const mm=72/25.4, h=297;
+    const page=pdf.addPage([420*mm,h*mm]);
+    const top=(y)=>(h-y)*mm;
+    const rule=(x,y,xx,yy,thickness=.65,color=ink)=>page.drawLine({start:{x:x*mm,y:top(y)},end:{x:xx*mm,y:top(yy)},thickness,color});
+    const box=(x,y,w,b,color)=>page.drawRectangle({x:x*mm,y:top(y+b),width:w*mm,height:b*mm,color});
+    const text=(x,y,value,size=9,font=regular,color=ink)=>page.drawText(safe(font,value),{x:x*mm,y:top(y),size,font,color});
+    const right=(x,y,value,size=9,font=regular,color=ink)=>{const v=safe(font,value);page.drawText(v,{x:x*mm-font.widthOfTextAtSize(v,size),y:top(y),size,font,color});};
+    const field=(y,name,value)=>{rule(335,y,410,y);text(339,y+5,name,7,regular,muted);text(339,y+13,value,12,bold);};
+    page.drawRectangle({x:20*mm,y:10*mm,width:390*mm,height:277*mm,borderColor:ink,borderWidth:1.15});
+    rule(335,10,335,287);
+    text(25,22,'OPPSUMMERING',16,bold);
+    const w=176*mm;
+    page.drawImage(picture,{x:23*mm,y:top(30)-w*440/720,width:w,height:w*440/720});
+    // Summary table, right of the picture.
+    const tx=205,tw=124;
+    text(tx,30,'AREAL OG ÅPNINGER',9,bold);rule(tx,33,tx+tw,33);
+    let y=39;const lead=5.4,last=282;
+    const rows=review.rows;
+    for(const [i,r] of rows.entries()) {
+      if(y>last-lead && i<rows.length-1) {text(tx,y,'… flere rader under Prosjektopplysninger',8,regular,muted);break;}
+      const size=r.depth?8.5:9.5,font=r.depth?regular:bold;
+      text(tx+r.depth*4,y,r.label,size,font,r.depth?muted:ink);right(tx+tw,y,r.value,size,font,r.depth?muted:ink);
+      rule(tx,y+1.8,tx+tw,y+1.8,.3,rgb(.78,.83,.88));
+      y+=lead;
+    }
+    // Remaining checks, under the picture.
+    const hx=25,hw=170;
+    let hy=146;
+    text(hx,hy,'KONTROLL'+(review.hints.length?' · '+review.hints.length+' merknad'+(review.hints.length===1?'':'er'):''),9,bold);rule(hx,hy+3,hx+hw,hy+3);
+    hy+=9;
+    if(!review.hints.length) text(hx,hy,'Ingen merknader',10);
+    for(const hint of review.hints) {
+      const lines=wrap(regular,hint,9.5,(hw-4)*mm);
+      if(hy+lines.length*4.6>last) {text(hx,hy,'… flere merknader i skissen',8,regular,muted);break;}
+      text(hx,hy,'•',9.5);
+      for(const line of lines) {text(hx+4,hy,line,9.5);hy+=4.6;}
+      hy+=1.6;
+    }
+    if(logo) page.drawImage(logo,{x:352*mm,y:top(48),width:41*mm,height:27*mm});
+    else text(343,35,'FERRO',22,bold);
+    rule(335,56,410,56);text(339,64,'MERKNADER',9,bold);
+    text(339,74,'Arealer er beregnet fra skissen.');
+    text(339,81,'Kontrollen er automatisk og');
+    text(339,88,'erstatter ikke prosjektering.');
+    text(339,95,'Mål kontrolleres på stedet.');
+    box(335,165,75,16,ink);
+    text(339,172,'IDÉSKISSE',12,bold,rgb(1,1,1));
+    text(339,178,'Idéskisse – ikke for bygging',9,regular,rgb(1,1,1));
+    field(181,'PROSJEKT','Byggskisse · '+fmt.format(ferroMassing.enclosedArea(model))+' m²');
+    field(200,'TEGNING','Oppsummering');
+    field(219,'DATO',new Date().toLocaleDateString('nb-NO',{day:'2-digit',month:'2-digit',year:'numeric'}));
+    field(238,'TEGNET','Ferro');
+    box(335.2,262,74.6,24.7,rgb(.90,.93,.96));
+    rule(335,262,410,262);text(339,269,'TEGNINGSNR.',8,regular,muted);text(339,281,'F-00.01',23,bold);
+  }
   function sheet(title) {
     const page=pdf.addPage([width,height]);
     if(logo) page.drawImage(logo,{x:margin,y:height-54,width:57,height:38});
@@ -70,6 +141,7 @@ async function ferroSketchPdf(model,angle,brief,files,brand) {
     return page;
   }
   const views=[
+    {view:'volume',title:'Oppsummering',layer:'shell',summary:true,measurements:false,figureDraft:null},
     {view:'volume',title:'Tegningsvisning',layer:'drawing'},
     ...[['open','Åpen modell']].map(([layer,title])=>({view:'volume',title,layer})),
     ...Object.entries(ferroRooms.titles).filter(([level])=>model.zones.some(z=>ferroRooms.levels(z,model).includes(level)))
@@ -86,8 +158,10 @@ async function ferroSketchPdf(model,angle,brief,files,brand) {
     const url=URL.createObjectURL(blob);
     try {
       const image=new Image();image.src=url;await image.decode();
-      drawing.getContext('2d').drawImage(image,0,0,drawing.width,drawing.height);
+      const ctx=drawing.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,drawing.width,drawing.height);
+      ctx.drawImage(image,0,0,drawing.width,drawing.height);
       const picture=await png(drawing);
+      if(descriptor.summary) {summarySheet(picture);continue;}
       if(descriptor.layer==='drawing') {perspectiveSheet(picture);continue;}
       const page=sheet(descriptor.title);
       const w=width-2*margin,h=w*440/720;
@@ -140,7 +214,7 @@ async function ferroSketchPdf(model,angle,brief,files,brand) {
   }
   const pages=pdf.getPages();
   pages.forEach((page,i)=>{
-    if(i===0) return; // The A3 perspective has its own drawing number in the title block.
+    if(i<2) return; // The A3 summary and perspective have their own drawing numbers in the title block.
     page.drawText('Idéskisse · Ikke i målestokk',{x:margin,y:21,size:10,font:regular,color:muted});
     const count=(i+1)+' / '+pages.length;
     page.drawText(count,{x:width-margin-regular.widthOfTextAtSize(count,10),y:21,size:10,font:regular,color:muted});
