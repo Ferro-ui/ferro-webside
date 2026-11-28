@@ -74,7 +74,7 @@
   function editOpenings() {
     const list=find('[data-opening-list]');list.replaceChildren();
     state.openings.forEach((g,index)=>{
-      const box=document.createElement('fieldset');box.className='opening-group';
+      const box=document.createElement('fieldset');box.className='opening-group';box.dataset.index=index;
       const legend=document.createElement('legend');legend.textContent=ferroOpenings.types[g.type]+' · '+(index+1);box.append(legend);
       for(const [prop,label] of [['count','Antall'],['width','Bredde (m)'],['height','Høyde (m)'],['wall','Fasade']]) {
         const holder=document.createElement('label');holder.textContent=label;
@@ -533,8 +533,97 @@
     drawingModel={...state,figureDraft:preview,activeFigure,measurements,showAxes,zoneGeometry,roomPath,section,layer,level,tilt,selected,placed:openingLayout.placed,elevationWall:field('elevation').value,zones:zones.map((z,i)=>({...z,color:colors[i]}))};
     projection=drawFerroSketch(drawing,drawingModel,view,angle,true);
     renderFramePreview(drawingModel);
+    renderOverview();
     placeHandles();
     drawing.setAttribute('aria-label',find('[data-sheet-title]').textContent+'. '+summary());
+  }
+  // Live summary and checks. Rebuilt only when their text changes, so focus survives re-renders.
+  const overviewBox=find('[data-overview]'), reviewBox=find('[data-review-overview]');
+  let hints=[], overviewKey='', step=1;
+  function tableRows(rows) {
+    const table=document.createElement('table');table.className='summary-table';
+    const body=table.createTBody();
+    for(const r of rows) {
+      const tr=body.insertRow();tr.className='depth-'+r.depth;
+      const th=document.createElement('th');th.scope='row';th.textContent=r.label;
+      const td=document.createElement('td');td.textContent=r.value;
+      tr.append(th,td);
+    }
+    return table;
+  }
+  function overviewParts(rows,list) {
+    const summaryPart=document.createElement('section');summaryPart.className='overview-summary';
+    const h=document.createElement('h3');h.textContent='Oppsummering';
+    summaryPart.append(h,tableRows(rows));
+    const checkPart=document.createElement('section');checkPart.className='overview-checks';
+    const head=document.createElement('h3');head.textContent='Kontroll ';
+    const badge=document.createElement('span');badge.className='check-count';badge.textContent=list.length;
+    badge.setAttribute('aria-label',list.length===1?'1 merknad':list.length+' merknader');
+    head.append(badge);checkPart.append(head);
+    if(!list.length) {
+      const p=document.createElement('p');p.className='check-empty';p.textContent='Ingen merknader';checkPart.append(p);
+    } else {
+      const ul=document.createElement('ul');ul.className='check-list';
+      list.forEach((hint,i)=>{
+        const li=document.createElement('li'),button=document.createElement('button');
+        button.type='button';button.dataset.hint=i;button.className='check-'+hint.level;
+        const tag=document.createElement('em');tag.textContent=ferroChecks.levels[hint.level];
+        const text=document.createElement('span');text.textContent=hint.text;
+        button.append(tag,text);li.append(button);ul.append(li);
+      });
+      checkPart.append(ul);
+    }
+    return [summaryPart,checkPart];
+  }
+  function renderOverview() {
+    const model={...state,zoneGeometry};
+    const o=ferroChecks.overview(model);
+    hints=ferroChecks.run(model,o);
+    const rows=ferroChecks.rows(o), key=JSON.stringify([rows,hints]);
+    find('[data-step="3"]').dataset.count=hints.length || '';
+    if(key===overviewKey) return;
+    overviewKey=key;
+    overviewBox.replaceChildren(...overviewParts(rows,hints));
+    reviewBox.replaceChildren(...overviewParts(rows,hints));
+  }
+  function openHint(hint) {
+    const t=hint.target;
+    if(step!==2) showStep(2,false);
+    toggleTools(true);
+    let focus;
+    if(t.tab==='openings') {
+      setEditor('openings');
+      if(t.wall) {field('elevation').value=t.wall;view='facade';}
+      render();
+      if(t.add) focus=find('[data-opening-add="'+t.add+'"]');
+      else {
+        const group=find('.opening-group[data-index="'+t.group+'"]');
+        if(group) {
+          group.classList.remove('is-flagged');void group.offsetWidth;group.classList.add('is-flagged');
+          focus=group.querySelector('[data-prop="'+(t.prop || 'width')+'"]');
+        }
+      }
+    } else {
+      setEditor('zones');
+      if(t.zones) {find('[data-zones]').closest('details').open=true;buildRoomEditor();view='plan';render();focus=find('[data-zones] select');}
+      else {selected=t.zone;level=t.level;roomPath=t.path;editPlan();focus=field('roomName');}
+    }
+    if(focus) {focus.scrollIntoView({block:'center',behavior:'smooth'});focus.focus({preventScroll:true});}
+  }
+  for(const box of [overviewBox,reviewBox]) box.addEventListener('click',e=>{
+    const button=e.target.closest('[data-hint]');
+    if(button && hints[button.dataset.hint]) openHint(hints[button.dataset.hint]);
+  });
+  // A new size keeps rooms (they are relative) and openings; only openings that no longer fit are narrowed.
+  const dims=()=>({length:state.length,width:state.width,height:state.height});
+  function fitOpenings(before) {
+    const round=n=>Math.max(.01,Math.floor(n*100)/100);
+    for(const g of state.openings) {
+      const span=g.wall.startsWith('side')?'length':'width';
+      const room=state[span]-2*ferroChecks.corner;
+      if(g.count*g.width<=before[span]-2*ferroChecks.corner+1e-8 && g.count*g.width>room+1e-8) g.width=round(Math.max(room,state[span]*.5)/g.count);
+      if(g.height<=before.height+1e-8 && g.height>state.height) g.height=round(g.type==='window'?state.height*.6:state.height);
+    }
   }
   function toggleTools(open,focus=false) {
     const panel=find('#sketch-tools'),button=find('[data-tools-toggle]');
@@ -564,7 +653,7 @@
     if(!editingDimension) return;
     const [prop,name]=editingDimension,input=field(name);
     if(!input.reportValidity()) return;
-    state[prop]=input.valueAsNumber;closeDimension(true);suggestOpenings();update();
+    const before=dims();state[prop]=input.valueAsNumber;closeDimension(true);fitOpenings(before);editOpenings();update();
   }
   find('[data-apply-dimension]').onclick=applyDimension;
   find('[data-cancel-dimension]').onclick=()=>closeDimension(true);
@@ -602,6 +691,7 @@
   }
   new ResizeObserver(placeHandles).observe(drawing);
   function validDimensions() {
+    if(step!==2 && bench.querySelector('input:invalid')) showStep(2,false);
     for (const [,name] of dimensions) {
       if (!field(name).validity.valid) {view='volume';layer='shell';render();startDimension(dimensions.find(d=>d[1]===name)[0]);field(name).reportValidity();return false;}
     }
@@ -772,7 +862,7 @@
     downloadButton.disabled=true;
     downloadStatus.textContent='Lager PDF …';
     try {
-      const blob=await ferroSketchPdf(model,rotation,brief,files,find('.sketch-brand'));
+      const blob=await ferroSketchPdf(model,rotation,brief,files,find('.sketch-brand'),{rows:ferroChecks.rows(ferroChecks.overview(model)),hints:hints.map(h=>ferroChecks.levels[h.level]+': '+h.text)});
       const url=URL.createObjectURL(blob);
       const link=document.createElement('a');link.href=url;link.download='Ferro-byggskisse-'+model.length+'x'+model.width+'.pdf';
       document.body.append(link);link.click();link.remove();
@@ -794,26 +884,48 @@
   if(panel==='tegning') measurements=true;
   if(panel==='bygningsdeler') field('partSide').closest('details').open=true;
   if(panel==='romplan' || panel==='detaljer') {setEditor('zones');view='plan';}
-  const start=find('.sketch-start'), bench=find('.sketch-workbench');
+  // Three steps: 1 the start form, 2 the workspace, 3 review and send. The step lives only in memory.
+  const start=find('.sketch-start'), bench=find('.sketch-workbench'), review=find('[data-review]'), steps=find('.sketch-steps');
   const saved=stored();
   state.purpose=[...start.elements.purpose.options].some(o=>o.value===saved?.purpose)?saved.purpose:'Lager';
-  start.elements.purpose.value=state.purpose;
-  for(const [prop] of dimensions) start.elements.namedItem(prop).value=state[prop];
-  start.onsubmit=e=>{
-    e.preventDefault();
+  function fillStart() {
+    start.elements.purpose.value=state.purpose;
+    for(const [prop] of dimensions) start.elements.namedItem(prop).value=state[prop];
+  }
+  function applyStart() {
+    const before=dims();
     for(const [prop,name] of dimensions){
       state[prop]=start.elements.namedItem(prop).valueAsNumber;
       field(name).value=state[prop];
     }
     state.purpose=start.elements.purpose.value;
-    start.hidden=true;bench.hidden=false;update();
-    find('[data-view=volume]').focus();
-  };
+    fitOpenings(before);editOpenings();update();
+  }
+  function showStep(n,focus=true) {
+    step=n;
+    start.hidden=n!==1;bench.hidden=n!==2;review.hidden=n!==3;
+    root.querySelectorAll('[data-step]').forEach(b=>Number(b.dataset.step)===n?b.setAttribute('aria-current','step'):b.removeAttribute('aria-current'));
+    if(n===1) fillStart();
+    else render();
+    if(n===2) placeHandles();
+    if(n===3) drawFerroSketch(find('[data-review-model]'),{...drawingModel,layer:'shell',measurements:false,figureDraft:null},'volume',angle);
+    if(!focus) return;
+    if(steps.getBoundingClientRect().top<0) steps.scrollIntoView({block:'start'});
+    ({1:start.elements.purpose,2:find('[data-view=volume]'),3:review.querySelector('h3')})[n].focus({preventScroll:true});
+  }
+  function goStep(n) {
+    if(n===step) return;
+    if(step===1 && n>1) {if(!start.reportValidity()) return;applyStart();}
+    else if(step===2 && n===3 && !validDimensions()) return;
+    showStep(n);
+  }
+  root.querySelectorAll('[data-step],[data-step-go]').forEach(b=>b.onclick=()=>goStep(Number(b.dataset.step || b.dataset.stepGo)));
+  start.onsubmit=e=>{e.preventDefault();goStep(2);};
   find('[data-reset-sketch]').onclick=()=>{
     if(!confirm('Slette denne skissen og starte på nytt?')) return;
     try {localStorage.removeItem(key);} catch {}
     location.reload();
   };
-  if(preview){start.hidden=true;bench.hidden=false;}
+  showStep(preview || saved?2:1,false);
   render();document.querySelector('[data-sketch-launch]').hidden=root.hidden=false;
 })();

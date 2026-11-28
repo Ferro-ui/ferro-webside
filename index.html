@@ -79,6 +79,11 @@
         <section class="sketch" id="byggskisse" aria-labelledby="sketch-title" hidden>
           <div class="h26-shell">
             <header class="sketch-head"><h2 id="sketch-title" tabindex="-1">Skisser ditt bygg.</h2><p>Velg leveranse, tegn inn rom og se hallen uten tak. Ta med idéskissen til en samtale med Ferro.</p></header>
+            <nav class="sketch-steps" aria-label="Steg i byggskissen"><ol>
+              <li><button type="button" data-step="1"><b>1</b><span>Mål og type</span></button></li>
+              <li><button type="button" data-step="2"><b>2</b><span>Rom og åpninger</span></button></li>
+              <li><button type="button" data-step="3"><b>3</b><span>Send til Ferro</span></button></li>
+            </ol></nav>
             <form class="sketch-start">
               <h3>Hva skal du bygge?</h3>
               <label>Byggtype<select name="purpose"><option>Lager</option><option>Verksted</option><option>Butikk</option><option>Kontor</option><option>Produksjon</option><option>Annet</option></select></label>
@@ -123,9 +128,9 @@
                 </div></div>
                 <div class="sheet-caption"><span data-sheet-title></span><span data-measure></span></div>
                 <p class="sheet-note" data-gesture></p>
-                <div class="model-footer"><span class="model-area">Grunnflate <strong data-total></strong></span>
-                <div class="sketch-actions"><a href="#kontakt" data-attach>Ta med i forespørsel ↗</a><button type="button" data-download>Last ned komplett PDF ↓</button></div>
-                <div data-pdf-status role="status"></div>
+                <div class="sketch-overview" data-overview></div>
+                <div class="model-footer" data-actions-home><span class="model-area">Grunnflate <strong data-total></strong></span>
+                <button type="button" class="step-next" data-step-go="3">Neste: Send til Ferro →</button>
                 </div>
               </div>
               <div class="sketch-panel" id="sketch-tools" hidden>
@@ -197,6 +202,18 @@
                 <details class="sketch-files"><summary>Egne tegninger</summary><div data-drawing-picker></div></details>
                 <p class="sketch-limits">Idéskisse. Rammeavstand og valg av bæresystem, inkludert eventuelt fagverk, avklares nærmere i tilbudsfasen.</p>
 
+              </div>
+            </div>
+            <div class="sketch-review" data-review hidden>
+              <div class="review-head"><h3 tabindex="-1">Se over og send til Ferro</h3><button type="button" data-step-go="2">← Tilbake til skissen</button></div>
+              <div class="review-body">
+                <svg class="review-model" data-review-model viewBox="0 0 720 440" role="img" aria-label="Bygget sett utenfra"></svg>
+                <div class="sketch-overview" data-review-overview></div>
+              </div>
+              <div class="review-send">
+                <p>Last ned skissen som PDF, eller ta den med i forespørselen nedenfor. Ferro går gjennom merknadene sammen med deg.</p>
+                <div class="sketch-actions"><a href="#kontakt" data-attach>Ta med i forespørsel ↗</a><button type="button" data-download>Last ned komplett PDF ↓</button></div>
+                <div data-pdf-status role="status"></div>
               </div>
             </div>
           </div>
@@ -451,6 +468,7 @@
 <script src="js/sketch-stairs.js"></script>
 <script src="js/sketch-drawing.js"></script>
 <script src="js/sketch-pdf.js"></script>
+<script src="js/sketch-checks.js"></script>
 <script src="js/sketch.js"></script>
 <script src="js/drawings.js"></script>
 <script src="js/inquiry.js"></script>
