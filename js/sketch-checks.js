@@ -49,6 +49,7 @@ const ferroChecks=(()=>{
   function openingChecks(model) {
     const hints=[];
     const label=(g,i)=>ferroOpenings.types[g.type]+' '+(i+1);
+    const limit=ferroOpenings.limits(model);
     for(const wall of Object.keys(ferroOpenings.walls)) {
       const groups=model.openings.map((g,i)=>({g,i})).filter(({g})=>g.wall===wall);
       if(!groups.length) continue;
@@ -62,7 +63,7 @@ const ferroChecks=(()=>{
         hints.push({id:'corner-'+wall,level:'viktig',text:'Åpningene på '+name+' står nærmere enn '+m(corner)+' fra hjørnet eller fra hverandre. Gjør dem smalere eller færre.',target:{tab:'openings',group:groups[0].i,wall}});
       }
       for(const {g,i} of groups) {
-        if(g.height>model.height+eps) hints.push({id:'tall-'+i,level:'viktig',text:label(g,i)+' er høyere enn vegghøyden: '+m(g.height)+' mot '+m(model.height)+'.',target:{tab:'openings',group:i,wall,prop:'height'}});
+        if(g.height>limit[i]+eps) hints.push({id:'tall-'+i,level:'viktig',text:label(g,i)+(wall.startsWith('side')?' er høyere enn vegghøyden: ':' er høyere enn gavlveggen der den står: ')+m(g.height)+' mot '+m(limit[i])+'.',target:{tab:'openings',group:i,wall,prop:'height'}});
         if(g.type==='gate' && g.width<=length+eps && length<g.width+gateMargin-eps) hints.push({id:'gate-'+i,level:'tips',text:label(g,i)+' tar nesten hele '+name+' ('+m(length)+'). Regn med minst '+m(gateMargin)+' vegg ved siden av porten.',target:{tab:'openings',group:i,wall}});
       }
     }

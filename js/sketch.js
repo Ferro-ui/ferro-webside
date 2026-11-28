@@ -618,12 +618,17 @@
   const dims=()=>({length:state.length,width:state.width,height:state.height});
   function fitOpenings(before) {
     const round=n=>Math.max(.01,Math.floor(n*100)/100);
+    const oldLimit=ferroOpenings.limits({...state,...before});
     for(const g of state.openings) {
       const span=g.wall.startsWith('side')?'length':'width';
       const room=state[span]-2*ferroChecks.corner;
       if(g.count*g.width<=before[span]-2*ferroChecks.corner+1e-8 && g.count*g.width>room+1e-8) g.width=round(Math.max(room,state[span]*.5)/g.count);
-      if(g.height<=before.height+1e-8 && g.height>state.height) g.height=round(g.type==='window'?state.height*.6:state.height);
     }
+    // Heights follow the roof profile, so a gate under the gable slope keeps its height while it still fits there.
+    const newLimit=ferroOpenings.limits(state);
+    state.openings.forEach((g,i)=>{
+      if(g.height<=oldLimit[i]+1e-8 && g.height>newLimit[i]+1e-8) g.height=round(g.type==='window'?Math.min(state.height*.6,newLimit[i]):newLimit[i]);
+    });
   }
   function toggleTools(open,focus=false) {
     const panel=find('#sketch-tools'),button=find('[data-tools-toggle]');

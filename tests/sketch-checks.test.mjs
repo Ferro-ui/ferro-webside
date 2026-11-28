@@ -59,6 +59,30 @@ test('opening taller than the wall is important', () => {
   assert.equal(h.target.prop, 'height')
 })
 
+// 8 m gable, 4 m eaves, default ridge rise 1.12 m: the wall is 4 + 1.12 × (1 − |x − 4| / 4) high at x.
+const gate = (width, wall = 'front') => ({type: 'gate', count: 1, width, height: 5, wall})
+const withGate = (width, wall, extra = {}) => sketch({openings: [sketch().openings[0], gate(width, wall)], ...extra})
+
+test('a centred 5 m gate on the gable is fine while both edges clear the slope', () => {
+  // 0.8 m wide: edges at 3.6 and 4.4 m, where the wall is 5.008 m high.
+  assert.ok(!ids(withGate(.8, 'front')).includes('tall-1'))
+})
+
+test('a 5 m gate on the gable is important when an edge pokes through the slope', () => {
+  // 2 m wide: edges at 3 and 5 m, where the wall is only 4.84 m high.
+  const h = hint(withGate(2, 'front'), 'tall-1')
+  assert.equal(h.level, 'viktig')
+  assert.match(h.text, /4,84 m/)
+})
+
+test('the same gate on a long wall is checked against the eaves', () => {
+  assert.ok(ids(withGate(.8, 'sideB')).includes('tall-1'))
+})
+
+test('under a flat roof the gable is checked against the eaves', () => {
+  assert.ok(ids(withGate(.8, 'front', {roof: 'flat'})).includes('tall-1'))
+})
+
 test('gate on a wall shorter than gate + 1 m is a tip', () => {
   const model = sketch({openings: [sketch().openings[0], {type: 'gate', count: 1, width: 7.5, height: 3, wall: 'front'}]})
   assert.equal(hint(model, 'gate-1').level, 'tips')

@@ -25,27 +25,63 @@ const ferroOpenings = (() => {
     }
     return groups;
   }
-  // Distribute the requested widths in a single row on each wall without rescaling.
-  function layout(model) {
-    const placed=[], issues=[];
+  const spanOf=(model,wall)=>wall.startsWith('side')?model.length:model.width;
+  // Roof rise above the eaves, as drawn: the gable uses the ridge rise, a mono roof slopes up towards Langside A.
+  const rise=model=>model.roof==='gable'?ferroRooms.ridgeRise(model):model.roof==='mono'?Math.min(model.width*.14,model.height*.55):0;
+  // Wall height at t metres along the facade, measured the same way the drawing places openings.
+  function wallTop(model,wall,t) {
+    const r=rise(model);
+    if(wall.startsWith('side')) return model.height+(model.roof==='mono' && wall==='sideA'?r:0);
+    const y=Math.min(Math.max(t,0),model.width);
+    return model.height+r*(model.roof==='mono'?y/model.width:model.roof==='gable'?1-Math.abs(2*y/model.width-1):0);
+  }
+  // The roof profile is straight or peaked, so the lowest point over an opening is at one of its side edges.
+  const clearance=(model,wall,a,b)=>Math.min(wallTop(model,wall,a),wallTop(model,wall,b));
+  // Positions in a single row on one wall without rescaling, or null when the widths do not fit.
+  function positions(model,wall) {
+    const groups=model.openings.map((g,i)=>({g,i})).filter(({g})=>g.wall===wall);
+    const span=spanOf(model,wall), used=groups.reduce((n,{g})=>n+g.count*g.width,0);
+    if(!groups.length || used>span+1e-8) return null;
+    const count=groups.reduce((n,{g})=>n+g.count,0), gap=Math.max(0,span-used)/(count+1);
+    const out=[];
+    let start=gap;
+    for(const {g,i} of groups) for(let k=0;k<g.count;k++) {
+      out.push({group:i,start,end:start+g.width});
+      start+=g.width+gap;
+    }
+    return out;
+  }
+  // Highest each group may be: the lowest clear height over all its copies. Groups that do not fit in a row are measured centred on the wall.
+  function limits(model) {
+    const out=model.openings.map(g=>{const a=(spanOf(model,g.wall)-g.width)/2;return clearance(model,g.wall,a,a+g.width);});
     for(const wall of Object.keys(walls)) {
-      const groups=model.openings.filter(g=>g.wall===wall);
-      if(!groups.length) continue;
-      const span=wall.startsWith('side')?model.length:model.width;
-      const used=groups.reduce((n,g)=>n+g.count*g.width,0);
-      if(used>span+1e-8 || groups.some(g=>g.height>model.height)) {
+      const placed=positions(model,wall);
+      if(!placed) continue;
+      const seen=new Set();
+      for(const {group,start,end} of placed) {
+        const c=clearance(model,wall,start,end);
+        out[group]=seen.has(group)?Math.min(out[group],c):c;
+        seen.add(group);
+      }
+    }
+    return out;
+  }
+  function layout(model) {
+    const placed=[], issues=[], limit=limits(model);
+    for(const wall of Object.keys(walls)) {
+      if(!model.openings.some(g=>g.wall===wall)) continue;
+      const row=positions(model,wall);
+      if(!row || row.some(({group})=>model.openings[group].height>limit[group]+1e-8)) {
         issues.push(walls[wall]+' – åpningene får ikke plass i den viste veggflaten.');
         continue;
       }
-      const count=groups.reduce((n,g)=>n+g.count,0), gap=Math.max(0,span-used)/(count+1);
-      let start=gap;
-      for(const g of groups) for(let i=0;i<g.count;i++) {
-        const bottom=g.type==='window'?(model.height-g.height)*.5:0;
-        placed.push({type:g.type,wall,start,end:start+g.width,bottom,top:bottom+g.height});
-        start+=g.width+gap;
+      for(const {group,start,end} of row) {
+        const g=model.openings[group];
+        const bottom=g.type==='window'?Math.max(0,(model.height-g.height)*.5):0;
+        placed.push({type:g.type,wall,start,end,bottom,top:bottom+g.height});
       }
     }
     return {placed,issues};
   }
-  return {walls,types,restore,layout,example};
+  return {walls,types,restore,layout,example,rise,wallTop,clearance,positions,limits};
 })();

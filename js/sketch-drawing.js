@@ -13,7 +13,7 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
   const nearY = Math.cos(angle) >= 0 ? width : 0;
   const gableX = elevationWall === 'back' ? length : 0;
   const isSide = elevationWall.startsWith('side');
-  const rise=roof==='gable'?ferroRooms.ridgeRise(model):roof==='mono'?Math.min(width*.14,height*.55):0;
+  const rise=ferroOpenings.rise(model);
   const top = y => height + rise * (roof === 'mono' ? y / width : 1 - Math.abs(2 * y / width - 1));
   const folds = roof === 'gable' ? [0, width / 2, width] : [0, width];
   const art = document.createDocumentFragment();
