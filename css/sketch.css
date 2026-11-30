@@ -326,3 +326,8 @@
   .placing-note{font-size:.8rem}
 }
 @media(max-width:760px){.sketch-panel.has-selection{max-height:min(46vh,420px)}}
+.inspector-group>summary{list-style:none;justify-content:space-between;gap:10px}
+.inspector-group>summary::-webkit-details-marker{display:none}
+.inspector-group>summary::after{content:'+';flex:none;width:24px;text-align:center;font:400 1.35rem/1 Arial,sans-serif;color:#4577ad}
+.inspector-group[open]>summary::after{content:'−'}
+.inspector-group.sketch-files{margin:0;padding:4px 0}
