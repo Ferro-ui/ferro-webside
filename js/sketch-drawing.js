@@ -231,6 +231,8 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
   }
   const formatArea=new Intl.NumberFormat('nb-NO',{maximumFractionDigits:1});
   let roomOutline=null;
+  // In the open 3D model every floor is a room hit area. Floors are painted bottom up, so the topmost visible floor wins.
+  const roomPick=interactive && studio && layer==='open';
   function drawFloor(zone,i,floor,interior,edges) {
     if(!ferroRooms.levels(zone,model).includes(floor)) return;
     const band=height/model.stories;
@@ -242,7 +244,7 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
     for(const [j,cell] of cells.entries()) {
       const a=x0+cell.x*span, b=a+span*cell.w, lo=y0+cell.y*depth, hi=lo+cell.h*depth;
       const corners=[p(a,lo,z),p(b,lo,z),p(b,hi,z),p(a,hi,z)];
-      const chosen=interactive && plan && selection?.kind==='room' && selection.zone===i && selection.level===floor && selection.path===cell.path;
+      const chosen=interactive && (plan || roomPick) && selection?.kind==='room' && selection.zone===i && selection.level===floor && selection.path===cell.path;
       const fill=upperColors[floor] || zone.color;
       if(chosen) roomOutline=corners;
       if(interior && floor!=='ground') {
@@ -253,7 +255,7 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
       const slab=face(corners,fill,'#374f59',1.8);
       slab.dataset.floor=floor;
       if(plan) tag(slab,cell.path);
-      if(plan && interactive) {
+      if(interactive && (plan || roomPick)) {
         const name=cell.node.name.trim() || zone.name;
         for(const [k,v] of Object.entries({tabindex:0,role:'button','aria-label':'Rom '+name+', '+ferroRooms.titles[floor],'data-key':'r:'+i+':'+floor+':'+cell.path})) slab.setAttribute(k,v);
       }
@@ -595,6 +597,7 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
     arrival=540;
     for(const y of folds) steel(p(0,y,top(y)),p(length,y,top(y)));
   } else if(layer==='open') {
+    const openStart=art.childNodes.length;
     face([p(0,0),p(length,0),p(length,width),p(0,width)],'#e6ebf0');
     const indices=zones.map((_,i)=>i);
     indices.sort((a,b)=>{
@@ -621,6 +624,13 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
       }
       drawStairs(floor);
       if(floor===model.section) break;
+    }
+    // Only floors take clicks: walls, stairs and figures let them through, the rest of the picture rotates the model.
+    if(roomPick) for(const node of [...art.childNodes].slice(openStart)) if(!node.dataset?.key) node.setAttribute('pointer-events','none');
+    if(roomOutline) {
+      const tint=face(roomOutline,navy,'none');
+      tint.setAttribute('fill-opacity',.16);tint.setAttribute('pointer-events','none');tint.dataset.selection='';
+      outline(roomOutline);
     }
     if(roof==='gable' && ['all','loft'].includes(model.section)) {
       for(const x of [0,length]) {

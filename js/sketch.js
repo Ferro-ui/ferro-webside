@@ -224,6 +224,7 @@
     };
   }
   // The selected room: inspector fields, split, delete, rename and the row tool all work on it.
+  const openModel=()=>view==='volume' && layer==='open';
   function selectedRoom() {
     if(sel?.kind!=='room') return null;
     const zone=state.zones[sel.zone];
@@ -233,7 +234,11 @@
   }
   function selectRoom(zone,lvl,path,focus) {
     sel={kind:'room',zone,level:lvl,path};selected=zone;level=lvl;roomPath=path;placing=null;
-    if(view!=='plan') view='plan';
+    // The open 3D model keeps the room in view: a floor cut away by the section brings all floors back.
+    if(openModel()) {
+      const floors=Object.keys(ferroRooms.titles);
+      if(section!=='all' && floors.indexOf(lvl)>floors.indexOf(section)) section='all';
+    } else view='plan';
     buildRoomEditor();render();showInspector(focus);
   }
   field('roomName').oninput=e=>{
@@ -277,6 +282,7 @@
   root.querySelectorAll('[data-level]').forEach(b=>b.onclick=()=>{if(sel?.kind==='room') clearSelection(false);changeLevel(b.dataset.level);});
   root.querySelectorAll('[data-layer]').forEach(b=>b.onclick=()=>{
     layer=b.dataset.layer;
+    if(sel?.kind==='room' && !openModel()) clearSelection(false);
     render();
   });
   function buildRows() {
@@ -495,7 +501,7 @@
     find('[data-rotate]').hidden=view!=='volume';
     find('[data-sheet-title]').textContent={volume:{shell:'Utvendig',open:'Åpen modell',steel:''}[layer],plan:ferroRooms.titles[level],facade:selectedText('elevation')}[view];
     find('[data-measure]').textContent=[state.length,state.width,state.height].map(n=>fmt.format(n)).join(' × ')+' m';
-    find('[data-gesture]').textContent=placing?'Trykk på en vegg for å plassere '+ferroOpenings.types[placing].toLowerCase()+'en. Esc avbryter.':sel?.kind==='opening' && view!=='plan'?'Dra åpningen langs veggen for å flytte den.'+(phone.matches?'':' Piltastene flytter 0,1 m. Esc fjerner valget.'):sel?.kind==='room'?'Dra en skillevegg for å endre størrelsen. Dobbeltklikk eller hold på rommet for å gi det nytt navn.':{volume:layer==='steel'?find('[data-bay-note]').textContent:'Trykk på et vindu eller en dør for å endre det, eller på et mål for å endre bygget. Dra modellen for å rotere.',plan:level==='loft'?'Loftrommet er sentrert under mønet. Dra en kant for å endre bredde eller lengde.':level==='deck'?'Dra krysset for å flytte mesaninen. Dra i kanten for å endre størrelsen.':'Trykk på et rom for å endre det. Dra en hel sone mot en kant av en annen sone for å plassere den der.',facade:'Trykk på en åpning for å endre den, eller dra den langs veggen.'}[view];
+    find('[data-gesture]').textContent=placing?'Trykk på en vegg for å plassere '+ferroOpenings.types[placing].toLowerCase()+'en. Esc avbryter.':sel?.kind==='opening' && view!=='plan'?'Dra åpningen langs veggen for å flytte den.'+(phone.matches?'':' Piltastene flytter 0,1 m. Esc fjerner valget.'):sel?.kind==='room' && view!=='plan'?'Dra modellen for å rotere. Dobbeltklikk eller hold på rommet for å gi det nytt navn.':sel?.kind==='room'?'Dra en skillevegg for å endre størrelsen. Dobbeltklikk eller hold på rommet for å gi det nytt navn.':{volume:layer==='steel'?find('[data-bay-note]').textContent:layer==='open'?'Trykk på et rom for å endre det. Dra modellen for å rotere.':'Trykk på et vindu eller en dør for å endre det, eller på et mål for å endre bygget. Dra modellen for å rotere.',plan:level==='loft'?'Loftrommet er sentrert under mønet. Dra en kant for å endre bredde eller lengde.':level==='deck'?'Dra krysset for å flytte mesaninen. Dra i kanten for å endre størrelsen.':'Trykk på et rom for å endre det. Dra en hel sone mot en kant av en annen sone for å plassere den der.',facade:'Trykk på en åpning for å endre den, eller dra den langs veggen.'}[view];
 
     const preview=figureUI();
     const focusKey=drawing.contains(document.activeElement)?document.activeElement.dataset.key:'';
@@ -820,7 +826,7 @@
   };
   renameBox.onblur=()=>closeRename(true);
   drawing.ondblclick=e=>{
-    const room=view==='plan' && e.target.closest('[data-key^="r:"]');
+    const room=(view==='plan' || openModel()) && e.target.closest('[data-key^="r:"]');
     if(room) {selectKey(room.dataset.key);startRename();}
   };
   // Keyboard: Tab reaches openings and rooms, Enter selects, Esc deselects, Delete removes, arrows move an opening.
@@ -920,7 +926,7 @@
   }
   root.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{
     view=b.dataset.view;
-    if(sel?.kind==='room' && view!=='plan') clearSelection(false);
+    if(sel?.kind==='room' && view!=='plan' && !openModel()) clearSelection(false);
     if(sel?.kind==='opening' && view==='facade') field('elevation').value=state.openings[sel.group].wall;
     render();
   });
@@ -994,7 +1000,20 @@
           selectRoom(d.zone,level,d.from);startRename();
         },550);
       } else drag={id:e.pointerId,kind:'tap',x:e.clientX,y:e.clientY};
-    } else drag={id:e.pointerId,kind:'orbit',x:e.clientX,y:e.clientY,angle,tilt};
+    } else {
+      drag={id:e.pointerId,kind:'orbit',x:e.clientX,y:e.clientY,angle,tilt};
+      // A floor in the open model: a tap selects the room, a hold renames it, a drag still rotates.
+      const room=openModel() && e.target.closest('[data-key^="r:"]');
+      if(room) {
+        drag.room=room.dataset.key;
+        drag.timer=setTimeout(()=>{
+          const d=drag;
+          if(!d || d.room!==room.dataset.key || d.far) return;
+          drag=null;drawing.releasePointerCapture(d.id);
+          selectKey(d.room);startRename();
+        },550);
+      }
+    }
     e.preventDefault();
     drawing.setPointerCapture(e.pointerId);drawing.classList.add('dragging');
   };
@@ -1033,6 +1052,10 @@
     }
     if(drag.kind==='tap') {if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>5) drag.moved=true;return;}
     if(drag.kind==='orbit' && Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>4) drag.moved=true;
+    if(drag.kind==='orbit' && drag.room && !drag.far) {
+      if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<=6) return;
+      drag.far=true;clearTimeout(drag.timer);
+    }
     if(drag.kind==='figure') {
       const {entry,origin,points,vertex}=drag;
       const now=figurePoint(e,entry.box),clamp=v=>Math.min(1,Math.max(0,v));
@@ -1086,6 +1109,11 @@
   };
   drawing.onpointerup=e=>{
     if(!drag || drag.id!==e.pointerId) return;
+    if(drag.kind==='orbit' && drag.room && !drag.far) {
+      const key=drag.room;clearTimeout(drag.timer);
+      drag=null;drawing.releasePointerCapture(e.pointerId);drawing.classList.remove('dragging');
+      selectKey(key);return;
+    }
     if((drag.kind==='tap' || drag.kind==='orbit') && !drag.moved && sel) {clearSelection();return;}
     if(drag.kind!=='room') return;
     clearTimeout(drag.timer);
