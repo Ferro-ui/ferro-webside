@@ -270,3 +270,4 @@
 @media(max-width:450px){.sketch-overview section{padding:10px}.sketch .step-next{width:100%;margin-left:0}.review-head{padding:10px}.review-send{padding:10px}}
 .review-head h3:focus{outline:none}
 .review-model{width:min(100%,560px)}
+@media(max-width:400px){.sketch-layer{flex-wrap:nowrap;gap:3px;padding-inline:6px;}.sketch-layer button{flex:0 1 auto;min-width:0;padding-inline:6px;font-size:.84rem;letter-spacing:.01em;white-space:nowrap;}}
