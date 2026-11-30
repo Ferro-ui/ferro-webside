@@ -63,7 +63,7 @@
   let zoneGeometry,figureDraft=null,activeFigure='',figureMessage='';
   let layer='shell', level='ground', selected=0, tilt=.49;
   function persist() { if(preview) return; try {localStorage.setItem(key,JSON.stringify(state));} catch {} }
-  let view='volume', angle=-.64, editor='form', projection, drag=null;
+  let view='volume', angle=-.64, projection, drag=null;
   let rows=[], roomPath='', section='all';
   field('stories').value=state.stories;
   for (const [prop,name] of dimensions) field(name).value=state[prop];
@@ -71,56 +71,15 @@
   for(const [v,label] of Object.entries(ferroOpenings.walls)) field('elevation').add(new Option(label,v));
   field('elevation').onchange=()=>render();
   let openingLayout, drawingModel;
-  function editOpenings() {
-    const list=find('[data-opening-list]');list.replaceChildren();
-    state.openings.forEach((g,index)=>{
-      const box=document.createElement('fieldset');box.className='opening-group';box.dataset.index=index;
-      const legend=document.createElement('legend');legend.textContent=ferroOpenings.types[g.type]+' · '+(index+1);box.append(legend);
-      for(const [prop,label] of [['count','Antall'],['width','Bredde (m)'],['height','Høyde (m)'],['wall','Fasade']]) {
-        const holder=document.createElement('label');holder.textContent=label;
-        const input=document.createElement(prop==='wall'?'select':'input');input.dataset.prop=prop;
-        if(prop==='wall'){
-          for(const [v,name] of Object.entries(ferroOpenings.walls)) input.add(new Option(name,v));
-        } else {
-          const count=prop==='count';input.type='number';input.min=count?1:.01;input.max=count?999:200;input.step=count?1:.01;input.required=true;
-        }
-        input.value=g[prop];
-        input.addEventListener(prop==='wall'?'change':'input',()=>{
-          if(!input.validity.valid) return;
-          g[prop]=prop==='wall'?input.value:input.valueAsNumber;
-          field('elevation').value=g.wall;view='facade';update();
-        });
-        holder.append(input);box.append(holder);
-      }
-      const remove=document.createElement('button');remove.type='button';remove.textContent='Fjern';
-      remove.setAttribute('aria-label','Fjern '+legend.textContent);
-      remove.onclick=()=>{state.openings.splice(index,1);editOpenings();update();find('[data-opening-add]').focus();};
-      box.append(remove);list.append(box);
-    });
-  }
-  root.querySelectorAll('[data-opening-add]').forEach(button=>button.onclick=()=>{
-    if(!validDimensions()) return;
-    const g=ferroOpenings.example(button.dataset.openingAdd);g.wall=field('elevation').value;state.openings.push(g);
-    editOpenings();view='facade';update();find('[data-opening-list]').lastElementChild.querySelector('input').select();
-  });
-  editOpenings();
+  for(const [v,label] of Object.entries(ferroOpenings.walls)) field('opWall').add(new Option(label,v));
+  // What is selected on the model: null, {kind:'opening',group,copy} or {kind:'room',zone,level,path}.
+  let sel=null, placing=null;
   function zoneLabel(z) {return z.layouts[level].name?.trim() || z.name;}
-  function refreshTargets() {
-    const target=field('zoneTarget'), prev=target.value;
-    target.replaceChildren(...state.zones.flatMap((z,i)=>i===selected?[]:[new Option((i+1)+'. '+zoneLabel(z),i)]));
-    if([...target.options].some(o=>o.value===prev)) target.value=prev;
-    find('[data-placement]').hidden=state.zones.length<2;
-    find('[data-placed]').textContent='';
-  }
   function place(source,target,side) {
     if(source===target || !state.zones[target]) return;
     state.zoneTree=ferroZones.place(state.zoneTree,source,target,side);
-    selected=source;roomPath='';setEditor('zones');editPlan();
-    field('zoneTarget').value=target;
-    const words={above:'over',below:'under',left:'til venstre for',right:'til høyre for'};
-    find('[data-placed]').textContent=zoneLabel(state.zones[source])+' er plassert '+words[side]+' '+zoneLabel(state.zones[target])+'.';
+    selected=source;roomPath='';editPlan();
   }
-  root.querySelectorAll('[data-place]').forEach(b=>b.onclick=()=>place(selected,Number(field('zoneTarget').value),b.dataset.place));
   function zoneArea(z) {return fmt.format(state.length*state.width*z.share/100)+' m²';}
   const selectedText=name=>field(name).selectedOptions[0].text;
   function heightDescription(zone){
@@ -135,7 +94,9 @@
       ...(state.roof==='gable'?['Fra raft til møne · '+fmt.format(ferroRooms.ridgeRise(state))+' m']:[]),
       'Forespørsel: '+(state.scope.join(', ') || 'Avklares'),
       (state.cold?'Uisolert':'Isolert')+' bygg · '+selectedText('wall')+' · '+selectedText('cover'),
-      ...state.openings.map(g=>ferroOpenings.types[g.type]+' · '+g.count+' stk. · '+fmt.format(g.width)+' × '+fmt.format(g.height)+' m · '+ferroOpenings.walls[g.wall]),
+      ...state.openings.map(g=>ferroOpenings.types[g.type]+' · '+g.count+' stk. · '+fmt.format(g.width)+' × '+fmt.format(g.height)+' m · '+ferroOpenings.walls[g.wall]+
+        (Number.isFinite(g.x)?' · '+fmt.format(Math.round(ferroOpenings.fromLeft(state,g.wall,g.x,g.width)*100)/100)+' m fra venstre hjørne':'')+
+        (Number.isFinite(g.sill)?' · brystning '+fmt.format(g.sill)+' m':'')),
       ...(openingLayout?.issues || [])
     ];
     for(const part of ferroMassing.parts(state)){
@@ -223,20 +184,8 @@
     find('[data-loft-insulation]').hidden=!z.loft;field('loftInsulation').value=z.loftInsulation;
     field('mezzanine').checked=z.mezzanine;find('[data-deck-position]').hidden=!z.mezzanine;
     find('[data-depth]').hidden=!z.mezzanine;
-    refreshTargets();
-    const tree=z.layouts[level], cells=ferroRooms.cells(tree);
-    const cell=cells.find(c=>c.path===roomPath) || cells[0];
-    roomPath=cell.path;
-    field('activeRoom').replaceChildren(...cells.map((c,i)=>new Option((i+1)+'. '+(c.node.name || z.name),c.path)));
-    field('activeRoom').value=roomPath;
-    field('roomName').value=cell.node.name;field('roomName').placeholder=z.name;
-    find('[data-room-boundary]').hidden=!roomPath;
-    field('cutPath').replaceChildren();
-    for(let depth=roomPath.length;depth>0;depth--) {
-      const path=roomPath.slice(0,depth), node=ferroRooms.parent(tree,path);
-      field('cutPath').add(new Option('Deling '+depth+' · '+(node.axis==='x'?'lengderetning':'bredderetning'),path));
-    }
-    if(roomPath) field('cut').value=Math.round(100*ferroRooms.parent(tree,roomPath).ratio);
+    const cells=ferroRooms.cells(z.layouts[level]);
+    if(!cells.some(c=>c.path===roomPath)) roomPath=cells[0].path;
     const floors=Object.keys(ferroRooms.titles).filter(f=>state.zones.some(zone=>ferroRooms.levels(zone,state).includes(f)));
     if(section!=='all' && !floors.includes(section)) section='all';
     field('cutFloor').replaceChildren(new Option('Alle nivåer','all'),...floors.map(f=>new Option(ferroRooms.titles[f],f)));
@@ -252,7 +201,7 @@
   field('roomZone').onchange=e=>{selected=Number(e.target.value);roomPath='';editPlan();};
   field('loft').onchange=e=>{state.zones[selected].loft=e.target.checked;level=e.target.checked?'loft':'ground';roomPath='';editPlan();};
   find('[data-add-loft]').onclick=()=>{
-    setEditor('zones');toggleTools(true);
+    openGroup('zones');
     state.zones[selected].loft=true;level='loft';roomPath='';editPlan();
   };
   for(const key of ['loftWidth','loftLength']){
@@ -274,40 +223,58 @@
       view='plan';update();
     };
   }
-  field('activeRoom').onchange=e=>{roomPath=e.target.value;editPlan();};
+  // The selected room: inspector fields, split, delete, rename and the row tool all work on it.
+  function selectedRoom() {
+    if(sel?.kind!=='room') return null;
+    const zone=state.zones[sel.zone];
+    if(!zone || !ferroRooms.levels(zone,state).includes(sel.level)) return null;
+    const cell=ferroRooms.cells(zone.layouts[sel.level]).find(c=>c.path===sel.path);
+    return cell?{zone,cell,tree:zone.layouts[sel.level],surface:ferroRooms.surface({...state,zoneGeometry},sel.zone,sel.level)}:null;
+  }
+  function selectRoom(zone,lvl,path,focus) {
+    sel={kind:'room',zone,level:lvl,path};selected=zone;level=lvl;roomPath=path;placing=null;
+    if(view!=='plan') view='plan';
+    buildRoomEditor();render();showInspector(focus);
+  }
   field('roomName').oninput=e=>{
-    activeCell().node.name=e.target.value;
-    const select=field('activeRoom');
-    select.selectedOptions[0].text=(select.selectedIndex+1)+'. '+(e.target.value || state.zones[selected].name);
-    field('roomZone').selectedOptions[0].text=(selected+1)+'. '+zoneLabel(state.zones[selected]);
+    const r=selectedRoom();if(!r) return;
+    r.cell.node.name=e.target.value;update();
+  };
+  field('roomUse').onchange=e=>{
+    const r=selectedRoom();if(!r || !names.includes(e.target.value)) return;
+    r.zone.name=e.target.value;buildRows();update();
+  };
+  for(const [name,axis] of [['roomW','x'],['roomD','y']]) field(name).onchange=e=>{
+    const r=selectedRoom();if(!r || !e.target.validity.valid) return;
+    const now=axis==='x'?r.surface.w*r.cell.w:r.surface.h*r.cell.h;
+    if(!ferroRooms.resize(r.tree,sel.path,axis,e.target.valueAsNumber/now)) e.target.value=fmt2(now);
     update();
   };
+  function splitRoom(axis) {
+    const r=selectedRoom();if(!r) return;
+    ferroRooms.replace(r.zone,sel.level,sel.path,ferroRooms.split(axis,.5,r.cell.node,ferroRooms.leaf('Nytt rom')));
+    selectRoom(sel.zone,sel.level,sel.path+'1');persist();
+  }
+  root.querySelectorAll('[data-split]').forEach(b=>b.onclick=()=>splitRoom(b.dataset.split));
+  function deleteRoom() {
+    const r=selectedRoom();if(!r) return;
+    if(sel.path) {const next=ferroRooms.merge(r.zone,sel.level,sel.path);selectRoom(sel.zone,sel.level,ferroRooms.cells(r.zone.layouts[sel.level]).find(c=>c.path.startsWith(next)).path);persist();return;}
+    if(state.zones.length>1 && sel.level==='ground') {removeZone(sel.zone);clearSelection();return;}
+  }
+  find('[data-room-delete]').onclick=deleteRoom;
   field('rowCount').onchange=buildRoomEditor;
-  field('cutPath').onchange=e=>{field('cut').value=Math.round(100*ferroRooms.parent(state.zones[selected].layouts[level],e.target.value).ratio);};
-  field('cut').oninput=e=>{ferroRooms.parent(state.zones[selected].layouts[level],field('cutPath').value).ratio=Number(e.target.value)/100;update();};
-  field('cutFloor').onchange=e=>{section=e.target.value;render();};
-  find('[data-merge]').onclick=()=>{
-    const z=state.zones[selected], parent=ferroRooms.parent(z.layouts[level],roomPath);
-    const other=parent.children[roomPath.endsWith('1')?0:1];roomPath=roomPath.slice(0,-1);
-    ferroRooms.replace(z,level,roomPath,other);editPlan();
-  };
-  root.querySelectorAll('[data-split]').forEach(b=>b.onclick=()=>{
-    const node=ferroRooms.split(b.dataset.split,.5,activeCell().node,ferroRooms.leaf('Nytt rom'));
-    ferroRooms.replace(state.zones[selected],level,roomPath,node);
-    roomPath+='1';editPlan();field('roomName').select();
-  });
   find('[data-row]').onclick=()=>{
+    const r=selectedRoom();if(!r) return;
     const side=field('rowWall').value, count=Number(field('rowCount').value);
-    const node=ferroRooms.wallRow(side,count,activeCell().node.name);
-    ferroRooms.replace(state.zones[selected],level,roomPath,node);
-    roomPath+=(side==='front' || side==='sideB'?'0':'1')+'0';editPlan();
+    ferroRooms.replace(r.zone,sel.level,sel.path,ferroRooms.wallRow(side,count,r.cell.node.name));
+    selectRoom(sel.zone,sel.level,sel.path+(side==='front' || side==='sideB'?'0':'1')+'0');persist();
   };
   function changeLevel(value) {
     if(!ferroRooms.levels(state.zones[selected],state).includes(value)) selected=state.zones.findIndex(z=>ferroRooms.levels(z,state).includes(value));
     if(selected<0) {selected=0;value='ground';}
-    level=value;roomPath='';view='plan';buildRoomEditor();render();
+    level=value;roomPath='';view='plan';placing=null;buildRoomEditor();render();
   }
-  root.querySelectorAll('[data-level],[data-room-level]').forEach(b=>b.onclick=()=>changeLevel(b.dataset.level || b.dataset.roomLevel));
+  root.querySelectorAll('[data-level]').forEach(b=>b.onclick=()=>{if(sel?.kind==='room') clearSelection(false);changeLevel(b.dataset.level);});
   root.querySelectorAll('[data-layer]').forEach(b=>b.onclick=()=>{
     layer=b.dataset.layer;
     render();
@@ -333,10 +300,7 @@
       const remove=row.querySelector('button');
       remove.hidden=zones.length===1;
       remove.setAttribute('aria-label','Fjern sone '+(i+1));
-      remove.onclick=()=>{
-        zones[i===0?1:i-1].share+=z.share; state.zoneTree=ferroZones.remove(state.zoneTree,i,true);zones.splice(i,1);selected=Math.max(0,selected-(i<=selected?1:0));
-        buildRows();update();rows[Math.min(i,zones.length-1)].select.focus();
-      };
+      remove.onclick=()=>{removeZone(i);clearSelection(false);rows[Math.min(i,zones.length-1)].select.focus();};
       let range;
       if (i<zones.length-1) {
         range=document.createElement('input'); range.type='range'; range.min=5;
@@ -350,6 +314,11 @@
       return {range,select,output:row.querySelector('output')};
     });
     find('[data-add]').disabled=zones.length>=5;buildRoomEditor();
+  }
+  function removeZone(i) {
+    const zones=state.zones,z=zones[i];
+    zones[i===0?1:i-1].share+=z.share; state.zoneTree=ferroZones.remove(state.zoneTree,i,true);zones.splice(i,1);selected=Math.max(0,selected-(i<=selected?1:0));
+    roomPath='';buildRows();update();
   }
   find('[data-add]').onclick=()=>{
     const zones=state.zones;
@@ -429,10 +398,10 @@
     const pt=sheetPoint(e);
     return [((pt.x-projection.left)/projection.scale-box.x)/box.w,((pt.y-projection.top)/projection.scale-box.y)/box.h];
   }
-  function setEditor(value) {
-    editor=value;
-    root.querySelectorAll('[data-pane]').forEach(p=>p.hidden=p.dataset.pane!==editor);
-    root.querySelectorAll('[data-edit]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.edit===editor));
+  // Opens one of the building groups in the inspector (nothing selected).
+  function openGroup(name) {
+    if(sel) clearSelection(false);
+    find('[data-group="'+name+'"]').open=true;toggleTools(true);
   }
   const framePreview=document.querySelector('[data-frame-preview]');
   let lastFrame='';
@@ -478,8 +447,10 @@
     const status=find('[data-opening-status]');
     status.hidden=!openingLayout.issues.length;
     status.textContent=openingLayout.issues.join(' ')+(status.hidden?'':' Målene følger forespørselen. Juster antall, mål eller fasade for å vise dem.');
+    if(sel?.kind==='opening' && !state.openings[sel.group]) sel=null;
+    if(sel?.kind==='room' && !selectedRoom()) sel=null;
     find('[data-elevation]').hidden=view!=='facade';
-    const z=zones[selected], cell=activeCell(), box=zoneGeometry.boxes[selected];
+    const z=zones[selected], box=zoneGeometry.boxes[selected];
     find('[data-depth] output').textContent=fmt.format(box.h*z.depth/100)+' m ('+z.depth+' %)';
     const zoneWidth=box.w;
     field('deckDepth').value=z.depth;field('deckLength').value=z.deckLength;
@@ -489,15 +460,12 @@
     find('[data-deck-length]').textContent=fmt.format(zoneWidth*z.deckLength/100)+' m';
     find('[data-deck-x]').textContent=fmt.format(zoneWidth*z.deckX/100)+' m';
     find('[data-deck-y]').textContent=fmt.format(box.h*z.deckY/100)+' m';
-    const floorBox=ferroRooms.surface({...state,zoneGeometry},selected,level);
-    const roomWidth=floorBox.w*cell.w, roomDepth=floorBox.h*cell.h;
     const loft=z.loft && state.roof==='gable'?ferroRooms.surface({...state,zoneGeometry},selected,'loft'):null;
     if(loft){
       field('loftWidth').value=z.loftWidth;field('loftLength').value=z.loftLength;
       find('[data-loft-width]').textContent=fmt.format(loft.h)+' m';
       find('[data-loft-length]').textContent=fmt.format(loft.w)+' m';
     }
-    find('[data-room-size]').textContent=fmt.format(roomWidth)+' × '+fmt.format(roomDepth)+' m · '+fmt.format(roomWidth*roomDepth)+' m²';
     find('[data-rise]').hidden=state.roof!=='gable';field('ridgeRise').placeholder=fmt.format(ferroRooms.ridgeRise(state))+' (skisse)';
     find('[data-section-tools]').hidden=view!=='volume' || layer!=='open';
     find('[data-model-tools]').hidden=view!=='volume';find('[data-plan-tools]').hidden=view!=='plan';
@@ -519,22 +487,26 @@
       find('[data-add-loft]').setAttribute('aria-label','Legg til loftrom i '+zoneLabel(z));
     }
     root.querySelectorAll('[data-layer]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.layer===layer));
-    root.querySelectorAll('[data-room-level],[data-level]').forEach(b=>{
-      const value=b.dataset.roomLevel || b.dataset.level;b.setAttribute('aria-pressed',value===level);
-      b.hidden=!(b.dataset.roomLevel?ferroRooms.levels(z,state).includes(value):zones.some(zone=>ferroRooms.levels(zone,state).includes(value)));
+    root.querySelectorAll('[data-level]').forEach(b=>{
+      const value=b.dataset.level;b.setAttribute('aria-pressed',value===level);
+      b.hidden=!zones.some(zone=>ferroRooms.levels(zone,state).includes(value));
     });
     root.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===view));
     find('[data-rotate]').hidden=view!=='volume';
     find('[data-sheet-title]').textContent={volume:{shell:'Utvendig',open:'Åpen modell',steel:''}[layer],plan:ferroRooms.titles[level],facade:selectedText('elevation')}[view];
     find('[data-measure]').textContent=[state.length,state.width,state.height].map(n=>fmt.format(n)).join(' × ')+' m';
-    find('[data-gesture]').textContent={volume:layer==='steel'?find('[data-bay-note]').textContent:'Trykk på et mål for å endre det. Dra modellen for å rotere.',plan:level==='loft'?'Loftrommet er sentrert under mønet. Dra en kant for å endre bredde eller lengde.':level==='deck'?'Dra krysset for å flytte mesaninen. Dra i kanten for å endre størrelsen.':'Dra en hel sone mot en kant av en annen sone for å plassere den der. Dra en skillevegg for å endre størrelsen.',facade:'Åpningene er fordelt skjematisk langs fasaden.'}[view];
+    find('[data-gesture]').textContent=placing?'Trykk på en vegg for å plassere '+ferroOpenings.types[placing].toLowerCase()+'en. Esc avbryter.':sel?.kind==='opening' && view!=='plan'?'Dra åpningen langs veggen for å flytte den.'+(phone.matches?'':' Piltastene flytter 0,1 m. Esc fjerner valget.'):sel?.kind==='room'?'Dra en skillevegg for å endre størrelsen. Dobbeltklikk eller hold på rommet for å gi det nytt navn.':{volume:layer==='steel'?find('[data-bay-note]').textContent:'Trykk på et vindu eller en dør for å endre det, eller på et mål for å endre bygget. Dra modellen for å rotere.',plan:level==='loft'?'Loftrommet er sentrert under mønet. Dra en kant for å endre bredde eller lengde.':level==='deck'?'Dra krysset for å flytte mesaninen. Dra i kanten for å endre størrelsen.':'Trykk på et rom for å endre det. Dra en hel sone mot en kant av en annen sone for å plassere den der.',facade:'Trykk på en åpning for å endre den, eller dra den langs veggen.'}[view];
 
     const preview=figureUI();
+    const focusKey=drawing.contains(document.activeElement)?document.activeElement.dataset.key:'';
     drawingModel={...state,figureDraft:preview,activeFigure,measurements,showAxes,zoneGeometry,roomPath,section,layer,level,tilt,selected,placed:openingLayout.placed,elevationWall:field('elevation').value,zones:zones.map((z,i)=>({...z,color:colors[i]}))};
-    projection=drawFerroSketch(drawing,drawingModel,view,angle,true);
+    projection=drawFerroSketch(drawing,{...drawingModel,selection:sel,hit:hitSize(),dragging:drag?.kind==='opening' && drag.moved?drag.wall:''},view,angle,true);
+    drawing.classList.toggle('placing',!!placing);
+    if(focusKey) drawing.querySelector('[data-key="'+focusKey+'"]')?.focus({preventScroll:true});
+    fillInspector();
     renderFramePreview(drawingModel);
     renderOverview();
-    placeHandles();
+    placeHandles();placeTools();
     drawing.setAttribute('aria-label',find('[data-sheet-title]').textContent+'. '+summary());
   }
   // Live summary and checks. Rebuilt only when their text changes, so focus survives re-renders.
@@ -586,29 +558,23 @@
     overviewBox.replaceChildren(...overviewParts(rows,hints));
     reviewBox.replaceChildren(...overviewParts(rows,hints));
   }
+  const smooth=()=>matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth';
   function openHint(hint) {
     const t=hint.target;
     if(step!==2) showStep(2,false);
-    toggleTools(true);
     let focus;
     if(t.tab==='openings') {
-      setEditor('openings');
+      if(t.add) {startPlacing(t.add);drawing.scrollIntoView({block:'center',behavior:smooth()});return;}
       if(t.wall) {field('elevation').value=t.wall;view='facade';}
-      render();
-      if(t.add) focus=find('[data-opening-add="'+t.add+'"]');
-      else {
-        const group=find('.opening-group[data-index="'+t.group+'"]');
-        if(group) {
-          group.classList.remove('is-flagged');void group.offsetWidth;group.classList.add('is-flagged');
-          focus=group.querySelector('[data-prop="'+(t.prop || 'width')+'"]');
-        }
-      }
-    } else {
-      setEditor('zones');
-      if(t.zones) {find('[data-zones]').closest('details').open=true;buildRoomEditor();view='plan';render();focus=find('[data-zones] select');}
-      else {selected=t.zone;level=t.level;roomPath=t.path;editPlan();focus=field('roomName');}
+      selectOpening(t.group,0);
+      focus=field({width:'opWidth',height:'opHeight',sill:'opSill',left:'opLeft'}[t.prop || 'width']);
+    } else if(t.zones) {view='plan';openGroup('zones');buildRoomEditor();render();focus=find('[data-zones] select');}
+    else {selectRoom(t.zone,t.level,t.path);focus=field('roomW');}
+    if(phone.matches) drawing.scrollIntoView({block:'start',behavior:smooth()});
+    if(focus && !focus.closest('[hidden]')) {
+      if(!phone.matches) focus.scrollIntoView({block:'center',behavior:smooth()});
+      focus.focus({preventScroll:true});focus.select?.();
     }
-    if(focus) {focus.scrollIntoView({block:'center',behavior:'smooth'});focus.focus({preventScroll:true});}
   }
   for(const box of [overviewBox,reviewBox]) box.addEventListener('click',e=>{
     const button=e.target.closest('[data-hint]');
@@ -623,6 +589,8 @@
       const span=g.wall.startsWith('side')?'length':'width';
       const room=state[span]-2*ferroChecks.corner;
       if(g.count*g.width<=before[span]-2*ferroChecks.corner+1e-8 && g.count*g.width>room+1e-8) g.width=round(Math.max(room,state[span]*.5)/g.count);
+      // Hand-placed openings that now stick out past the end of the wall slide back onto it.
+      if(Number.isFinite(g.x) && g.x+g.width>state[span]-ferroChecks.corner+1e-8) g.x=ferroOpenings.snap(state,g.wall,g.x,g.width);
     }
     // Heights follow the roof profile, so a gate under the gable slope keeps its height while it still fits there.
     const newLimit=ferroOpenings.limits(state);
@@ -630,15 +598,262 @@
       if(g.height<=oldLimit[i]+1e-8 && g.height>newLimit[i]+1e-8) g.height=round(g.type==='window'?Math.min(state.height*.6,newLimit[i]):newLimit[i]);
     });
   }
+  // The side panel is an inspector: the selected thing, or the building when nothing is selected.
+  // On phones it is a bottom sheet that opens on selection.
+  const phone=matchMedia('(max-width:760px)');
+  const panelBox=find('#sketch-tools');
   function toggleTools(open,focus=false) {
-    const panel=find('#sketch-tools'),button=find('[data-tools-toggle]');
-    panel.hidden=!open;
-    find('.sketch-workbench').classList.toggle('tools-open',open);
-    button.setAttribute('aria-expanded',open);button.setAttribute('aria-label',open?'Lukk verktøy':'Åpne verktøy');
-    if(focus) (open?find('[data-close-tools]'):button).focus();
+    const button=find('[data-tools-toggle]'), shown=open || !phone.matches;
+    panelBox.hidden=!shown;
+    panelBox.classList.toggle('sheet-open',open && phone.matches);
+    button.setAttribute('aria-expanded',shown);
+    if(focus) (shown?find('[data-close-tools]'):button).focus();
   }
-  find('[data-tools-toggle]').onclick=()=>toggleTools(find('#sketch-tools').hidden,true);
-  find('[data-close-tools]').onclick=()=>toggleTools(false,true);
+  phone.addEventListener('change',()=>toggleTools(false));
+  find('[data-tools-toggle]').onclick=()=>toggleTools(panelBox.hidden,true);
+  find('[data-close-tools]').onclick=()=>{
+    if(phone.matches) toggleTools(false,true);
+    else {clearSelection();find('[data-tools-toggle]').focus();}
+  };
+  // Phones: the sheet opens on selection, and the drawing scrolls up so the selection stays visible above it.
+  function showInspector() {
+    if(!phone.matches || drag) return;
+    toggleTools(true);
+    requestAnimationFrame(()=>{
+      const r=paper.getBoundingClientRect(), top=panelBox.getBoundingClientRect().top;
+      if(r.bottom>top || r.top<0) window.scrollBy({top:r.top-6,behavior:'instant'});
+      placeTools();
+    });
+  }
+  function clearSelection(rerender=true) {
+    sel=null;closeRename(false);
+    if(phone.matches) toggleTools(false);
+    if(rerender) render();
+  }
+  function selectOpening(group,copy) {
+    sel={kind:'opening',group,copy};placing=null;
+    render();showInspector();
+  }
+  function selectKey(key) {
+    const [kind,a,b,c]=key.split(':');
+    if(kind==='o') selectOpening(Number(a),Number(b));
+    else selectRoom(Number(a),b,c || '');
+  }
+  const keyOf=s=>!s?'':s.kind==='opening'?'o:'+s.group+':'+s.copy:'r:'+s.zone+':'+s.level+':'+s.path;
+  function hitSize() {
+    const w=drawing.clientWidth || 720;
+    return (matchMedia('(pointer:coarse)').matches || phone.matches?44:26)*720/w;
+  }
+  // Inspector fields follow the model; a field the visitor is typing in is left alone.
+  const fmt2=n=>String(Math.round(n*100)/100);
+  const setValue=(input,value)=>{if(document.activeElement!==input) input.value=value;};
+  for(const name of names) field('roomUse').add(new Option(name,name));
+  const currentOpening=()=>sel?.kind==='opening'?state.openings[sel.group]:null;
+  const placedOf=s=>openingLayout?.placed.find(p=>p.group===s.group && p.copy===s.copy);
+  function canResize(tree,path,axis) {
+    for(let d=path.length;d>0;d--) if(ferroRooms.parent(tree,path.slice(0,d)).axis===axis) return true;
+    return false;
+  }
+  function fillInspector() {
+    const kind=sel?.kind || 'none', title=find('[data-inspector-title]');
+    root.querySelectorAll('[data-inspect]').forEach(p=>p.hidden=p.dataset.inspect!==kind);
+    panelBox.classList.toggle('has-selection',!!sel);
+    if(kind==='opening') {
+      const g=state.openings[sel.group], op=placedOf(sel), span=ferroOpenings.spanOf(state,g.wall), pinned=ferroOpenings.pinned(state,g.wall);
+      title.textContent=ferroOpenings.types[g.type]+' '+(sel.group+1)+(g.count>1?' · '+(sel.copy+1)+' av '+g.count:'');
+      setValue(field('opType'),g.type);setValue(field('opWall'),g.wall);
+      setValue(field('opWidth'),fmt2(g.width));setValue(field('opHeight'),fmt2(g.height));
+      find('[data-op-sill]').hidden=g.type!=='window';setValue(field('opSill'),fmt2(ferroOpenings.sill(state,g)));
+      field('opLeft').disabled=!op;field('opLeft').max=fmt2(Math.max(0,span-g.width));
+      setValue(field('opLeft'),op?fmt2(ferroOpenings.fromLeft(state,g.wall,op.start,g.width)):'');
+      find('[data-op-count]').hidden=pinned;setValue(field('opCount'),g.count);
+      find('[data-op-note]').textContent=!op?'Åpningene får ikke plass på denne veggen slik de er nå. Gjør dem mindre eller færre, eller velg en annen fasade.':
+        g.count>1?'De '+g.count+' like åpningene fordeles jevnt langs veggen. Flytt én av dem for å plassere dem hver for seg.':
+        'Avstanden måles fra venstre hjørne slik fasaden er tegnet. Veggen er '+fmt.format(span)+' m.';
+    } else if(kind==='room') {
+      const r=selectedRoom(), w=r.surface.w*r.cell.w, h=r.surface.h*r.cell.h;
+      title.textContent=r.cell.node.name.trim() || r.zone.name;
+      setValue(field('roomName'),r.cell.node.name);field('roomName').placeholder=r.zone.name;
+      setValue(field('roomUse'),r.zone.name);
+      find('[data-room-floor]').textContent=ferroRooms.titles[sel.level];
+      setValue(field('roomW'),fmt2(w));setValue(field('roomD'),fmt2(h));
+      field('roomW').disabled=!canResize(r.tree,sel.path,'x');field('roomD').disabled=!canResize(r.tree,sel.path,'y');
+      find('[data-room-size]').textContent='Areal '+fmt.format(Math.round(w*h*10)/10)+' m²'+(field('roomW').disabled && field('roomD').disabled?' · Del rommet for å endre målene.':'');
+      const del=find('[data-room-delete]');
+      del.disabled=!sel.path && !(state.zones.length>1 && sel.level==='ground');
+      del.textContent=sel.path?'Slett rom':'Slett sone';
+    } else title.textContent='Bygget';
+  }
+  // Opening fields.
+  function ensurePinned() {
+    const g=currentOpening();
+    if(!ferroOpenings.pinned(state,g.wall)) {const map=ferroOpenings.pin(state,g.wall);sel={kind:'opening',group:map(sel.group,sel.copy),copy:0};}
+    return currentOpening();
+  }
+  const keepOnWall=g=>{if(Number.isFinite(g.x)) g.x=Math.round(Math.max(0,Math.min(g.x,ferroOpenings.spanOf(state,g.wall)-g.width))*1000)/1000;};
+  for(const [name,prop] of [['opWidth','width'],['opHeight','height'],['opSill','sill'],['opCount','count']]) field(name).oninput=e=>{
+    const g=currentOpening();if(!g || !e.target.validity.valid || e.target.value==='') return;
+    g[prop]=e.target.valueAsNumber;
+    if(prop==='count') sel.copy=Math.min(sel.copy,g.count-1);
+    keepOnWall(g);update();
+  };
+  field('opLeft').oninput=e=>{
+    if(!currentOpening() || !e.target.validity.valid || e.target.value==='') return;
+    const g=ensurePinned(), span=ferroOpenings.spanOf(state,g.wall);
+    g.x=Math.max(0,Math.min(span-g.width,ferroOpenings.fromLeft(state,g.wall,e.target.valueAsNumber,g.width)));
+    keepOnWall(g);update();
+  };
+  field('opType').onchange=e=>{
+    const g=currentOpening();if(!g) return;
+    g.type=e.target.value;if(g.type!=='window') delete g.sill;update();
+  };
+  field('opWall').onchange=e=>{
+    const g=currentOpening();if(!g) return;
+    const wall=e.target.value, span=ferroOpenings.spanOf(state,wall);
+    if(ferroOpenings.pinned(state,wall)) {
+      // Joining a hand-placed wall: the copies are spread over it as single openings.
+      const copies=Array.from({length:g.count},(_,k)=>({...g,wall,count:1,x:ferroOpenings.snap(state,wall,span*(k+.5)/g.count-g.width/2,g.width)}));
+      state.openings.splice(sel.group,1,...copies);
+    } else {g.wall=wall;delete g.x;}
+    sel.copy=0;
+    if(view==='facade') field('elevation').value=wall;
+    update();
+  };
+  function duplicateOpening() {
+    const g=currentOpening();if(!g) return;
+    if(ferroOpenings.pinned(state,g.wall)) sel={kind:'opening',group:ferroOpenings.duplicate(state,sel.group),copy:0};
+    else {g.count++;sel.copy=g.count-1;}
+    update();
+  }
+  function deleteOpening() {
+    const g=currentOpening();if(!g) return;
+    if(g.count>1) g.count--;else state.openings.splice(sel.group,1);
+    clearSelection(false);update();find('[data-add-toggle]').focus({preventScroll:true});
+  }
+  find('[data-op-duplicate]').onclick=duplicateOpening;
+  find('[data-op-delete]').onclick=deleteOpening;
+  // Adding on the model: choose a type, then tap a wall.
+  const addMenu=find('[data-add-menu]'), addToggle=find('[data-add-toggle]'), placingNote=find('[data-placing-note]');
+  function showAddMenu(open) {addMenu.hidden=!open;addToggle.setAttribute('aria-expanded',open);}
+  addToggle.onclick=()=>showAddMenu(addMenu.hidden);
+  root.querySelectorAll('[data-place-type]').forEach(b=>b.onclick=()=>startPlacing(b.dataset.placeType));
+  function startPlacing(type) {
+    if(!validDimensions()) return;
+    placing=type;sel=null;showAddMenu(false);
+    if(view==='volume' && layer!=='shell') layer='shell';
+    if(view==='plan' && level!=='ground') {level='ground';roomPath='';buildRoomEditor();}
+    if(phone.matches) toggleTools(false);
+    render();
+  }
+  function stopPlacing() {placing=null;render();addToggle.focus({preventScroll:true});}
+  function placeOn(hit) {
+    const type=placing, i=ferroOpenings.placeAt(state,type,hit.wall,hit.t);
+    placing=null;sel={kind:'opening',group:i,copy:0};
+    update();showInspector();
+  }
+  function placingUI() {
+    find('[data-add-tools]').hidden=!!figureDraft || (view==='plan' && level!=='ground');
+    addToggle.classList.toggle('is-active',!!placing);
+    placingNote.hidden=!placing;
+    if(placing) {
+      const name=ferroOpenings.types[placing].toLowerCase();
+      placingNote.replaceChildren('Trykk på en vegg for å sette inn '+name+'.',Object.assign(document.createElement('button'),{type:'button',textContent:'Avbryt',onclick:stopPlacing}));
+    }
+  }
+  // Floating toolbar next to the selection, above it unless that would leave the paper.
+  const selectionBar=find('[data-selection-tools]'), paper=find('.model-paper');
+  function toolButton(text,label,action,danger) {
+    const b=document.createElement('button');b.type='button';b.textContent=text;b.setAttribute('aria-label',label);b.onclick=action;
+    if(danger) b.className='danger';
+    return b;
+  }
+  function placeTools() {
+    placingUI();
+    const key=keyOf(sel), marks=sel?[...drawing.querySelectorAll('[data-selection]')]:[];
+    const target=marks.length?marks:sel?[drawing.querySelector('[data-key="'+key+'"]')].filter(Boolean):[];
+    if(!target.length || drag?.moved || renaming) {selectionBar.hidden=true;return;}
+    if(selectionBar.dataset.for!==key) {
+      selectionBar.dataset.for=key;
+      if(sel.kind==='opening') selectionBar.replaceChildren(toolButton('Dupliser','Dupliser åpningen',duplicateOpening),toolButton('Slett','Slett åpningen',deleteOpening,true));
+      else selectionBar.replaceChildren(toolButton('Del ↔','Del rommet på langs',()=>splitRoom('x')),toolButton('Del ↕','Del rommet på tvers',()=>splitRoom('y')),
+        toolButton('Navn','Gi rommet nytt navn',startRename),toolButton('Slett','Slett rommet',deleteRoom,true));
+    }
+    if(sel.kind==='room') selectionBar.lastElementChild.disabled=find('[data-room-delete]').disabled;
+    const box=paper.getBoundingClientRect();
+    const rects=target.map(el=>el.getBoundingClientRect());
+    const r={left:Math.min(...rects.map(q=>q.left)),right:Math.max(...rects.map(q=>q.right)),top:Math.min(...rects.map(q=>q.top)),bottom:Math.max(...rects.map(q=>q.bottom))};
+    selectionBar.hidden=false;
+    const bw=selectionBar.offsetWidth,bh=selectionBar.offsetHeight;
+    const x=Math.max(4,Math.min(box.width-bw-4,(r.left+r.right)/2-box.left-bw/2));
+    let y=r.top-box.top-bh-8;
+    if(y<4) y=r.bottom-box.top+8;
+    if(y+bh>box.height-4) y=Math.max(4,r.top-box.top+4);
+    selectionBar.style.left=x+'px';selectionBar.style.top=y+'px';
+  }
+  // Inline rename of the selected room, over the room itself.
+  const renameBox=find('[data-room-rename]');
+  let renaming=null;
+  function startRename() {
+    const r=selectedRoom();if(!r) return;
+    const el=drawing.querySelector('[data-key="'+keyOf(sel)+'"]');if(!el) return;
+    renaming={...sel};selectionBar.hidden=true;
+    const box=paper.getBoundingClientRect(),q=el.getBoundingClientRect();
+    renameBox.hidden=false;renameBox.value=r.cell.node.name;renameBox.placeholder=r.zone.name;
+    const w=Math.max(140,Math.min(220,q.width));
+    renameBox.style.width=w+'px';
+    renameBox.style.left=Math.max(4,Math.min(box.width-w-4,(q.left+q.right)/2-box.left-w/2))+'px';
+    renameBox.style.top=Math.max(4,Math.min(box.height-48,(q.top+q.bottom)/2-box.top-22))+'px';
+    renameBox.focus();renameBox.select();
+  }
+  function closeRename(save) {
+    if(!renaming) return;
+    const target=renaming;renaming=null;renameBox.hidden=true;
+    if(save && keyOf(sel)===keyOf(target)) {
+      const r=selectedRoom();
+      if(r) {r.cell.node.name=renameBox.value.trim().slice(0,40);update();}
+    } else render();
+    drawing.querySelector('[data-key="'+keyOf(target)+'"]')?.focus({preventScroll:true});
+  }
+  renameBox.onkeydown=e=>{
+    if(e.key==='Enter') {e.preventDefault();closeRename(true);}
+    if(e.key==='Escape') {e.preventDefault();e.stopPropagation();closeRename(false);}
+  };
+  renameBox.onblur=()=>closeRename(true);
+  drawing.ondblclick=e=>{
+    const room=view==='plan' && e.target.closest('[data-key^="r:"]');
+    if(room) {selectKey(room.dataset.key);startRename();}
+  };
+  // Keyboard: Tab reaches openings and rooms, Enter selects, Esc deselects, Delete removes, arrows move an opening.
+  const typing=t=>t instanceof Element && !!t.closest('input,textarea,select,[contenteditable=""],[contenteditable=true]');
+  drawing.addEventListener('keydown',e=>{
+    const key=e.target.dataset?.key;
+    if(key && (e.key==='Enter' || e.key===' ')) {e.preventDefault();selectKey(key);}
+  });
+  // Listens on the document: after a tap on the drawing, focus is often on the page body.
+  document.addEventListener('keydown',e=>{
+    if(step!==2 || root.hidden || (e.target instanceof Element && e.target!==document.body && !root.contains(e.target))) return;
+    if(e.key==='Escape') {
+      if(renaming || editingDimension) return;
+      if(placing) {e.preventDefault();stopPlacing();return;}
+      if(!addMenu.hidden) {showAddMenu(false);addToggle.focus();return;}
+      if(sel) {e.preventDefault();const inSheet=panelBox.contains(e.target);clearSelection();if(inSheet) find('[data-tools-toggle]').focus();return;}
+      if(phone.matches && !panelBox.hidden) toggleTools(false,true);
+      return;
+    }
+    if(typing(e.target)) return;
+    if((e.key==='Delete' || e.key==='Backspace') && sel) {
+      e.preventDefault();
+      if(sel.kind==='opening') deleteOpening();else deleteRoom();
+      return;
+    }
+    if(sel?.kind==='opening' && (e.key==='ArrowLeft' || e.key==='ArrowRight') && drawing.contains(e.target)) {
+      e.preventDefault();
+      const g=ensurePinned(), flip=g.wall==='sideB' || g.wall==='back';
+      g.x=ferroOpenings.snap(state,g.wall,g.x+(e.key==='ArrowRight'?.1:-.1)*(flip?-1:1),g.width);
+      update();
+      drawing.querySelector('[data-key="'+keyOf(sel)+'"]')?.focus({preventScroll:true});
+    }
+  });
   const handleBar=find('[data-model-handles]'),dimBox=find('[data-dimension-editor]');
   let editingDimension=null;
   function closeDimension(focus=false) {
@@ -658,7 +873,7 @@
     if(!editingDimension) return;
     const [prop,name]=editingDimension,input=field(name);
     if(!input.reportValidity()) return;
-    const before=dims();state[prop]=input.valueAsNumber;closeDimension(true);fitOpenings(before);editOpenings();update();
+    const before=dims();state[prop]=input.valueAsNumber;closeDimension(true);fitOpenings(before);update();
   }
   find('[data-apply-dimension]').onclick=applyDimension;
   find('[data-cancel-dimension]').onclick=()=>closeDimension(true);
@@ -666,9 +881,6 @@
     if(e.key==='Enter'){e.preventDefault();applyDimension();}
     if(e.key==='Escape'){e.stopPropagation();closeDimension(true);}
   };
-  root.addEventListener('keydown',e=>{
-    if(e.key==='Escape' && !find('#sketch-tools').hidden) toggleTools(false,true);
-  });
   document.addEventListener('pointerdown',e=>{
     if(editingDimension && !dimBox.contains(e.target) && !handleBar.contains(e.target)) closeDimension();
   });
@@ -702,17 +914,16 @@
     }
     const part=state.parts[field('partSide').value];
     const extra=[...(part?[field('partDepth')]:[]),...(part && part.type!=='terrace'?[field('partHeight')]:[])].find(el=>!el.validity.valid);
-    if(extra){toggleTools(true);setEditor('form');extra.closest('details').open=true;extra.reportValidity();return false;}
-    if(state.roof==='gable' && !field('ridgeRise').validity.valid) {toggleTools(true);setEditor('form');field('ridgeRise').reportValidity();return false;}
-    const invalid=find('[data-opening-list] input:invalid');
-    if(invalid) {toggleTools(true);setEditor('openings');invalid.reportValidity();return false;}
+    if(extra){openGroup('parts');extra.reportValidity();return false;}
+    if(state.roof==='gable' && !field('ridgeRise').validity.valid) {openGroup('roof');field('ridgeRise').reportValidity();return false;}
     return true;
   }
-  root.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>{
-    if (!validDimensions()) return;
-    setEditor(b.dataset.edit);view={form:'volume',zones:'plan',facade:'volume',openings:'facade'}[editor];render();
+  root.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{
+    view=b.dataset.view;
+    if(sel?.kind==='room' && view!=='plan') clearSelection(false);
+    if(sel?.kind==='opening' && view==='facade') field('elevation').value=state.openings[sel.group].wall;
+    render();
   });
-  root.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{view=b.dataset.view;render();});
   find('[data-tilt]').onclick=()=>{tilt=tilt<.35?.49:tilt<.68?.82:.24;render();};
   drawing.onclick=e=>{
     if(figureDraft && view==='plan') {
@@ -723,16 +934,31 @@
       else {figureDraft.points.push(point);figureMessage='';}
       render();return;
     }
-    if(view!=='plan' || e.target.dataset.zone===undefined) return;
-    selected=Number(e.target.dataset.zone);roomPath=e.target.dataset.room || '';setEditor('zones');buildRoomEditor();render();
   };
   find('[data-rotate]').onclick=()=>{angle+=Math.PI/4;render();};
   field('ridgeRise').oninput=e=>{if(e.target.validity.valid){state.ridgeRise=e.target.value?e.target.valueAsNumber:null;update();}};
   field('tak').onchange=e=>{state.roof=e.target.value;buildRoomEditor();update();};
   function sheetPoint(e) {return new DOMPoint(e.clientX,e.clientY).matrixTransform(drawing.getScreenCTM().inverse());}
   drawing.onpointerdown=e=>{
-    if (e.button!==0 || drag || figureDraft || view==='facade') return;
+    if (e.button!==0 || drag || figureDraft) return;
     const start=sheetPoint(e);
+    if(placing) {
+      const hit=projection.toWall(start.x,start.y);
+      e.preventDefault();
+      if(hit) placeOn(hit);
+      else {placingNote.classList.remove('is-flagged');void placingNote.offsetWidth;placingNote.classList.add('is-flagged');}
+      return;
+    }
+    const opening=e.target.closest('[data-key^="o:"]');
+    if(opening) {
+      const [,group,copy]=opening.dataset.key.split(':').map(Number), g=state.openings[group];
+      sel={kind:'opening',group,copy};
+      const op=placedOf(sel), hit=projection.toWall(start.x,start.y,g.wall);
+      drag={id:e.pointerId,kind:'opening',wall:g.wall,grab:hit && op?hit.t-op.start:g.width/2,x:e.clientX,y:e.clientY,moved:false};
+      e.preventDefault();drawing.setPointerCapture(e.pointerId);
+      render();return;
+    }
+    if(view==='facade') {drag={id:e.pointerId,kind:'tap',x:e.clientX,y:e.clientY};drawing.setPointerCapture(e.pointerId);return;}
     if(view==='plan') {
       const target=e.target.closest('[data-figure-id]');
       if(target) {
@@ -754,16 +980,20 @@
           const node=ferroRooms.parent(tree,path+'0');
           Object.assign(drag,{node,ratio:node.ratio,span:Number(handle.dataset.span)});
           if(!roomPath.startsWith(path)) roomPath=ferroRooms.cells(tree).find(c=>c.path.startsWith(path)).path;
-          buildRoomEditor();
-          field('cutPath').value=roomPath.slice(0,path.length+1);
-          field('cut').value=Math.round(node.ratio*100);
         }
       } else if(e.target.dataset.divider!==undefined) {
         const divider=Number(e.target.dataset.divider);
         drag={id:e.pointerId,kind:'zone',split:zoneGeometry.dividers[divider],start,shares:state.zones.map(z=>z.share)};
       } else if(e.target.dataset.room!==undefined) {
         drag={id:e.pointerId,kind:'room',x:e.clientX,y:e.clientY,from:e.target.dataset.room,zone:Number(e.target.dataset.zone)};
-      } else return;
+        // Tap and hold renames the room.
+        drag.timer=setTimeout(()=>{
+          const d=drag;
+          if(!d || d.kind!=='room' || d.moved) return;
+          drag=null;drawing.releasePointerCapture(d.id);
+          selectRoom(d.zone,level,d.from);startRename();
+        },550);
+      } else drag={id:e.pointerId,kind:'tap',x:e.clientX,y:e.clientY};
     } else drag={id:e.pointerId,kind:'orbit',x:e.clientX,y:e.clientY,angle,tilt};
     e.preventDefault();
     drawing.setPointerCapture(e.pointerId);drawing.classList.add('dragging');
@@ -791,6 +1021,18 @@
   }
   drawing.onpointermove=e=>{
     if (!drag || drag.id!==e.pointerId) return;
+    if(drag.kind==='opening') {
+      if(!drag.moved && Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<4) return;
+      if(!drag.moved) {
+        drag.moved=true;
+        if(!ferroOpenings.pinned(state,drag.wall)) {const map=ferroOpenings.pin(state,drag.wall);sel={kind:'opening',group:map(sel.group,sel.copy),copy:0};}
+      }
+      const pt=sheetPoint(e), hit=projection.toWall(pt.x,pt.y,drag.wall), g=currentOpening();
+      if(hit && g) {g.x=ferroOpenings.snap(state,drag.wall,hit.t-drag.grab,g.width);render();}
+      return;
+    }
+    if(drag.kind==='tap') {if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>5) drag.moved=true;return;}
+    if(drag.kind==='orbit' && Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>4) drag.moved=true;
     if(drag.kind==='figure') {
       const {entry,origin,points,vertex}=drag;
       const now=figurePoint(e,entry.box),clamp=v=>Math.min(1,Math.max(0,v));
@@ -801,7 +1043,7 @@
     }
     if(drag.kind==='room') {
       if(!drag.moved && Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<5) return;
-      drag.moved=true;
+      drag.moved=true;clearTimeout(drag.timer);
       const dock=dockTarget(e);
       showDockPreview(dock);
       if(dock) {drawing.querySelector('.room-drop')?.classList.remove('room-drop');return;}
@@ -828,7 +1070,6 @@
       } else if(drag.kind==='wall') {
         const delta=drag.node.axis==='x'?dx:dy;
         drag.node.ratio=clamp(Math.round((drag.ratio+delta/drag.span)*100),1,99)/100;
-        field('cut').value=Math.round(drag.node.ratio*100);
       } else {
         const z=drag.zone, mx=Math.round(dx/drag.spanX*100), my=Math.round(dy/drag.spanY*100);
         if(drag.kind==='move') {
@@ -844,7 +1085,10 @@
     render();
   };
   drawing.onpointerup=e=>{
-    if(drag?.kind!=='room' || drag.id!==e.pointerId) return;
+    if(!drag || drag.id!==e.pointerId) return;
+    if((drag.kind==='tap' || drag.kind==='orbit') && !drag.moved && sel) {clearSelection();return;}
+    if(drag.kind!=='room') return;
+    clearTimeout(drag.timer);
     const dock=drag.moved && dockTarget(e);
     if(dock) {place(drag.zone,dock.target,dock.side);return;}
     const hit=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-room]');
@@ -855,9 +1099,13 @@
       selected=Number(target.zone);roomPath=target.room;
       const dest=activeCell().node;source.name=dest.name || state.zones[selected].name;dest.name=sourceName;
     }
-    setEditor('zones');buildRoomEditor();update();
+    drag=null;persist();selectRoom(selected,level,roomPath);
   };
-  drawing.onlostpointercapture=()=>{drawing.querySelector('[data-dock-preview]')?.remove();drawing.querySelector('.room-drop')?.classList.remove('room-drop');drag=null;drawing.classList.remove('dragging');persist();};
+  drawing.onlostpointercapture=()=>{
+    drawing.querySelector('[data-dock-preview]')?.remove();drawing.querySelector('.room-drop')?.classList.remove('room-drop');
+    const was=drag;drag=null;drawing.classList.remove('dragging');persist();
+    if(was?.kind==='opening') {if(was.moved) render();showInspector();}
+  };
   const downloadButton=find('[data-download]');
   const downloadStatus=find('[data-pdf-status]');
   downloadButton.onclick=async()=>{
@@ -884,11 +1132,11 @@
   };
   attachment.querySelector('button').onclick=()=>{attachment.hidden=true;document.querySelector('#draft').hidden=true;};
   buildRows();
+  toggleTools(false);
   const panel=new URLSearchParams(location.search).get('panel');
-  if(['bygningsdeler','detaljer','romplan'].includes(panel)) toggleTools(true);
   if(panel==='tegning') measurements=true;
-  if(panel==='bygningsdeler') field('partSide').closest('details').open=true;
-  if(panel==='romplan' || panel==='detaljer') {setEditor('zones');view='plan';}
+  if(panel==='bygningsdeler') openGroup('parts');
+  if(panel==='romplan' || panel==='detaljer') {openGroup('zones');view='plan';}
   // Three steps: 1 the start form, 2 the workspace, 3 review and send. The step lives only in memory.
   const start=find('.sketch-start'), bench=find('.sketch-workbench'), review=find('[data-review]'), steps=find('.sketch-steps');
   const saved=stored();
@@ -904,7 +1152,7 @@
       field(name).value=state[prop];
     }
     state.purpose=start.elements.purpose.value;
-    fitOpenings(before);editOpenings();update();
+    fitOpenings(before);update();
   }
   function showStep(n,focus=true) {
     step=n;

@@ -94,7 +94,7 @@
             </form>
             <div class="sketch-workbench" hidden>
               <div class="sketch-sheet">
-                <div class="sketch-toolbar"><button type="button" data-reset-sketch>Start på nytt</button><img class="sketch-brand" src="assets/img/ferro-logo.svg" alt="Ferro Stålentreprenør" width="72" height="48"><div role="group" aria-label="Visning"><button type="button" data-view="volume" aria-pressed="true">3D</button><button type="button" data-view="plan" aria-pressed="false">Plan</button><button type="button" data-view="facade" aria-pressed="false">Fasade</button></div><button type="button" data-rotate aria-label="Roter bygget 45 grader"><span class="rotate-label">Roter </span><span aria-hidden="true">↻</span></button><button type="button" class="tool-toggle" data-tools-toggle aria-label="Åpne verktøy" title="Verktøy" aria-expanded="false" aria-controls="sketch-tools"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h7m4 0h7M3 12h12m4 0h2M3 18h2m4 0h12"/><circle cx="12" cy="6" r="2"/><circle cx="17" cy="12" r="2"/><circle cx="7" cy="18" r="2"/></svg></button></div>
+                <div class="sketch-toolbar"><button type="button" data-reset-sketch>Start på nytt</button><img class="sketch-brand" src="assets/img/ferro-logo.svg" alt="Ferro Stålentreprenør" width="72" height="48"><div role="group" aria-label="Visning"><button type="button" data-view="volume" aria-pressed="true">3D</button><button type="button" data-view="plan" aria-pressed="false">Plan</button><button type="button" data-view="facade" aria-pressed="false">Fasade</button></div><button type="button" data-rotate aria-label="Roter bygget 45 grader"><span class="rotate-label">Roter </span><span aria-hidden="true">↻</span></button><button type="button" class="tool-toggle" data-tools-toggle aria-label="Vis innstillinger for bygget" title="Bygget" aria-expanded="false" aria-controls="sketch-tools"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h7m4 0h7M3 12h12m4 0h2M3 18h2m4 0h12"/><circle cx="12" cy="6" r="2"/><circle cx="17" cy="12" r="2"/><circle cx="7" cy="18" r="2"/></svg></button></div>
                 <div class="sketch-layer" data-model-tools role="group" aria-label="Modellvisning"><button data-layer="shell" aria-pressed="true">Utvendig</button><button data-layer="open" aria-pressed="false">Åpen modell</button><button type="button" data-measurements aria-pressed="false">Vis mål</button><button type="button" data-tilt>Vipp ↕</button></div>
                 <label class="sketch-layer elevation-picker" data-section-tools hidden>Vis til og med <select name="cutFloor"></select></label>
                 <div class="sketch-layer" data-plan-tools role="group" aria-label="Plannivå" hidden><button data-level="ground" aria-pressed="true">1. etasje</button><button data-level="deck" aria-pressed="false">Mesanin</button><button data-level="second">2. etasje</button><button data-level="third">3. etasje</button><button data-level="loft" hidden>Loft</button></div>
@@ -114,7 +114,7 @@
                 </div>
                 <label class="sketch-layer elevation-picker" hidden data-elevation>Vis fasade <select name="elevation"></select></label>
                 <div class="model-stage"><div class="model-paper">
-                  <svg id="sketch-drawing" viewBox="0 0 720 440" role="img" aria-label="Romskisse av hallen"></svg>
+                  <svg id="sketch-drawing" viewBox="0 0 720 440" role="group" aria-label="Romskisse av hallen"></svg>
                   <div class="model-handles" data-model-handles hidden>
                     <button type="button" data-model-dimension="length"><small>Lengde</small><b></b></button>
                     <button type="button" data-model-dimension="width"><small>Bredde</small><b></b></button>
@@ -125,6 +125,10 @@
                     <button type="button" data-apply-dimension>Bruk</button>
                     <button type="button" data-cancel-dimension aria-label="Avbryt">×</button>
                   </div>
+                  <div class="model-add" data-add-tools role="group" aria-label="Legg til på modellen"><button type="button" class="model-add-toggle" data-add-toggle aria-expanded="false" aria-label="Legg til vindu, dør eller port">+</button><span data-add-menu hidden><button type="button" data-place-type="window">Vindu</button><button type="button" data-place-type="door">Dør</button><button type="button" data-place-type="gate">Port</button></span></div>
+                  <p class="placing-note" data-placing-note role="status" hidden></p>
+                  <div class="selection-tools" data-selection-tools role="toolbar" aria-label="Valgt element" hidden></div>
+                  <input class="room-rename" data-room-rename aria-label="Nytt romnavn" maxlength="40" list="ferro-room-types" hidden>
                 </div></div>
                 <div class="sheet-caption"><span data-sheet-title></span><span data-measure></span></div>
                 <p class="sheet-note" data-gesture></p>
@@ -133,13 +137,35 @@
                 <button type="button" class="step-next" data-step-go="3">Neste: Send til Ferro →</button>
                 </div>
               </div>
-              <div class="sketch-panel" id="sketch-tools" hidden>
-                <div class="tools-heading"><strong>Verktøy</strong><button type="button" data-close-tools aria-label="Lukk verktøy">×</button></div>
-                <div class="sketch-sections" role="group" aria-label="Innstillinger"><button type="button" data-edit="form" aria-pressed="true">Byggform</button><button type="button" data-edit="facade" aria-pressed="false">Vegger og tak</button><button type="button" data-edit="openings" aria-pressed="false">Åpninger</button><button type="button" data-edit="zones" aria-pressed="false">Romplan</button></div>
-                <div data-pane="form">
-                  <label class="sketch-field">Takform<select name="tak"><option value="gable">Saltak</option><option value="mono">Pulttak</option><option value="flat">Flatt tak</option></select></label>
-                  <label class="sketch-field" data-rise>Mønehøyde over raft (m)<input type="number" name="ridgeRise" min="0.1" max="30" step="0.01" placeholder="Automatisk"></label>
-                  <details class="plan-zones massing-controls">
+              <div class="sketch-panel" id="sketch-tools" aria-labelledby="inspector-title">
+                <div class="tools-heading"><strong id="inspector-title" data-inspector-title>Bygget</strong><button type="button" data-close-tools aria-label="Lukk panelet">×</button></div>
+                <div data-inspect="none">
+                  <p class="inspector-hint">Trykk på et vindu, en dør eller et rom i tegningen for å endre det. Legg til åpninger med <b>+</b> på modellen.</p>
+                  <details class="inspector-group" data-group="roof" open>
+                    <summary>Tak og vegger</summary>
+                    <label class="sketch-field">Takform<select name="tak"><option value="gable">Saltak</option><option value="mono">Pulttak</option><option value="flat">Flatt tak</option></select></label>
+                    <label class="sketch-field" data-rise>Mønehøyde over raft (m)<input type="number" name="ridgeRise" min="0.1" max="30" step="0.01" placeholder="Automatisk"></label>
+                    <div class="thermal-option"><strong data-thermal></strong><label class="sketch-check"><input type="checkbox" name="cold"> Uisolert bygg</label></div>
+                    <div class="sketch-pair"><label class="sketch-field">Yttervegg<select name="wall"><option value="horizontal">Liggende sandwichpanel (SW)</option><option value="vertical">Stående sandwichpanel (SW)</option><option value="sheet">Profilert stålplate</option><option value="other">Annen løsning</option></select></label>
+                    <label class="sketch-field">Takoppbygning<select name="cover"><option value="membrane">TRP + taktekking</option><option value="trp">TRP uten taktekking</option><option value="sandwich">Sandwichpanel (SW)</option><option value="other">Annen løsning</option></select></label></div>
+                    <label class="sketch-field">Kommentar til vegger og tak<textarea name="envelopeNote" maxlength="500" rows="2" placeholder="Paneltype, taktekking eller andre ønsker"></textarea></label>
+                  </details>
+                  <details class="inspector-group" data-group="zones">
+                    <summary>Etasjer, soner, loft og mesanin</summary>
+                    <div class="sketch-pair"><label class="sketch-field">Etasjer i bygget<select name="stories"><option value="1">1 etasje</option><option value="2">2 etasjer</option><option value="3">3 etasjer</option></select></label>
+                      <label class="sketch-field">Sone<select name="roomZone"></select></label></div>
+                    <div class="sketch-zones" data-zones></div><button class="sketch-add" type="button" data-add>+ Legg til sone</button>
+                    <div data-loft-options><label class="sketch-check"><input type="checkbox" name="loft"> Loftrom under mønet</label>
+                      <div data-loft-size hidden><label class="sketch-field">Bredde under mønet <output data-loft-width></output><input name="loftWidth" type="range" min="10" max="95" step="1"></label>
+                        <label class="sketch-field">Lengde langs mønet <output data-loft-length></output><input name="loftLength" type="range" min="10" max="100" step="1"></label>
+                      </div><label class="sketch-field" data-loft-insulation hidden>Isolering av loftrom<select name="loftInsulation"><option>Avklares</option><option>Isolert</option><option>Uisolert</option></select></label></div>
+                    <label class="sketch-check"><input type="checkbox" name="mezzanine"> Mesanin i denne sonen</label>
+                    <label class="sketch-field" data-depth hidden>Mesanindybde <output></output><input type="range" name="deckDepth" min="10" max="100" step="1"></label>
+                    <div data-deck-position hidden><label class="sketch-field">Mesaninlengde <output data-deck-length></output><input type="range" name="deckLength" min="10" max="100"></label>
+                    <details><summary>Plassering i sonen</summary><label class="sketch-field">Fra starten av sonen <output data-deck-x></output><input type="range" name="deckX" min="0" max="90"></label>
+                    <label class="sketch-field">Fra langside B <output data-deck-y></output><input type="range" name="deckY" min="0" max="90"></label></details></div>
+                  </details>
+                  <details class="inspector-group massing-controls" data-group="parts">
                     <summary>Sidefløy, terrasse og balkong</summary>
                     <div class="sketch-pair">
                       <label class="sketch-field">Plassering ved hovedbygget<select name="partSide"></select></label>
@@ -152,56 +178,43 @@
                       <label class="sketch-field" data-part-z><span data-part-height-label></span> (m)<input name="partHeight" type="number" min="0.1" max="30" step="0.01" required></label></div>
                     </div>
                   </details>
-
-                  <fieldset class="sketch-spec"><legend>Hva gjelder forespørselen?</legend><div class="sketch-options"><label><input type="checkbox" name="scope" value="Råbygg"> Råbygg</label><label><input type="checkbox" name="scope" value="Totalentreprise (TE)"> Totalentreprise (TE)</label><label><input type="checkbox" name="scope" value="Kun stål"> Kun stål</label><label><input type="checkbox" name="scope" value="Ombygning"> Ombygning</label></div></fieldset>
-                  <label class="sketch-field">Kommentar til prosjektet<textarea name="projectNote" maxlength="500" rows="2" placeholder="F.eks. tilbygg til eksisterende verksted"></textarea></label>
+                  <details class="inspector-group" data-group="request">
+                    <summary>Forespørsel og kommentarer</summary>
+                    <fieldset class="sketch-spec"><legend>Hva gjelder forespørselen?</legend><div class="sketch-options"><label><input type="checkbox" name="scope" value="Råbygg"> Råbygg</label><label><input type="checkbox" name="scope" value="Totalentreprise (TE)"> Totalentreprise (TE)</label><label><input type="checkbox" name="scope" value="Kun stål"> Kun stål</label><label><input type="checkbox" name="scope" value="Ombygning"> Ombygning</label></div></fieldset>
+                    <label class="sketch-field">Kommentar til prosjektet<textarea name="projectNote" maxlength="500" rows="2" placeholder="F.eks. tilbygg til eksisterende verksted"></textarea></label>
+                    <label class="sketch-field">Kommentar til romplanen<textarea name="planNote" maxlength="500" rows="2" placeholder="F.eks. garderobe ved inngangen eller kontor på mesaninen"></textarea></label>
+                  </details>
+                  <details class="inspector-group sketch-files" data-group="files"><summary>Egne tegninger</summary><div data-drawing-picker></div></details>
                 </div>
-                <div data-pane="facade" hidden>
-                  <div class="thermal-option"><strong data-thermal></strong><label class="sketch-check"><input type="checkbox" name="cold"> Uisolert bygg</label></div>
-                  <div class="sketch-pair"><label class="sketch-field">Yttervegg<select name="wall"><option value="horizontal">Liggende sandwichpanel (SW)</option><option value="vertical">Stående sandwichpanel (SW)</option><option value="sheet">Profilert stålplate</option><option value="other">Annen løsning</option></select></label>
-                  <label class="sketch-field">Takoppbygning<select name="cover"><option value="membrane">TRP + taktekking</option><option value="trp">TRP uten taktekking</option><option value="sandwich">Sandwichpanel (SW)</option><option value="other">Annen løsning</option></select></label></div>
-                  <label class="sketch-field">Kommentar til vegger og tak<textarea name="envelopeNote" maxlength="500" rows="2" placeholder="Paneltype, taktekking eller andre ønsker"></textarea></label>
-                </div>
-                <div data-pane="openings" hidden>
-                  <p class="opening-help">Oppgi antall og mål per fasade. Legg til en gruppe for hver størrelse.</p>
-                  <div data-opening-list></div>
-                  <div class="opening-add"><button type="button" data-opening-add="window">+ Vindu</button><button type="button" data-opening-add="door">+ Dør</button><button type="button" data-opening-add="gate">+ Port</button></div>
-                </div>
-                <div data-pane="zones" hidden>
-                  <div class="sketch-pair"><label class="sketch-field">Etasjer i bygget<select name="stories"><option value="1">1 etasje</option><option value="2">2 etasjer</option><option value="3">3 etasjer</option></select></label>
-                    <label class="sketch-field">Sone<select name="roomZone"></select></label></div>
-                  <div class="zone-placement" data-placement>
-                    <label class="sketch-field">Plasser valgt sone i forhold til<select name="zoneTarget"></select></label>
-                    <div class="room-splits" aria-label="Plassering på planen"><button type="button" data-place="above">↑ Over</button><button type="button" data-place="below">↓ Under</button><button type="button" data-place="left">← Venstre</button><button type="button" data-place="right">Høyre →</button></div>
-                    <output aria-live="polite" data-placed></output>
+                <div data-inspect="opening" hidden>
+                  <div class="inspect-grid">
+                    <label class="sketch-field">Type<select name="opType"><option value="window">Vindu</option><option value="door">Dør</option><option value="gate">Port</option></select></label>
+                    <label class="sketch-field">Fasade<select name="opWall"></select></label>
+                    <label class="sketch-field">Bredde (m)<input name="opWidth" type="number" min="0.1" max="200" step="0.1" required></label>
+                    <label class="sketch-field">Høyde (m)<input name="opHeight" type="number" min="0.1" max="200" step="0.1" required></label>
+                    <label class="sketch-field" data-op-sill>Brystning (m)<input name="opSill" type="number" min="0" max="200" step="0.1" required></label>
+                    <label class="sketch-field" data-op-left>Fra venstre hjørne (m)<input name="opLeft" type="number" min="0" max="200" step="0.1" required></label>
+                    <label class="sketch-field" data-op-count>Antall<input name="opCount" type="number" min="1" max="999" step="1" required></label>
                   </div>
-                  <details class="plan-zones"><summary>Endre soner og arealfordeling</summary><div class="sketch-zones" data-zones></div><button class="sketch-add" type="button" data-add>+ Legg til sone</button></details>
-                  <div data-loft-options><label class="sketch-check"><input type="checkbox" name="loft"> Loftrom under mønet</label>
-                    <div data-loft-size hidden><label class="sketch-field">Bredde under mønet <output data-loft-width></output><input name="loftWidth" type="range" min="10" max="95" step="1"></label>
-                      <label class="sketch-field">Lengde langs mønet <output data-loft-length></output><input name="loftLength" type="range" min="10" max="100" step="1"></label>
-                    </div><label class="sketch-field" data-loft-insulation hidden>Isolering av loftrom<select name="loftInsulation"><option>Avklares</option><option>Isolert</option><option>Uisolert</option></select></label></div>
-                  <label class="sketch-check"><input type="checkbox" name="mezzanine"> Mesanin i denne sonen</label>
-                  <label class="sketch-field" data-depth hidden>Mesanindybde <output></output><input type="range" name="deckDepth" min="10" max="100" step="1"></label>
-                  <div data-deck-position hidden><label class="sketch-field">Mesaninlengde <output data-deck-length></output><input type="range" name="deckLength" min="10" max="100"></label>
-                  <details><summary>Plassering i sonen</summary><label class="sketch-field">Fra starten av sonen <output data-deck-x></output><input type="range" name="deckX" min="0" max="90"></label>
-                  <label class="sketch-field">Fra langside B <output data-deck-y></output><input type="range" name="deckY" min="0" max="90"></label></details></div>
-                  <div class="sketch-levels" role="group" aria-label="Rediger etasje"><button data-room-level="ground">1. etasje</button><button data-room-level="deck">Mesanin</button><button data-room-level="second">2. etasje</button><button data-room-level="third">3. etasje</button><button data-room-level="loft" hidden>Loft</button></div>
-                  <fieldset class="sketch-spec room-editor"><legend>Innred rommet</legend>
-                    <label class="sketch-field">Valgt areal<select name="activeRoom"></select></label>
-                    <div class="room-identity"><label class="sketch-field">Romnavn<input name="roomName" list="ferro-room-types" maxlength="40"></label><output data-room-size></output></div>
-                    <div class="room-splits"><button data-split="x">Del på langs ↔</button><button data-split="y">Del på tvers ↕</button></div>
-                    <div data-room-boundary hidden><label class="sketch-field">Velg skillevegg<select name="cutPath"></select></label><label class="sketch-field">Flytt skillevegg<input type="range" name="cut" min="1" max="99"></label><button type="button" class="sketch-add" data-merge>Fjern valgt rom</button></div>
-                    <div class="wall-row-tool"><div class="sketch-pair"><label class="sketch-field">Legg rom langs<select name="rowWall"><option value="sideA">Langside A</option><option value="sideB">Langside B</option><option value="front">Fremre gavlside</option><option value="back">Bakre gavlside</option></select></label>
+                  <p class="inspector-note" data-op-note></p>
+                  <div class="inspect-actions"><button type="button" data-op-duplicate>Dupliser</button><button type="button" class="danger" data-op-delete>Slett</button></div>
+                </div>
+                <div data-inspect="room" hidden>
+                  <label class="sketch-field">Romnavn<input name="roomName" list="ferro-room-types" maxlength="40"></label>
+                  <div class="inspect-grid">
+                    <label class="sketch-field">Bruk av sonen<select name="roomUse"></select></label>
+                    <p class="sketch-field">Nivå<output data-room-floor></output></p>
+                    <label class="sketch-field">Lengde (m)<input name="roomW" type="number" min="0.5" max="200" step="0.1" required></label>
+                    <label class="sketch-field">Bredde (m)<input name="roomD" type="number" min="0.5" max="200" step="0.1" required></label>
+                  </div>
+                  <p class="inspector-note"><output data-room-size></output></p>
+                  <div class="inspect-actions"><button type="button" data-split="x">Del på langs ↔</button><button type="button" data-split="y">Del på tvers ↕</button><button type="button" class="danger" data-room-delete>Slett</button></div>
+                  <details class="wall-row-tool"><summary>Sett inn rom på rekke</summary><div class="sketch-pair"><label class="sketch-field">Legg rom langs<select name="rowWall"><option value="sideA">Langside A</option><option value="sideB">Langside B</option><option value="front">Fremre gavlside</option><option value="back">Bakre gavlside</option></select></label>
                     <label class="sketch-field">Antall rom<select name="rowCount"><option>2</option><option selected>3</option><option>4</option><option>5</option><option>6</option></select></label></div>
-                    <button type="button" data-row>Sett inn rom på rekke</button></div>
-                  </fieldset>
-
-                  <label class="sketch-field">Kommentar til romplanen<textarea name="planNote" maxlength="500" rows="2" placeholder="F.eks. garderobe ved inngangen eller kontor på mesaninen"></textarea></label>
+                    <button type="button" data-row>Sett inn rom på rekke</button></details>
                 </div>
                 <p class="opening-status" data-opening-status role="status" hidden></p>
-                <details class="sketch-files"><summary>Egne tegninger</summary><div data-drawing-picker></div></details>
                 <p class="sketch-limits">Idéskisse. Rammeavstand og valg av bæresystem, inkludert eventuelt fagverk, avklares nærmere i tilbudsfasen.</p>
-
               </div>
             </div>
             <div class="sketch-review" data-review hidden>
