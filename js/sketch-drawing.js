@@ -79,12 +79,55 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
       }
     }
   }
+  const selection=interactive?model.selection:null;
+  const navy='#20395d';
+  // Interactive sheets: every opening gets a focusable hit area of at least model.hit drawing units.
+  // In the plan the area grows outward from the wall only, so it never covers the rooms inside.
+  function hitArea(points,key,text,outward) {
+    const xs=points.map(q=>q[0]),ys=points.map(q=>q[1]),min=model.hit || 0;
+    let x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
+    const grow=(lo,hi,dir)=>{
+      if(!dir) {const m=Math.max(hi-lo,min);return [(lo+hi-m)/2,(lo+hi+m)/2];}
+      return dir<0?[lo-Math.max(min-4,0),hi+4]:[lo-4,hi+Math.max(min-4,0)];
+    };
+    [x0,x1]=grow(x0,x1,outward?.[0]);[y0,y1]=grow(y0,y1,outward?.[1]);
+    return element('rect',{x:x0,y:y0,width:x1-x0,height:y1-y0,fill:'transparent',tabindex:0,role:'button','aria-label':text,'data-key':key,class:'hit'});
+  }
+  function outline(points,closed=true) {
+    // Closed outlines sit 3 units outside the shape, so the frame reads apart from the opening's own edge.
+    if(closed) {
+      const cx=points.reduce((n,q)=>n+q[0],0)/points.length,cy=points.reduce((n,q)=>n+q[1],0)/points.length;
+      points=points.map(([x,y])=>{const d=Math.hypot(x-cx,y-cy) || 1;return [x+(x-cx)/d*3,y+(y-cy)/d*3];});
+    }
+    for(const [color,weight] of [['#fff',6],[navy,3]]) {
+      const node=element(closed?'polygon':'polyline',{points:points.map(q=>q.join(',')).join(' '),fill:'none',stroke:color,'stroke-width':weight,'stroke-linejoin':'miter','pointer-events':'none'});
+      node.dataset.selection='';
+    }
+  }
   function openings(wall) {
+    const dragging=interactive && model.dragging===wall && !plan;
+    if(dragging) {
+      // While dragging, the 0.3 m next to each corner is shaded: openings stay out of it.
+      const span=wall.startsWith('side')?length:width, c=ferroOpenings.corner;
+      for(const [t0,t1] of [[0,c],[span-c,span]]) {
+        const z1=Math.min(ferroOpenings.wallTop(model,wall,t0),ferroOpenings.wallTop(model,wall,t1));
+        const zone=face([wallPoint(wall,t0,0),wallPoint(wall,t1,0),wallPoint(wall,t1,z1),wallPoint(wall,t0,z1)],'#b4472f','none');
+        zone.setAttribute('fill-opacity',.16);zone.setAttribute('pointer-events','none');
+      }
+    }
     for(const op of placed.filter(o=>o.wall===wall)) {
       const {start:a,end:b,bottom,top,type}=op;
       const q=(t,z)=>wallPoint(wall,t,z);
       const edge={window:'#477799',door:'#516e56',gate:'#94662c'}[type];
-      if(plan) {line(q(a,0),q(b,0),edge,4);continue;}
+      const key=interactive && op.group!==undefined?'o:'+op.group+':'+op.copy:'';
+      const chosen=key && selection?.kind==='opening' && selection.group===op.group && selection.copy===op.copy;
+      const name=ferroOpenings.types[type]+' '+(op.group+1)+' på '+ferroOpenings.walls[wall];
+      if(plan) {
+        line(q(a,0),q(b,0),edge,4);
+        if(chosen) outline([q(a,0),q(b,0)],false);
+        if(key) hitArea([q(a,0),q(b,0)],key,name,{front:[-1,0],back:[1,0],sideA:[0,1],sideB:[0,-1]}[wall]);
+        continue;
+      }
       const fill={window:finish.glass,door:'#263e5b',gate:finish.shutter}[type];
       const inset=Math.min((b-a)*.065,(top-bottom)*.07,2.4/scale);
       face([q(a,bottom),q(b,bottom),q(b,top),q(a,top)],'#1e3249','#adc0cf',1.1).dataset.opening=type;
@@ -105,6 +148,8 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
       } else {
         line(q(a+(b-a)*.66,top*.48),q(a+(b-a)*.85,top*.48),'#e8eff5',2);
       }
+      if(chosen) outline([q(a,bottom),q(b,bottom),q(b,top),q(a,top)]);
+      if(key) hitArea([q(a,bottom),q(b,bottom),q(b,top),q(a,top)],key,name);
     }
   }
   function dimension(a,b,value,vertical=false) {
@@ -185,6 +230,7 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
     drawCladding(side);facadeBase(side);openings(side);
   }
   const formatArea=new Intl.NumberFormat('nb-NO',{maximumFractionDigits:1});
+  let roomOutline=null;
   function drawFloor(zone,i,floor,interior,edges) {
     if(!ferroRooms.levels(zone,model).includes(floor)) return;
     const band=height/model.stories;
@@ -196,8 +242,9 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
     for(const [j,cell] of cells.entries()) {
       const a=x0+cell.x*span, b=a+span*cell.w, lo=y0+cell.y*depth, hi=lo+cell.h*depth;
       const corners=[p(a,lo,z),p(b,lo,z),p(b,hi,z),p(a,hi,z)];
-      const selected=interactive && plan && i===model.selected && cell.path===model.roomPath;
-      const fill=selected?'#f7dc9f':(upperColors[floor] || zone.color);
+      const chosen=interactive && plan && selection?.kind==='room' && selection.zone===i && selection.level===floor && selection.path===cell.path;
+      const fill=upperColors[floor] || zone.color;
+      if(chosen) roomOutline=corners;
       if(interior && floor!=='ground') {
         const lip=Math.min(3/scale,band*.045), xx=nearX===0?a:b, yy=nearY===0?lo:hi;
         face([p(xx,lo,z),p(xx,hi,z),p(xx,hi,z-lip),p(xx,lo,z-lip)],'#61788d','none');
@@ -206,6 +253,10 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
       const slab=face(corners,fill,'#374f59',1.8);
       slab.dataset.floor=floor;
       if(plan) tag(slab,cell.path);
+      if(plan && interactive) {
+        const name=cell.node.name.trim() || zone.name;
+        for(const [k,v] of Object.entries({tabindex:0,role:'button','aria-label':'Rom '+name+', '+ferroRooms.titles[floor],'data-key':'r:'+i+':'+floor+':'+cell.path})) slab.setAttribute(k,v);
+      }
       if(interior) {
         edges.push({axis:'x',at:lo,start:a,end:b,zone:i},{axis:'x',at:hi,start:a,end:b,zone:i},
           {axis:'y',at:a,start:lo,end:hi,zone:i},{axis:'y',at:b,start:lo,end:hi,zone:i});
@@ -440,6 +491,7 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
   if (plan) {
     if(level==='deck' || level==='loft') face([p(0,0),p(length,0),p(length,width),p(0,width)],'#f2f5f8','#879bad');
     zones.forEach((zone,i)=>drawFloor(zone,i,level,false));
+    if(roomOutline) outline(roomOutline);
     const current=zones[model.selected];
     if(interactive && ferroRooms.levels(current,model).includes(level)) {
       const {x,y,w,h}=ferroRooms.surface(model,model.selected,level);
@@ -510,6 +562,13 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
     dimension([first[0],first[1]+24],[last[0],last[1]+24],span+' m');
     const base=first[0]<last[0]?last:first;
     dimension([base[0]+14,base[1]],[base[0]+14,base[1]-height*scale],height+' m',true);
+    const op=selection?.kind==='opening' && placed.find(o=>o.wall===elevationWall && o.group===selection.group && o.copy===selection.copy);
+    if(op) {
+      // Distances of the selected opening to both corners, read left to right as drawn.
+      const xs=[0,op.start,op.end,span].map(t=>wallPoint(elevationWall,t)[0]).sort((a,b)=>a-b), y=first[1]+50;
+      const values=[xs[1]-xs[0],xs[2]-xs[1],xs[3]-xs[2]].map(v=>v/scale);
+      for(let k=0;k<3;k++) if(xs[k+1]-xs[k]>2) dimension([xs[k],y],[xs[k+1],y],formatArea.format(Math.round(values[k]*100)/100)+' m');
+    }
   } else if(layer==='steel') {
     let arrival=0;
     const steel=(a,b)=>{
@@ -625,6 +684,33 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
     const end=oppositeX[0]>oppositeY[0]?[length-nearX,nearY]:[nearX,width-nearY];
     handles={length:anchor(base,oppositeX,0,24),width:anchor(base,oppositeY,0,24),height:anchor(p(...end),p(...end,height),16,0)};
   }
+  // Screen point (drawing units) to a position on a wall: {wall,t,z}. With a wall given, the point is projected
+  // onto that wall without bounds (for dragging); otherwise only walls visible in this view are hit.
+  const spanOf=w=>w.startsWith('side')?length:width;
+  function onWall(w,sx,sy) {
+    if(plan) {
+      const x=(sx-ox)/scale,y=(sy-oy)/scale,side=w.startsWith('side');
+      return {wall:w,t:side?x:y,z:0,d:Math.abs(side?y-(w==='sideA'?width:0):x-(w==='front'?0:length))*scale};
+    }
+    const o=wallPoint(w,0,0),a=wallPoint(w,1,0),b=wallPoint(w,0,1);
+    const et=[a[0]-o[0],a[1]-o[1]],ez=[b[0]-o[0],b[1]-o[1]],det=et[0]*ez[1]-et[1]*ez[0];
+    if(Math.abs(det)<1e-9) return null;
+    const dx=sx-o[0],dy=sy-o[1];
+    return {wall:w,t:(dx*ez[1]-dy*ez[0])/det,z:(et[0]*dy-et[1]*dx)/det};
+  }
+  const visibleWalls=plan?Object.keys(ferroOpenings.walls):elevation?[elevationWall]:
+    studio && ['shell','drawing'].includes(layer)?[nearX===0?'front':'back',nearY===width?'sideA':'sideB']:[];
+  function toWall(sx,sy,w) {
+    if(w) return onWall(w,sx,sy);
+    let best=null;
+    for(const v of visibleWalls) {
+      const r=onWall(v,sx,sy);
+      if(!r || r.t<0 || r.t>spanOf(v)) continue;
+      if(plan) {if(r.d<=Math.max(12,(model.hit || 0)/2) && (!best || r.d<best.d)) best=r;}
+      else if(r.z>=0 && r.z<=ferroOpenings.wallTop(model,v,r.t)) return r;
+    }
+    return best;
+  }
   drawing.replaceChildren(art);
-  return {scale,left:ox,top:oy,handles};
+  return {scale,left:ox,top:oy,handles,toWall,walls:visibleWalls};
 }
