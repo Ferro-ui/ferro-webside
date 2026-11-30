@@ -57,13 +57,21 @@ const ferroChecks=(()=>{
       const used=groups.reduce((n,{g})=>n+g.count*g.width,0), count=groups.reduce((n,{g})=>n+g.count,0);
       const wide=groups.filter(({g})=>g.width>length+eps);
       for(const {g,i} of wide) hints.push({id:'wide-'+i,level:'viktig',text:label(g,i)+' er bredere enn veggen: '+m(g.width)+' på '+name+', som er '+m(length)+'.',target:{tab:'openings',group:i,wall}});
-      if(!wide.length && used>length+eps) {
+      if(ferroOpenings.pinned(model,wall)) {
+        // Hand-placed: check the real gaps from corner to opening to opening to corner.
+        const row=ferroOpenings.positions(model,wall);
+        const clash=row.findIndex((p,k)=>k>0 && p.start<row[k-1].end-eps);
+        const tight=row.findIndex((p,k)=>(k===0?p.start:p.start-row[k-1].end)<corner-eps || (k===row.length-1 && length-p.end<corner-eps));
+        if(!wide.length && clash>=0) hints.push({id:'overlap-'+wall,level:'viktig',text:label(model.openings[row[clash].group],row[clash].group)+' overlapper en annen åpning på '+name+'.',target:{tab:'openings',group:row[clash].group,wall,prop:'left'}});
+        else if(!wide.length && tight>=0) hints.push({id:'corner-'+wall,level:'viktig',text:label(model.openings[row[tight].group],row[tight].group)+' på '+name+' står nærmere enn '+m(corner)+' fra hjørnet eller fra en annen åpning. Flytt den litt.',target:{tab:'openings',group:row[tight].group,wall,prop:'left'}});
+      } else if(!wide.length && used>length+eps) {
         hints.push({id:'overlap-'+wall,level:'viktig',text:'Åpningene på '+name+' overlapper: til sammen '+m(used)+' på en vegg som er '+m(length)+'.',target:{tab:'openings',group:groups[0].i,wall}});
       } else if(!wide.length && (length-used)/(count+1)<corner-eps) {
         hints.push({id:'corner-'+wall,level:'viktig',text:'Åpningene på '+name+' står nærmere enn '+m(corner)+' fra hjørnet eller fra hverandre. Gjør dem smalere eller færre.',target:{tab:'openings',group:groups[0].i,wall}});
       }
       for(const {g,i} of groups) {
-        if(g.height>limit[i]+eps) hints.push({id:'tall-'+i,level:'viktig',text:label(g,i)+(wall.startsWith('side')?' er høyere enn vegghøyden: ':' er høyere enn gavlveggen der den står: ')+m(g.height)+' mot '+m(limit[i])+'.',target:{tab:'openings',group:i,wall,prop:'height'}});
+        if(ferroOpenings.sill(model,g)+g.height>limit[i]+eps && Number.isFinite(g.sill)) hints.push({id:'tall-'+i,level:'viktig',text:label(g,i)+' når over veggen: brystning '+m(g.sill)+' + høyde '+m(g.height)+' mot '+m(limit[i])+'.',target:{tab:'openings',group:i,wall,prop:'sill'}});
+        else if(g.height>limit[i]+eps) hints.push({id:'tall-'+i,level:'viktig',text:label(g,i)+(wall.startsWith('side')?' er høyere enn vegghøyden: ':' er høyere enn gavlveggen der den står: ')+m(g.height)+' mot '+m(limit[i])+'.',target:{tab:'openings',group:i,wall,prop:'height'}});
         if(g.type==='gate' && g.width<=length+eps && length<g.width+gateMargin-eps) hints.push({id:'gate-'+i,level:'tips',text:label(g,i)+' tar nesten hele '+name+' ('+m(length)+'). Regn med minst '+m(gateMargin)+' vegg ved siden av porten.',target:{tab:'openings',group:i,wall}});
       }
     }

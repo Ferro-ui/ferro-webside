@@ -93,6 +93,31 @@ const ferroRooms = (() => {
     const b=geometry.boxes[index],f=footprint(zone,level);
     return {x:b.x+b.w*f.x,y:b.y+b.h*f.y,w:b.w*f.w,h:b.h*f.h};
   }
+  // Scale one side of a room by factor: the nearest wall across that axis moves, the rest of the plan stays.
+  // Returns false when no wall runs across that axis (the room spans the whole surface that way).
+  function resize(tree,path,axis,factor) {
+    for(let depth=path.length;depth>0;depth--) {
+      const node=parent(tree,path.slice(0,depth));
+      if(node.axis!==axis) continue;
+      const first=path[depth-1]==='0', share=first?node.ratio:1-node.ratio;
+      const next=Math.min(.98,Math.max(.02,share*factor));
+      node.ratio=Math.round((first?next:1-next)*10000)/10000;
+      return true;
+    }
+    return false;
+  }
+  // Removes a room: its neighbour in the same split takes the space. Returns the neighbour's new path.
+  function merge(zone,level,path) {
+    if(!path) return null;
+    const other=parent(zone.layouts[level],path).children[path.endsWith('1')?0:1];
+    replace(zone,level,path.slice(0,-1),other);
+    return path.slice(0,-1);
+  }
+  // Size in metres of the room at path, on a surface of w × h metres.
+  function size(tree,path,w,h) {
+    const cell=cells(tree).find(c=>c.path===path);
+    return cell?{w:w*cell.w,h:h*cell.h}:null;
+  }
   const ridgeRise=model=>model.ridgeRise ?? Math.min(model.width*.14,model.height*.55);
-  return {ridgeRise,loftRuns,surface,footprint,titles,leaf,split,read,fromLegacy,levels,cells,parent,replace,wallRow};
+  return {resize,merge,size,ridgeRise,loftRuns,surface,footprint,titles,leaf,split,read,fromLegacy,levels,cells,parent,replace,wallRow};
 })();
