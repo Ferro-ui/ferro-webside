@@ -329,7 +329,7 @@
 .send-grid .sketch-field{display:grid;gap:6px;font-weight:600;font-size:.9rem}
 .send-grid :is(input,textarea){width:100%;min-height:44px;padding:10px 12px;border:1px solid #8195ac;border-radius:0;background:#fff;color:var(--ferro-ink);font:400 1rem/1.4 inherit;font-family:inherit}
 .send-grid textarea{resize:vertical}
-.send-grid [aria-invalid=true]{border-color:#b4472f;box-shadow:inset 3px 0 0 #b4472f}
+.send-grid [aria-invalid=true]{border-color:#b4472f;outline:1px solid #b4472f;outline-offset:-2px}
 .send-wide{grid-column:1/-1}
 .send-error{margin:8px 0 0;color:#8a2c17;font-weight:600;font-size:.9rem}
 .send-error::before{content:"! ";}
@@ -339,7 +339,7 @@
 .sketch .sketch-actions .send-button{min-height:48px;padding:10px 20px;border:0;background:var(--ferro-ink);color:#fff}
 .sketch .sketch-actions .send-button:disabled{opacity:.7;cursor:progress}
 .send-status:empty{display:none}
-.review-sent{padding:16px;border-left:3px solid #3f7d4f;background:#f1f7f2}
+.review-sent{padding:16px 18px;border:1px solid #9cc3a6;background:#f1f7f2}
 .review-sent p{max-width:60ch}
 .review-draft{display:grid;gap:10px;padding-top:16px;border-top:1px solid #ccd8e0}
 .review-draft textarea{width:100%;padding:10px;border:1px solid #8195ac;font:400 .85rem/1.4 ui-monospace,Menlo,monospace;color:var(--ferro-ink)}

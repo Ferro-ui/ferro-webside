@@ -14,6 +14,18 @@
   --focus: #4e7fb8;
   --hero-shade: 10 19 32;
   --gutter: clamp(18px, 3.6vw, 58px);
+  /* Spacing scale. Section rhythm and the gaps inside a section come from here. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --section-y: clamp(56px, 7.2vw, 104px);
+  --section-y-s: clamp(36px, 4.4vw, 64px);
+  --head-gap: clamp(24px, 3.2vw, 44px);
+  --grid-gap: clamp(16px, 2vw, 32px);
   font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
   color: var(--ink);
   background: var(--paper);
@@ -55,8 +67,8 @@
 
 .h26-film-dot { width: 7px; height: 7px; background: var(--focus); border-radius: 50%; }
 
-.h26-section { padding-block: clamp(60px, 8vw, 116px); }
-.h26-section-head { display: grid; grid-template-columns: 1.4fr 1fr; align-items: end; gap: 24px; margin-bottom: clamp(25px, 3.5vw, 48px); }
+.h26-section { padding-block: var(--section-y); }
+.h26-section-head { display: grid; grid-template-columns: 1.4fr 1fr; align-items: end; gap: 24px; margin-bottom: var(--head-gap); }
 :where(.home26) h2 { font-size: clamp(2.3rem, 5vw, 4.75rem); font-weight: 580; line-height: 1.02; }
 :where(.home26) p { line-height: 1.55; }
 .h26-section-head p { max-width: 35ch; justify-self: end; color: var(--muted); }
@@ -82,7 +94,7 @@
 .h26-contact { background: var(--ink); color: #fff; }
 .h26-contact-links { display: flex; flex-wrap: wrap; gap: 10px; align-self: center; justify-content: end; }
 /* Inner screens (Prosjekter, Prosjekt, Om oss, Kontakt): shared pieces built on the home system. */
-.h26-page-head { display: grid; grid-template-columns: 1.4fr 1fr; align-items: end; gap: 24px; padding-block: clamp(36px, 6vw, 88px) clamp(28px, 4vw, 56px); border-bottom: 1px solid var(--rule); }
+.h26-page-head { display: grid; grid-template-columns: 1.4fr 1fr; align-items: end; gap: 24px; padding-block: var(--section-y-s) var(--space-6); border-bottom: 1px solid var(--rule); }
 :where(.home26) .h26-page-head h1 { font-size: clamp(2.5rem, 5.6vw, 4.75rem); font-weight: 650; line-height: 1; max-width: 16ch; }
 .h26-page-head > p { max-width: 38ch; justify-self: end; color: var(--muted); }
 .h26-kicker { display: flex; align-items: center; gap: 8px; font-size: .8rem; font-weight: 600; margin-bottom: 18px; }
@@ -262,8 +274,46 @@ html:has(.lightbox[open]) { overflow:hidden; }
 .form-privacy {margin-block:8px 14px;color:var(--muted);font-size:.92rem}
 .form-status:empty {display:none}
 .form-status {margin-top:10px;color:var(--muted)}
-.form-sent {margin-top:22px;padding:18px;border-left:3px solid #3f7d4f;background:#fff}
+.form-sent {margin-top:22px;padding:18px;border:1px solid #9cc3a6;background:#fff}
 .form-sent h3 {font-size:clamp(1.3rem,2.2vw,1.8rem);margin-bottom:8px}
 .form-sent h3:focus {outline:none}
 .form-sent p {color:var(--muted)}
 .h26-form .h26-button:disabled {opacity:.7;cursor:progress}
+
+/* ---- Polish pass: one rhythm, one heading voice, one edge ---- */
+.h26-project-grid, .h26-project-list, .h26-gallery, .h26-team, .h26-steps { column-gap: var(--grid-gap); }
+.h26-detail-gallery { padding-bottom: var(--section-y); }
+.h26-detail-top { padding-top: var(--space-4); font-size: .88rem; }
+.h26-detail-hero { margin-top: var(--space-6); }
+.h26-shell:has(> .h26-detail-hero--wide) { margin-bottom: var(--section-y-s); }
+/* Inner headings on project pages share the display face of the section heads. */
+.home26 .h26-detail-body h2, .home26 .h26-detail-gallery h2 { font-family: var(--flight-display); font-weight: 600; text-transform: uppercase; letter-spacing: -.01em; font-size: clamp(1.6rem, 2.6vw, 2.4rem); line-height: 1; margin-bottom: var(--space-4); }
+.h26-detail-text h2 { margin-top: var(--space-7); }
+.h26-detail-text { max-width: 68ch; }
+.h26-detail-text p { font-size: 1.05rem; }
+.h26-detail-body aside .h26-facts { margin-top: var(--space-2); }
+.detail-quote { margin-bottom: 0; }
+/* Lists sit on the same edge as the headings beside them. */
+.h26-build-layout .h26-build-list a { padding: var(--space-2) 0; transition: color .15s ease-out; }
+.h26-build-layout .h26-build-list a:hover, .h26-build-layout .h26-build-list a:focus-visible { background: none; color: #24568a; }
+.h26-build-layout .h26-build-list a span { transition: transform .2s cubic-bezier(.22,.7,.28,1); }
+.h26-build-layout .h26-build-list a:hover span { transform: translate(2px, -2px); }
+.h26-build-layout .h26-build-list li:not(:has(a)) { padding: var(--space-3) 0; line-height: 1.3; }
+.h26-section-head h2, .h26-page-head h1, .h26-contact-layout h2 { text-wrap: balance; }
+.h26-person .h26-text-link { min-height: 44px; }
+.h26-team-join { margin-top: var(--space-7); }
+.h26-project .h26-metadata { margin-top: var(--space-4); }
+.voice-grid figure, .news-list a { padding-top: var(--space-4); }
+.news-list a { display: block; padding-bottom: var(--space-2); }
+.h26-contact .h26-contact-links { gap: var(--space-3); }
+/* Footer: same shell edge, two columns on phones, a level bottom row. */
+.site-footer :focus-visible { outline: 2px solid #4e7fb8; outline-offset: 3px; }
+.site-footer__bottom { align-items: center; }
+.site-footer__bottom .site-footer__link { min-height: 44px; }
+@media (max-width: 480px) {
+  .site-footer__grid { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+  .site-footer__brand, .site-footer__badge { grid-column: 1 / -1; }
+  .site-footer__bottom { flex-direction: column; align-items: flex-start; gap: var(--space-1); }
+}
+.lightbox :focus-visible { outline: 2px solid #a9c8ee; outline-offset: 3px; }
+.portfolio-tools input { width: min(100%, 340px); min-height: 44px; }
