@@ -53,7 +53,7 @@
     neighbors.forEach(button=>{
       const next = neighborIndex(button);
       button.setAttribute('aria-label','Vis '+scenes[next].title);
-      button.querySelector('img').src = scenes[next].image || 'assets/flight/'+scenes[next].photo+'.webp';
+      button.querySelector('img').src = scenes[next].image || 'assets/flight/'+scenes[next].photo+'-640.webp';
     });
   }
   function seekPending() {

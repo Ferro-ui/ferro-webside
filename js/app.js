@@ -115,8 +115,14 @@
   /* ============================================================
      Render: project grid (/prosjekter)
      ============================================================ */
+  // srcset, width and height come from js/projects.js (ferroImageSets), when the build knows them.
+  var SIZES = {card:'(max-width: 490px) 100vw, (max-width: 760px) 50vw, 33vw', wide:'(max-width: 1520px) 94vw, 1440px'};
+  function picAttrs(url, sizes) {
+    var set = (typeof ferroImageSets !== 'undefined' && ferroImageSets[url]) || {};
+    return 'src="'+esc(url)+'"'+(set.srcset?' srcset="'+esc(set.srcset)+'" sizes="'+sizes+'"':'')+(set.w?' width="'+set.w+'" height="'+set.h+'"':'');
+  }
   function card(project) {
-    const image=project.hero ? '<img src="'+esc(project.hero)+'" alt="" loading="lazy">' : '';
+    const image=project.hero ? '<img '+picAttrs(project.hero,SIZES.card)+' alt="" loading="lazy" decoding="async">' : '';
     return '<a class="h26-project h26-project-link" href="#prosjekt/'+project.slug+'">'+image+
       '<p class="h26-metadata">'+esc(project.sted)+' · '+esc(projectCategories[project.category])+'</p>'+
       '<h3>'+esc(project.title)+'</h3><p>'+esc(project.lead)+'</p></a>';
@@ -138,12 +144,12 @@
     const related=ferroProjects.filter(p=>p!==d).sort((a,b)=>Number(b.category===d.category)-Number(a.category===d.category)).slice(0,3);
     return '<nav class="h26-shell h26-detail-top path-links" aria-label="Brødsmuler"><a href="#hjem">Forside</a> / <a href="#prosjekter">Prosjekter</a> / <span aria-current="page">'+esc(d.title)+'</span></nav>'+
       '<header class="h26-page-head h26-shell"><h1>'+esc(d.headline || d.title)+'</h1><p>'+esc(d.lead)+'</p></header>'+
-      (d.hero?'<div class="h26-shell"><img class="h26-detail-hero" src="'+esc(d.hero)+'" alt="'+esc(d.heroAlt || d.title+' i '+d.sted)+'"></div>':'')+
+      (d.hero?'<div class="h26-shell"><img class="h26-detail-hero" '+picAttrs(d.hero,SIZES.wide)+' alt="'+esc(d.heroAlt || d.title+' i '+d.sted)+'"></div>':'')+
       '<section class="h26-section h26-shell h26-detail-body"><div class="h26-detail-text">'+(d.body || []).map(p=>'<p>'+esc(p)+'</p>').join('')+
       (d.specs?'<h2>Leveransen</h2><ul class="h26-build-list h26-spec-list">'+d.specs.map(s=>'<li>'+esc(s)+'</li>').join('')+'</ul>':'')+
       '<a class="h26-text-link" href="#prosjekter/'+d.category+'">Flere bygg i kategorien '+esc(projectCategories[d.category])+' →</a></div>'+
       '<aside><h2>Fakta</h2><dl class="h26-facts">'+Object.entries(facts).map(([k,v])=>'<div><dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd></div>').join('')+'</dl></aside></section>'+
-      (d.gallery?'<section class="h26-shell h26-detail-gallery" aria-label="Bildegalleri"><h2>Bildegalleri</h2><div class="h26-gallery">'+d.gallery.map((u,i)=>'<button type="button" class="h26-gallery-item" data-gallery-img data-src="'+esc(u)+'" aria-label="Vis bilde '+(i+1)+' fra '+esc(d.title)+'"><img src="'+esc(u)+'" alt="" loading="lazy"></button>').join('')+'</div></section>':'')+
+      (d.gallery?'<section class="h26-shell h26-detail-gallery" aria-label="Bildegalleri"><h2>Bildegalleri</h2><div class="h26-gallery">'+d.gallery.map((u,i)=>'<button type="button" class="h26-gallery-item" data-gallery-img data-src="'+esc(u)+'" aria-label="Vis bilde '+(i+1)+' fra '+esc(d.title)+'"><img '+picAttrs(u,SIZES.card)+' alt="" loading="lazy" decoding="async"></button>').join('')+'</div></section>':'')+
       (d.quote?'<figure class="h26-shell detail-quote"><blockquote>«'+esc(d.quote.text)+'»</blockquote><figcaption>'+esc(d.quote.name)+' · '+esc(d.quote.org)+'</figcaption></figure>':'')+
       '<section class="h26-section h26-shell"><div class="h26-section-head"><h2>Flere prosjekter</h2><a class="archive-link" href="#prosjekter">Se alle prosjekter →</a></div><div class="h26-project-list">'+related.map(card).join('')+'</div></section>'+
       '<section class="h26-contact"><div class="h26-section h26-shell h26-contact-layout"><h2>Har du et lignende prosjekt?</h2><div class="h26-contact-links"><a class="h26-button h26-button-light" href="#byggskisse">Skisser ditt bygg ↗</a><a class="h26-button h26-button-quiet" href="tel:+4795837123" data-contact="phone" data-prefix="Ring ">Ring 958 37 123</a></div></div></section>';

@@ -30,6 +30,6 @@ export function originalProjects() {
   const source = read('js/projects.js')
   return {
     categories: JSON.parse(source.match(/const projectCategories = ([\s\S]*?);/)[1]),
-    projects: JSON.parse(source.slice(source.indexOf('const ferroProjects = ') + 22).trim().replace(/;$/, '')),
+    projects: JSON.parse(source.slice(source.indexOf('const ferroProjects = ') + 22).split(/;\n\nconst ferroImageSets/)[0].trim().replace(/;$/, '')),
   }
 }

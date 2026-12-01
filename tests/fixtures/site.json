@@ -67,7 +67,7 @@
         "title": "Tokke Teknologipark",
         "meta": "Dalen · Industri og kontor",
         "text": "Tilbygg på 540 m² for Dalen Mekaniske AS.",
-        "image": "assets/photos/2024/09/IMG_8290.webp",
+        "image": "assets/flight/tokke.webp",
         "alt": "Tilbygget i Tokke Teknologipark"
       },
       {
@@ -75,7 +75,7 @@
         "title": "Skiensvegen 740",
         "meta": "Nome · Kontor, verksted og lager",
         "text": "756 m² over to etasjer. Bygget på fem måneder.",
-        "image": "assets/photos/2024/09/IMG_2054-rotated.webp",
+        "image": "assets/flight/nome.webp",
         "alt": "NTT-bygget i Skiensvegen 740"
       },
       {
@@ -83,7 +83,7 @@
         "title": "Folkestadvegen 3",
         "meta": "Bø i Telemark · Handel og kontor",
         "text": "Butikk, kontorer og parkeringskjeller for Forberg Eiendomsselskap AS.",
-        "image": "assets/photos/2024/09/image11.webp",
+        "image": "assets/flight/bo.webp",
         "alt": "Fasaden til Coop Extra i Bø"
       }
     ],
@@ -155,14 +155,14 @@
         "role": "Daglig leder",
         "email": "vegard@ferrostal.no",
         "phone": "958 37 123",
-        "photo": "assets/photos/2024/09/Vegard-ferro-768x1024.webp"
+        "photo": "assets/photos/2024/09/Vegard-ferro.webp"
       },
       {
         "name": "Ingar Kaasa",
         "role": "Prosjektleder",
         "email": "ingar@ferrostal.no",
         "phone": "950 78 729",
-        "photo": "assets/photos/2025/02/477673771_9946373715377044_7439716856953463575_n-769x1024.webp"
+        "photo": "assets/photos/2025/02/ingar-kaasa.webp"
       },
       {
         "name": "Aleksander Dahle Madsen",
