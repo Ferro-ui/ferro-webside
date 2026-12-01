@@ -2,7 +2,7 @@
 
 Workeren tar imot forespørsler fra nettsiden (kontaktskjemaet og «Skisser ditt bygg») og sender dem som én e-post til Ferro via Resend. Skisse-PDF og tegninger kommer med som vedlegg. Det tar noen sekunder, ikke minutter som med FormSubmit.
 
-Adresse: `https://ferro-inquiry.example.workers.dev`
+Adresse etter publisering: `https://ferro-inquiry.<underdomene>.workers.dev`, der underdomenet er Cloudflare-kontoens eget. Legg adressen med `/inquiry` til slutt i feltet «Adresse for rask sending» under Kontakt i admin.
 
 - `GET /health` svarer `{"ok":true,"configured":true|false}`. `configured` er `false` til nøkkelen er lagt inn.
 - `POST /inquiry` tar imot skjemaet. Mottakeren står fast i Workeren og kan ikke endres fra nettsiden.
@@ -20,7 +20,7 @@ Nettsiden bruker Workeren når feltet «Adresse for rask sending (valgfritt)» u
    ```
 
    Lim inn nøkkelen når du blir spurt. Workeren bruker den med en gang, du trenger ikke publisere på nytt.
-4. Sjekk at `https://ferro-inquiry.example.workers.dev/health` svarer `"configured":true`, og send en test fra nettsiden.
+4. Sjekk at `https://ferro-inquiry.<underdomene>.workers.dev/health` svarer `"configured":true`, og send en test fra nettsiden.
 
 ## Testavsender og hvorfor domenet bør verifiseres
 
