@@ -73,7 +73,7 @@ inquiry.addEventListener('submit', async event => {
   const label = inquirySubmit.innerHTML;
   inquirySubmit.disabled = true;
   inquirySubmit.textContent = 'Sender …';
-  inquiryStatus.textContent = 'Sender meldingen til Ferro. Det kan ta opptil ett minutt …';
+  inquiryStatus.textContent = drawings.length ? 'Sender meldingen med tegningene til Ferro. Det kan ta et par minutter …' : 'Sender meldingen til Ferro. Det kan ta opptil ett minutt …';
   const names = drawings.map(file => file.name);
   let result = {ok: false};
   if (canAttach) {

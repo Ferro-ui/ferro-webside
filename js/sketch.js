@@ -1265,7 +1265,7 @@ ferroSketchLink.whenReady(linked => {
     };
     // Bots fill the hidden field; they get the thank-you without anything being sent.
     if(sendForm.elements._honey.value) {showSent(sketchMessage(),true);return;}
-    sendButton.disabled=true;sendButton.textContent='Sender …';sendStatus.textContent='Sender skissen til Ferro. Det kan ta opptil ett minutt …';
+    sendButton.disabled=true;sendButton.textContent='Sender …';sendStatus.textContent=ferroInquiry.canAttach()?'Sender skissen med PDF til Ferro. Det kan ta et par minutter …':'Sender skissen til Ferro. Det kan ta opptil ett minutt …';
     const link=await sketchLink();
     if(ferroInquiry.canAttach()) {
       let pdf=null;

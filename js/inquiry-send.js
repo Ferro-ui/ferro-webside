@@ -11,7 +11,7 @@ const ferroInquiry = (() => {
   const RELAY = 'https://formsubmit.co/ajax/'
   const FORM = 'https://formsubmit.co/'
   const FILE_LIMIT = 9.5 * 1024 * 1024 // FormSubmit allows 10 MB of files; the text fields need a little room
-  const ATTACH_TIMEOUT = 90000
+  const ATTACH_TIMEOUT = 120000 // live posts with a PDF took 58–66 s to come back
   const clean = value => String(value ?? '').trim()
 
   // Pure: the subject, the reply-to address, the fields in the order Ferro reads them,
