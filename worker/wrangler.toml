@@ -1,0 +1,22 @@
+# Cloudflare Worker that sends inquiries from the Ferro website through Resend.
+# Deploy from this folder: npx -y wrangler@latest deploy
+# The API key is a secret, not a var: npx -y wrangler@latest secret put RESEND_API_KEY
+name = "ferro-inquiry"
+main = "src/index.js"
+compatibility_date = "2026-06-01"
+workers_dev = true
+
+[vars]
+# The recipient is fixed here; the website cannot change it. Several: comma-separated.
+MAIL_TO = "marian@ferrostal.no"
+# onboarding@resend.dev only reaches the Resend account's own address. Change after verifying a domain in Resend.
+MAIL_FROM = "Ferro nettside <onboarding@resend.dev>"
+# Pages that may post to the Worker (scripts/serve.mjs uses port 8030).
+ALLOWED_ORIGINS = "https://ferro-ui.github.io,http://127.0.0.1:8030,http://localhost:8030"
+
+# Per-IP limit shared within a Cloudflare location (period must be 10 or 60 s).
+# The Worker also keeps a best-effort 5 per 10 minutes per IP in memory.
+[[ratelimits]]
+name = "RATE_LIMITER"
+namespace_id = "1001"
+simple = { limit = 5, period = 60 }
