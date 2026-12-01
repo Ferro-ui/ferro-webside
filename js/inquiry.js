@@ -1,7 +1,9 @@
-// The Kontakt form sends through the same relay as the sketch (js/inquiry-send.js).
-// Drawings go as real attachments when the browser can do it and they fit FormSubmit's
-// limit; otherwise, or when sending fails, the visitor gets an e-mail draft (.eml with
-// the files, or mailto) instead. If only the attachment post fails, the text is sent alone.
+// The Kontakt form sends the same way as the sketch (js/inquiry-send.js): first Ferro's
+// own sender with the drawings (seconds), and if that is not set up or does not answer,
+// FormSubmit. There drawings go as real attachments when the browser can do it and they
+// fit FormSubmit's limit; otherwise, or when sending fails, the visitor gets an e-mail
+// draft (.eml with the files, or mailto) instead. If only the attachment post fails, the
+// text is sent alone.
 const inquiry = document.querySelector('#inquiry');
 const draft = document.querySelector('#draft');
 const inquirySubmit = inquiry.querySelector('[data-inquiry-submit]');
@@ -44,6 +46,18 @@ function showDraft(message, reason) {
   draft.hidden = false;
   draft.querySelector('h3').focus();
 }
+// Errors from Ferro's sender (422) on the fields they belong to; the rest in the status line.
+function showEndpointErrors(errors) {
+  const map = {name: 'navn', email: 'epost', phone: 'telefon', company: 'firma', place: 'sted', comment: 'melding'};
+  const rest = [];
+  let first = null;
+  for (const [key, text] of Object.entries(errors)) {
+    const field = map[key] && inquiry.elements[map[key]];
+    if (field) { field.setCustomValidity(text); first ||= field; } else rest.push(text);
+  }
+  inquiryStatus.textContent = rest.join(' ') || (first ? '' : 'Noe i skjemaet stemmer ikke. Se over og prøv igjen.');
+  first?.reportValidity();
+}
 inquiry.addEventListener('submit', async event => {
   event.preventDefault();
   if (inquirySubmit.disabled) return;
@@ -59,8 +73,10 @@ inquiry.addEventListener('submit', async event => {
   const drawings = inquiryDrawings.selected();
   draft.hidden = true;
   inquirySent.hidden = true;
+  const endpoint = ferroInquiry.endpoint();
   const canAttach = drawings.length > 0 && ferroInquiry.canAttach() && ferroInquiry.filesSize(drawings) <= ferroInquiry.FILE_LIMIT;
-  if (drawings.length && !canAttach) { showDraft(message, ''); return; }
+  const endpointFits = drawings.length <= 6 && ferroInquiry.filesSize(drawings) <= ferroInquiry.ENDPOINT_FILE_LIMIT;
+  if (drawings.length && !canAttach && !(endpoint && endpointFits)) { showDraft(message, ''); return; }
   const sentNote = inquirySent.querySelector('[data-sent-note]');
   const done = (note = '') => {
     inquirySent.querySelector('[data-sent-email]').textContent = message.replyTo;
@@ -73,9 +89,24 @@ inquiry.addEventListener('submit', async event => {
   const label = inquirySubmit.innerHTML;
   inquirySubmit.disabled = true;
   inquirySubmit.textContent = 'Sender …';
-  inquiryStatus.textContent = drawings.length ? 'Sender meldingen med tegningene til Ferro. Det kan ta et par minutter …' : 'Sender meldingen til Ferro. Det kan ta opptil ett minutt …';
+  const slowText = drawings.length ? 'Sender meldingen med tegningene til Ferro. Det kan ta et par minutter …' : 'Sender meldingen til Ferro. Det kan ta opptil ett minutt …';
+  inquiryStatus.textContent = endpoint ? 'Sender meldingen til Ferro …' : slowText;
   const names = drawings.map(file => file.name);
+  const restore = () => { inquirySubmit.disabled = false; inquirySubmit.innerHTML = label; };
   let result = {ok: false};
+  if (endpoint) {
+    const withFiles = names.length ? inquiryMessage({files: names, filesNote: '(Filene er lagt ved denne e-posten.)'}) : message;
+    result = await ferroInquiry.sendViaEndpoint(endpoint, withFiles, drawings.map(file => ({blob: file, name: file.name})));
+    if (result.ok) { restore(); inquiryStatus.textContent = ''; done(); return; }
+    if (!result.fallback) {
+      restore();
+      if (result.reason === 'rate-limited') { inquiryStatus.textContent = ferroInquiry.RATE_LIMITED_TEXT; return; }
+      showEndpointErrors(result.errors || {});
+      return;
+    }
+    if (drawings.length && !canAttach) { restore(); inquiryStatus.textContent = ''; showDraft(message, ''); return; }
+    inquiryStatus.textContent = slowText;
+  }
   if (canAttach) {
     const withFiles = inquiryMessage({files: names, filesNote: '(Filene er lagt ved denne e-posten.)'});
     result = await ferroInquiry.sendWithFiles(ferroEmail(), withFiles, drawings.map(file => ({blob: file, name: file.name})), {url: location.href});

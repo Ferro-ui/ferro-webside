@@ -196,6 +196,7 @@
     "phone": "958 37 123",
     "email": "vegard@ferrostal.no",
     "inquiryEmail": "marian@ferrostal.no",
+    "inquiryEndpoint": "https://ferro-inquiry.example.workers.dev/inquiry",
     "address": "Ringsevja 3, 3830 Ulefoss",
     "orgNr": "926 542 680",
     "facebookUrl": "https://www.facebook.com/profile.php?id=100063960077172",

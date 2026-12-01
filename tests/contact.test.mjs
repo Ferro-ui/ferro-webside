@@ -35,3 +35,17 @@ test('inquiries go to contact.inquiryEmail, falling back to the public e-mail', 
   delete site.contact.inquiryEmail
   assert.match(renderSite(template, {...seed, site}).html, /window\.ferroContact=\{[^}]*"inquiryEmail":"vegard@ferrostal\.no"/)
 })
+
+test('contact.inquiryEndpoint reaches window.ferroContact, empty when not set', () => {
+  const site = structuredClone(seed.site)
+  assert.match(renderSite(template, {...seed, site}).html, /window\.ferroContact=\{[^}]*"inquiryEndpoint":"https:\/\/ferro-inquiry\.example\.workers\.dev\/inquiry"/)
+  delete site.contact.inquiryEndpoint
+  assert.match(renderSite(template, {...seed, site}).html, /window\.ferroContact=\{[^}]*"inquiryEndpoint":""/)
+})
+
+test('the privacy lines near the send buttons name no particular service', () => {
+  const {html} = renderSite(template, seed)
+  assert.match(html, /<p class="send-privacy">Skissen og kontaktopplysningene går via en e-posttjeneste til Ferros e-post\./)
+  assert.match(screen(html, 'kontakt'), /<p class="form-privacy">Meldingen går via en e-posttjeneste til Ferros e-post\./)
+  assert.doesNotMatch(html, /via tjenesten FormSubmit/)
+})

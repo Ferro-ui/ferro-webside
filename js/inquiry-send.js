@@ -1,7 +1,11 @@
 // Sends inquiries from the sketch (step 3) and the Kontakt form to Ferro's inbox.
-// The site is static, so the message goes through FormSubmit (formsubmit.co), a form
-// relay without an account. The recipient comes from content (contact.inquiryEmail,
-// window.ferroContact). Two ways to send:
+// First choice: Ferro's own sender (a Cloudflare Worker that sends through Resend, see
+// worker/), when content sets contact.inquiryEndpoint (window.ferroContact). It answers in
+// seconds and the recipient is fixed in the Worker. When it is not set up yet (503
+// not_configured), unreachable or failing (5xx), the callers fall through to FormSubmit
+// (formsubmit.co), a form relay without an account, with the recipient from content
+// (contact.inquiryEmail). Ways to send:
+// - sendViaEndpoint: multipart fetch to the Worker, files included (15 MB, 6 files).
 // - sendWithFiles: a normal multipart form post (the only FormSubmit endpoint that carries
 //   files, 10 MB in total) into a hidden iframe. FormSubmit then redirects the iframe to
 //   sent.html on this site (_next), which tells this page by postMessage. No message in
@@ -12,6 +16,9 @@ const ferroInquiry = (() => {
   const FORM = 'https://formsubmit.co/'
   const FILE_LIMIT = 9.5 * 1024 * 1024 // FormSubmit allows 10 MB of files; the text fields need a little room
   const ATTACH_TIMEOUT = 120000 // live posts with a PDF took 58–66 s to come back
+  const ENDPOINT_TIMEOUT = 25000
+  const ENDPOINT_FILE_LIMIT = 14.5 * 1024 * 1024 // the Worker takes 15 MB of files in total
+  const ENDPOINT_MAX_FILES = 6
   const clean = value => String(value ?? '').trim()
 
   // Pure: the subject, the reply-to address, the fields in the order Ferro reads them,
@@ -152,7 +159,51 @@ const ferroInquiry = (() => {
     })
   }
 
+  // Pure: the form fields the Worker reads, taken from a buildMessage() result.
+  function endpointFields(message, extra = {}) {
+    const f = message.fields || {}
+    return {
+      name: f.Navn || '', email: message.replyTo || '', phone: f.Telefon || '', company: f.Firma || '',
+      place: f.Byggested || '', comment: f.Kommentar || '', link: f['Åpne skissen i 3D'] || '',
+      subject: message.subject, text: message.text, _honey: extra.honey || '',
+    }
+  }
+
+  // Pure: what the callers do with the Worker's answer.
+  // {ok:true} | {ok:false, reason:'validation', errors} | {ok:false, reason:'rate-limited'}
+  // | {ok:false, reason, fallback:true} (not set up, unreachable, server error: try FormSubmit).
+  function endpointOutcome(status, data) {
+    data = data || {}
+    if (status >= 200 && status < 300 && data.ok === true) return {ok: true, id: data.id}
+    if (status === 422 || status === 413 || data.code === 'validation' || data.code === 'too_large') return {ok: false, reason: 'validation', errors: data.errors || {}}
+    if (status === 429 || data.code === 'rate_limited') return {ok: false, reason: 'rate-limited'}
+    return {ok: false, reason: data.code === 'not_configured' ? 'not-configured' : 'service', status, fallback: true}
+  }
+
+  // Resolves like endpointOutcome. Never throws. files: [{blob, name}].
+  async function sendViaEndpoint(endpoint, message, files = [], extra = {}) {
+    if (!endpoint) return {ok: false, reason: 'no-endpoint', fallback: true}
+    if (files.length > ENDPOINT_MAX_FILES || filesSize(files.map(f => f.blob)) > ENDPOINT_FILE_LIMIT) return {ok: false, reason: 'too-large', fallback: true}
+    const body = new FormData()
+    for (const [name, value] of Object.entries(endpointFields(message, extra))) body.append(name, value)
+    files.forEach(({blob, name}, i) => body.append(i ? 'attachment' + (i + 1) : 'attachment', blob, name))
+    const controller = typeof AbortController === 'function' ? new AbortController() : null
+    let timedOut = false
+    const timer = controller && setTimeout(() => { timedOut = true; controller.abort() }, extra.timeout ?? ENDPOINT_TIMEOUT)
+    try {
+      const response = await fetch(endpoint, {method: 'POST', body, headers: {Accept: 'application/json'}, signal: controller?.signal})
+      const data = await response.json().catch(() => ({}))
+      return endpointOutcome(response.status, data)
+    } catch (error) {
+      return {ok: false, reason: timedOut ? 'timeout' : 'network', fallback: true}
+    } finally { if (timer) clearTimeout(timer) }
+  }
+
+  const endpoint = () => (typeof window !== 'undefined' && window.ferroContact?.inquiryEndpoint) || ''
+  const RATE_LIMITED_TEXT = 'Du har sendt flere forespørsler på kort tid. Prøv igjen om noen minutter.'
+
   const recipient = () => (typeof window !== 'undefined' && (window.ferroContact?.inquiryEmail || window.ferroContact?.email)) || 'vegard@ferrostal.no'
 
-  return {buildMessage, relayPayload, formFields, mailtoHref, send, sendWithFiles, canAttach, filesSize, FILE_LIMIT, recipient}
+  return {buildMessage, relayPayload, formFields, mailtoHref, send, sendWithFiles, canAttach, filesSize, FILE_LIMIT, recipient,
+    endpointFields, endpointOutcome, sendViaEndpoint, endpoint, ENDPOINT_FILE_LIMIT, RATE_LIMITED_TEXT}
 })()

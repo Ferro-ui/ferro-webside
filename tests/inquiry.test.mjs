@@ -79,3 +79,52 @@ test('without a browser the file path reports itself unsupported instead of thro
   const r = plain(await ctx.inquiry.sendWithFiles('a@b.no', buildMessage(sketchInput), []))
   assert.deepEqual(r, {ok: false, reason: 'unsupported'})
 })
+
+test('endpoint fields come from the built message: contact fields, subject, text, 3D link, honeypot', () => {
+  const link = 'https://ferro.test/?skisse=1zAbc#byggskisse'
+  const m = buildMessage({...sketchInput, company: 'Firma AS', link, attached: true})
+  const f = plain(ctx.inquiry.endpointFields(m, {honey: ''}))
+  assert.deepEqual(Object.keys(f), ['name', 'email', 'phone', 'company', 'place', 'comment', 'link', 'subject', 'text', '_honey'])
+  assert.equal(f.name, 'Kari Nordmann')
+  assert.equal(f.email, 'kari@firma.no')
+  assert.equal(f.company, 'Firma AS')
+  assert.equal(f.place, 'Bø')
+  assert.equal(f.link, link)
+  assert.equal(f.subject, m.subject)
+  assert.equal(f.text, m.text)
+  assert.equal(f._honey, '')
+  assert.equal(ctx.inquiry.endpointFields(buildMessage({name: 'A', email: 'a@b.no'})).link, '')
+})
+
+test('endpoint outcome: success, errors shown, rate limit shown, the rest falls through to FormSubmit', () => {
+  const o = (status, data) => plain(ctx.inquiry.endpointOutcome(status, data))
+  assert.deepEqual(o(200, {ok: true, id: 'e1'}), {ok: true, id: 'e1'})
+  assert.deepEqual(o(422, {ok: false, code: 'validation', errors: {email: 'Feil'}}), {ok: false, reason: 'validation', errors: {email: 'Feil'}})
+  assert.equal(o(413, {ok: false, code: 'too_large', errors: {files: 'For stor'}}).reason, 'validation')
+  assert.deepEqual(o(429, {ok: false, code: 'rate_limited'}), {ok: false, reason: 'rate-limited'})
+  assert.deepEqual(o(503, {ok: false, code: 'not_configured'}), {ok: false, reason: 'not-configured', status: 503, fallback: true})
+  for (const [status, data] of [[502, {ok: false, code: 'send_failed'}], [500, {}], [403, {code: 'forbidden_origin'}], [404, {}], [200, {}]]) {
+    assert.equal(o(status, data).fallback, true, status + ' falls through')
+  }
+})
+
+test('sendViaEndpoint posts multipart with files, and network errors fall through', async () => {
+  const calls = []
+  const sandbox = {FormData, Blob, AbortController, setTimeout, clearTimeout, Response,
+    fetch: async (url, init) => { calls.push({url, init}); return new Response(JSON.stringify({ok: true, id: 'x'}), {status: 200}) }}
+  vm.runInNewContext(read('js/inquiry-send.js') + ';this.inquiry=ferroInquiry', sandbox)
+  const m = buildMessage(sketchInput)
+  const pdf = new Blob(['%PDF-1.4'], {type: 'application/pdf'})
+  const result = await sandbox.inquiry.sendViaEndpoint('https://w.test/inquiry', m, [{blob: pdf, name: 'Skisse.pdf'}, {blob: pdf, name: 'b.pdf'}])
+  assert.deepEqual(plain(result), {ok: true, id: 'x'})
+  const body = calls[0].init.body
+  assert.equal(calls[0].url, 'https://w.test/inquiry')
+  assert.equal(body.get('name'), 'Kari Nordmann')
+  assert.equal(body.get('attachment').name, 'Skisse.pdf')
+  assert.equal(body.get('attachment2').name, 'b.pdf')
+  sandbox.fetch = async () => { throw new TypeError('Failed to fetch') }
+  assert.deepEqual(plain(await sandbox.inquiry.sendViaEndpoint('https://w.test/inquiry', m)), {ok: false, reason: 'network', fallback: true})
+  assert.deepEqual(plain(await sandbox.inquiry.sendViaEndpoint('', m)), {ok: false, reason: 'no-endpoint', fallback: true})
+  const many = Array.from({length: 7}, (_, i) => ({blob: pdf, name: i + '.pdf'}))
+  assert.equal((await sandbox.inquiry.sendViaEndpoint('https://w.test/inquiry', m, many)).fallback, true)
+})

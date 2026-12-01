@@ -1249,8 +1249,16 @@ ferroSketchLink.whenReady(linked => {
     try {await navigator.clipboard.writeText(area.value);e.currentTarget.textContent='Kopiert';}
     catch {area.select();document.execCommand?.('copy');}
   };
-  // First the sketch PDF as a real attachment (multipart post in a hidden iframe), then,
-  // if that fails or is not possible, the text alone over AJAX, then the e-mail draft.
+  // Errors from Ferro's sender (422): name and e-mail under their fields, the rest in the status line.
+  function showEndpointErrors(errors) {
+    const okName=sendError('contactName',errors.name||''), okEmail=sendError('contactEmail',errors.email||'');
+    if(!okName) sendForm.elements.contactName.focus(); else if(!okEmail) sendForm.elements.contactEmail.focus();
+    const rest=Object.entries(errors).filter(([k])=>k!=='name'&&k!=='email').map(([,v])=>v).join(' ');
+    sendStatus.textContent=rest||(okName&&okEmail?'Noe i skjemaet stemmer ikke. Se over og prøv igjen.':'');
+  }
+  // First Ferro's own sender with the PDF (seconds). If it is not set up or does not answer:
+  // the sketch PDF as a real attachment through FormSubmit (multipart post in a hidden iframe),
+  // then, if that fails or is not possible, the text alone over AJAX, then the e-mail draft.
   sendForm.onsubmit=async e=>{
     e.preventDefault();
     if(sendButton.disabled || !validDimensions() || !checkContact()) return;
@@ -1265,11 +1273,25 @@ ferroSketchLink.whenReady(linked => {
     };
     // Bots fill the hidden field; they get the thank-you without anything being sent.
     if(sendForm.elements._honey.value) {showSent(sketchMessage(),true);return;}
-    sendButton.disabled=true;sendButton.textContent='Sender …';sendStatus.textContent=ferroInquiry.canAttach()?'Sender skissen med PDF til Ferro. Det kan ta et par minutter …':'Sender skissen til Ferro. Det kan ta opptil ett minutt …';
+    const slowText=ferroInquiry.canAttach()?'Sender skissen med PDF til Ferro. Det kan ta et par minutter …':'Sender skissen til Ferro. Det kan ta opptil ett minutt …';
+    const endpoint=ferroInquiry.endpoint(), restore=()=>{sendButton.disabled=false;sendButton.textContent='Send til Ferro →';};
+    sendButton.disabled=true;sendButton.textContent='Sender …';sendStatus.textContent=endpoint?'Sender skissen til Ferro …':slowText;
     const link=await sketchLink();
+    let pdf=null;
+    if(endpoint || ferroInquiry.canAttach()) {try {pdf=await sketchPdf();} catch {}}
+    if(endpoint) {
+      const message=sketchMessage({link,attached:!!pdf});
+      const result=await ferroInquiry.sendViaEndpoint(endpoint,message,pdf?[pdf]:[]);
+      if(result.ok) {restore();showSent(message,!!pdf);return;}
+      if(!result.fallback) {
+        restore();
+        if(result.reason==='rate-limited') sendStatus.textContent=ferroInquiry.RATE_LIMITED_TEXT;
+        else showEndpointErrors(result.errors||{});
+        return;
+      }
+      sendStatus.textContent=slowText;
+    }
     if(ferroInquiry.canAttach()) {
-      let pdf=null;
-      try {pdf=await sketchPdf();} catch {}
       if(pdf && pdf.blob.size<=ferroInquiry.FILE_LIMIT) {
         const message=sketchMessage({link,attached:true});
         const result=await ferroInquiry.sendWithFiles(recipient,message,[pdf],{url:location.href});

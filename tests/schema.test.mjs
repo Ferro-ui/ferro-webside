@@ -77,3 +77,16 @@ test('contact.inquiryEmail is required and must be an e-mail address', () => {
   delete site.contact.inquiryEmail
   assert.deepEqual(validateSite(site, ctx).map(e => [e.path.join('.'), e.message]), [['contact.inquiryEmail', 'Fyll ut feltet.']])
 })
+
+test('contact.inquiryEndpoint is optional and must be an https address', () => {
+  const site = structuredClone(seed.site)
+  assert.deepEqual(validateSite(site, ctx), [])
+  site.contact.inquiryEndpoint = 'http://ferro-inquiry.test/inquiry'
+  assert.deepEqual(validateSite(site, ctx).map(e => [e.path.join('.'), e.message]), [['contact.inquiryEndpoint', 'Skriv en full adresse som starter med https://']])
+  site.contact.inquiryEndpoint = 'ikke en adresse'
+  assert.deepEqual(validateSite(site, ctx).map(e => e.path.join('.')), ['contact.inquiryEndpoint'])
+  site.contact.inquiryEndpoint = ''
+  assert.deepEqual(validateSite(site, ctx), [])
+  delete site.contact.inquiryEndpoint
+  assert.deepEqual(validateSite(site, ctx), [])
+})
