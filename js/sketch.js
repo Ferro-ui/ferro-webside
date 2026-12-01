@@ -1,4 +1,5 @@
-(() => {
+// linked: a sketch from a link in an inquiry e-mail (js/sketch-link.js), or null.
+ferroSketchLink.whenReady(linked => {
   const root = document.querySelector('#byggskisse');
   const drawing = root.querySelector('#sketch-drawing');
     const find = selector => root.querySelector(selector);
@@ -36,7 +37,8 @@
   try { localStorage.removeItem(key); } catch {}
   const stored = () => null;
   try {
-    const saved = preview ? JSON.parse(JSON.stringify(preview.sketch)) : stored();
+    // The same loader reads a CMS preview and a sketch from a link: unknown fields are ignored.
+    const saved = preview ? JSON.parse(JSON.stringify(preview.sketch)) : linked || stored();
     if (saved) {
       state.zoneTree=saved.zoneTree;
       state.parts=ferroMassing.restore(saved.parts);
@@ -1181,16 +1183,21 @@
   };
   const downloadButton=find('[data-download]');
   const downloadStatus=find('[data-pdf-status]');
-  downloadButton.onclick=async()=>{
-    if(downloadButton.disabled || !validDimensions()) return;
+  // The complete sketch PDF, for download and as the attachment of the inquiry.
+  async function sketchPdf() {
     const model=structuredClone(drawingModel);
     const brief=summary(), files=inquiryDrawings.selected(), rotation=angle;
+    const blob=await ferroSketchPdf(model,rotation,brief,files,find('.sketch-brand'),{rows:ferroChecks.rows(ferroChecks.overview(model)),hints:hints.map(h=>ferroChecks.levels[h.level]+': '+h.text)});
+    return {blob,name:'Ferro-byggskisse-'+model.length+'x'+model.width+'.pdf'};
+  }
+  downloadButton.onclick=async()=>{
+    if(downloadButton.disabled || !validDimensions()) return;
     downloadButton.disabled=true;
     downloadStatus.textContent='Lager PDF …';
     try {
-      const blob=await ferroSketchPdf(model,rotation,brief,files,find('.sketch-brand'),{rows:ferroChecks.rows(ferroChecks.overview(model)),hints:hints.map(h=>ferroChecks.levels[h.level]+': '+h.text)});
+      const {blob,name}=await sketchPdf();
       const url=URL.createObjectURL(blob);
-      const link=document.createElement('a');link.href=url;link.download='Ferro-byggskisse-'+model.length+'x'+model.width+'.pdf';
+      const link=document.createElement('a');link.href=url;link.download=name;
       document.body.append(link);link.click();link.remove();
       setTimeout(()=>URL.revokeObjectURL(url),60000);
       downloadStatus.textContent='';
@@ -1219,11 +1226,15 @@
   for(const name of ['contactName','contactEmail']) sendForm.elements[name].addEventListener('input',()=>{
     if(sendForm.elements[name].hasAttribute('aria-invalid')) sendError(name,'');
   });
-  function sketchMessage() {
+  function sketchMessage(extra={}) {
     const f=sendForm.elements;
     return ferroInquiry.buildMessage({name:f.contactName.value,email:f.contactEmail.value,phone:f.contactPhone.value,company:f.contactCompany.value,
       place:f.contactPlace.value,comment:f.contactComment.value,buildingType:state.purpose,size:fmt.format(state.length)+'×'+fmt.format(state.width)+' m',
-      summary:summary(),hints:hints.map(h=>ferroChecks.levels[h.level]+': '+h.text),files:inquiryDrawings.names(),test:window.ferroInquiryTest===true});
+      summary:summary(),hints:hints.map(h=>ferroChecks.levels[h.level]+': '+h.text),files:inquiryDrawings.names(),test:window.ferroInquiryTest===true,...extra});
+  }
+  // A link to this sketch for the e-mail; '' when it does not fit or cannot be made.
+  async function sketchLink() {
+    try {return await ferroSketchLink.url(state,location.origin+location.pathname);} catch {return '';}
   }
   function showSendDraft(message,reason) {
     const recipient=ferroInquiry.recipient();
@@ -1238,22 +1249,38 @@
     try {await navigator.clipboard.writeText(area.value);e.currentTarget.textContent='Kopiert';}
     catch {area.select();document.execCommand?.('copy');}
   };
+  // First the sketch PDF as a real attachment (multipart post in a hidden iframe), then,
+  // if that fails or is not possible, the text alone over AJAX, then the e-mail draft.
   sendForm.onsubmit=async e=>{
     e.preventDefault();
     if(sendButton.disabled || !validDimensions() || !checkContact()) return;
-    const message=sketchMessage();
+    const recipient=ferroInquiry.recipient(), sentNote=sentBox.querySelector('[data-sent-note]');
     sendDraft.hidden=true;
-    const showSent=()=>{
+    const showSent=(message,attached)=>{
       sentBox.querySelector('[data-sent-email]').textContent=message.replyTo;
+      sentNote.textContent=attached?'':'Skissen ble sendt uten PDF-vedlegg. Last gjerne ned PDF-en og send den til '+recipient+'. Ferro kan også åpne skissen fra lenken i e-posten.';
+      sentNote.hidden=attached;
       sendFields.hidden=true;sendButton.hidden=true;sendStatus.textContent='';
       sentBox.hidden=false;sentBox.querySelector('h3').focus();
     };
     // Bots fill the hidden field; they get the thank-you without anything being sent.
-    if(sendForm.elements._honey.value) {showSent();return;}
+    if(sendForm.elements._honey.value) {showSent(sketchMessage(),true);return;}
     sendButton.disabled=true;sendButton.textContent='Sender …';sendStatus.textContent='Sender skissen til Ferro. Det kan ta opptil ett minutt …';
-    const result=await ferroInquiry.send(ferroInquiry.recipient(),message,{url:location.href});
+    const link=await sketchLink();
+    if(ferroInquiry.canAttach()) {
+      let pdf=null;
+      try {pdf=await sketchPdf();} catch {}
+      if(pdf && pdf.blob.size<=ferroInquiry.FILE_LIMIT) {
+        const message=sketchMessage({link,attached:true});
+        const result=await ferroInquiry.sendWithFiles(recipient,message,[pdf],{url:location.href});
+        if(result.ok) {sendButton.disabled=false;sendButton.textContent='Send til Ferro →';showSent(message,true);return;}
+        sendStatus.textContent='Fikk ikke sendt PDF-en. Sender skissen uten vedlegg …';
+      }
+    }
+    const message=sketchMessage({link});
+    const result=await ferroInquiry.send(recipient,message,{url:location.href});
     sendButton.disabled=false;sendButton.textContent='Send til Ferro →';
-    if(result.ok) showSent();
+    if(result.ok) showSent(message,false);
     else {sendStatus.textContent='';showSendDraft(message,result.reason);}
   };
   buildRows();
@@ -1264,7 +1291,7 @@
   if(panel==='romplan' || panel==='detaljer') {openGroup('zones');view='plan';}
   // Three steps: 1 the start form, 2 the workspace, 3 review and send. The step lives only in memory.
   const start=find('.sketch-start'), bench=find('.sketch-workbench'), review=find('[data-review]'), steps=find('.sketch-steps');
-  const saved=stored();
+  const saved=linked || stored();
   state.purpose=[...start.elements.purpose.options].some(o=>o.value===saved?.purpose)?saved.purpose:'Lager';
   function fillStart() {
     start.elements.purpose.value=state.purpose;
@@ -1304,6 +1331,12 @@
     try {localStorage.removeItem(key);} catch {}
     location.reload();
   };
+  if(linked && !preview) {
+    // A sketch opened from an inquiry: say so, with what the client entered.
+    const note=document.createElement('p');note.className='sketch-linked-note';note.setAttribute('role','status');
+    note.textContent='Skisse fra forespørsel · '+state.purpose+' · '+fmt.format(state.length)+' × '+fmt.format(state.width)+' m · vegghøyde '+fmt.format(state.height)+' m';
+    bench.before(note);
+  }
   showStep(preview || saved?2:1,false);
   render();document.querySelector('[data-sketch-launch]').hidden=root.hidden=false;
-})();
+});

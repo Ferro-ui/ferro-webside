@@ -108,3 +108,9 @@ test('lib/asset-images.mjs matches the files in assets/', async () => {
     for (const s of smaller) assert.ok(fs.existsSync(file.replace(/\.webp$/, `-${s}.webp`)), file + ' ' + s)
   }
 })
+
+test('the build has a noindex sent.html that reports back to the form on the same origin', async () => {
+  const {SENT_PAGE} = await import('../scripts/build.mjs')
+  assert.match(SENT_PAGE, /<meta name="robots" content="noindex/)
+  assert.match(SENT_PAGE, /parent\.postMessage\(\{ferroSent: true\}, location\.origin\)/)
+})

@@ -39,6 +39,18 @@ export function checkContent({site, projects}) {
   return problems
 }
 
+export const SENT_PAGE = `<!DOCTYPE html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<title>Sendt | Ferro Stålentreprenør</title>
+<script>try { if (parent !== window) parent.postMessage({ferroSent: true}, location.origin) } catch (e) {}</script>
+</head>
+<body><p>Takk! Meldingen er sendt til Ferro.</p></body>
+</html>
+`
+
 function copy(from, to) {
   fs.cpSync(abs(from), path.join(out, to ?? from), {recursive: true, filter: src => !/(^|\/)(\.DS_Store|node_modules)$/.test(src)})
 }
@@ -103,6 +115,9 @@ function build() {
   // project site this file is a stub that starts working with an own domain.
   fs.writeFileSync(path.join(out, 'robots.txt'), `User-agent: *\nAllow: /\nDisallow: ${new URL('admin/', siteUrl).pathname}\nSitemap: ${new URL('sitemap.xml', siteUrl).href}\n`)
   fs.writeFileSync(path.join(out, '.nojekyll'), '')
+  // The inquiry forms post to FormSubmit in a hidden iframe; FormSubmit then sends that
+  // iframe here (_next), and this page tells the form that the message went through.
+  fs.writeFileSync(path.join(out, 'sent.html'), SENT_PAGE)
 
   const live = publishedProjects(projects).length
   console.log(`Bygget ${path.relative(root, out)}/: ${live} av ${projects.length} prosjekter publisert, ${uploads} opplastede bildefiler, admin for ${repo}@${branch}.`)

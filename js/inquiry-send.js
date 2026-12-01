@@ -1,15 +1,23 @@
 // Sends inquiries from the sketch (step 3) and the Kontakt form to Ferro's inbox.
 // The site is static, so the message goes through FormSubmit (formsubmit.co), a form
-// relay without an account: it e-mails the fields to the recipient as JSON over AJAX.
-// The recipient comes from content (contact.inquiryEmail, window.ferroContact).
-// FormSubmit does not document file attachments over AJAX, so only text is sent.
+// relay without an account. The recipient comes from content (contact.inquiryEmail,
+// window.ferroContact). Two ways to send:
+// - sendWithFiles: a normal multipart form post (the only FormSubmit endpoint that carries
+//   files, 10 MB in total) into a hidden iframe. FormSubmit then redirects the iframe to
+//   sent.html on this site (_next), which tells this page by postMessage. No message in
+//   time (error or captcha page, which a cross-origin iframe cannot read) counts as failed.
+// - send: JSON over AJAX, text only. The fallback, and the path when there are no files.
 const ferroInquiry = (() => {
   const RELAY = 'https://formsubmit.co/ajax/'
+  const FORM = 'https://formsubmit.co/'
+  const FILE_LIMIT = 9.5 * 1024 * 1024 // FormSubmit allows 10 MB of files; the text fields need a little room
+  const ATTACH_TIMEOUT = 90000
   const clean = value => String(value ?? '').trim()
 
   // Pure: the subject, the reply-to address, the fields in the order Ferro reads them,
   // and the same content as plain text (for the e-mail draft fallback).
-  // input: {name, email, phone, company, place, comment, buildingType, size, summary, hints, files, test}
+  // input: {name, email, phone, company, place, comment, buildingType, size, summary, hints, files, link, attached, filesNote, test}
+  // attached: the drawings travel inside the attached sketch PDF. filesNote replaces the note under the file names.
   function buildMessage(input) {
     const name = clean(input.name), email = clean(input.email)
     const topic = [clean(input.buildingType), clean(input.size)].filter(Boolean).join(' ')
@@ -19,8 +27,11 @@ const ferroInquiry = (() => {
     const rows = [
       ['Navn', name], ['E-post', email], ['Telefon', clean(input.phone)], ['Firma', clean(input.company)],
       ['Byggested', clean(input.place)], ['Byggtype', clean(input.buildingType)], ['Kommentar', clean(input.comment)],
+      ['Åpne skissen i 3D', clean(input.link)],
       ['Byggskisse', clean(input.summary)], ['Merknader i skissen', hints.join('\n')],
-      ['Egne tegninger', files.length ? files.join('\n') + '\n(Filene følger ikke med automatisk. Kunden har dem i skisse-PDF-en.)' : ''],
+      ['Egne tegninger', files.length ? files.join('\n') + '\n' + (input.filesNote || (input.attached
+        ? '(Filene ligger som vedlegg inne i den vedlagte skisse-PDF-en.)'
+        : '(Filene følger ikke med automatisk. Kunden har dem i skisse-PDF-en.)')) : ''],
     ].filter(([, value]) => value)
     const fields = Object.fromEntries(rows)
     const text = rows.map(([label, value]) => value.includes('\n') ? label + ':\n' + value : label + ': ' + value).join('\n\n')
@@ -67,7 +78,81 @@ const ferroInquiry = (() => {
     } finally { if (timer) clearTimeout(timer) }
   }
 
+  // Can this browser put a generated file into a file input? (DataTransfer: Chrome 60+,
+  // Firefox 62+, Safari 14.1+.) Without it there is no way to post a file from script.
+  function canAttach() {
+    try {
+      const input = document.createElement('input')
+      input.type = 'file'
+      const transfer = new DataTransfer()
+      transfer.items.add(new File(['x'], 'x.txt', {type: 'text/plain'}))
+      input.files = transfer.files
+      return input.files.length === 1
+    } catch { return false }
+  }
+  const filesSize = files => files.reduce((n, file) => n + file.size, 0)
+
+  // Pure: the hidden fields of the multipart post. _next brings the iframe back to this site.
+  function formFields(message, extra = {}) {
+    return {...relayPayload(message, extra), _next: extra.next}
+  }
+
+  // Resolves {ok:true} or {ok:false, reason: 'unsupported'|'too-large'|'timeout'}. Never throws.
+  // files: [{blob, name}] (File or Blob). Each file gets its own input: attachment, attachment2, …
+  function sendWithFiles(recipient, message, files, extra = {}) {
+    if (!recipient) return Promise.resolve({ok: false, reason: 'no-recipient'})
+    if (!canAttach()) return Promise.resolve({ok: false, reason: 'unsupported'})
+    if (filesSize(files.map(f => f.blob)) > FILE_LIMIT) return Promise.resolve({ok: false, reason: 'too-large'})
+    const next = extra.next || new URL('sent.html', location.href).href
+    const id = 'ferro-send-' + Date.now() + '-' + Math.random().toString(36).slice(2)
+    const frame = document.createElement('iframe')
+    frame.name = id
+    frame.title = 'Sending'
+    frame.tabIndex = -1
+    frame.setAttribute('aria-hidden', 'true')
+    frame.style.cssText = 'position:absolute;width:1px;height:1px;border:0;left:-9999px;top:0;visibility:hidden'
+    const form = document.createElement('form')
+    form.method = 'POST'
+    form.enctype = 'multipart/form-data'
+    form.acceptCharset = 'UTF-8'
+    form.action = FORM + encodeURIComponent(recipient)
+    form.target = id
+    form.hidden = true
+    for (const [name, value] of Object.entries(formFields(message, {...extra, next}))) {
+      const input = document.createElement(String(value).includes('\n') ? 'textarea' : 'input')
+      input.name = name
+      input.value = value
+      form.append(input)
+    }
+    files.forEach(({blob, name}, i) => {
+      const input = document.createElement('input')
+      input.type = 'file'
+      input.name = i ? 'attachment' + (i + 1) : 'attachment'
+      const transfer = new DataTransfer()
+      transfer.items.add(blob instanceof File && blob.name === name ? blob : new File([blob], name, {type: blob.type || 'application/octet-stream'}))
+      input.files = transfer.files
+      form.append(input)
+    })
+    return new Promise(resolve => {
+      let timer
+      const finish = result => {
+        clearTimeout(timer)
+        window.removeEventListener('message', onMessage)
+        // Removing the frame at once would cancel a post that is still uploading.
+        setTimeout(() => { frame.remove(); form.remove() }, result.ok ? 0 : 1000)
+        resolve(result)
+      }
+      const onMessage = event => {
+        if (event.origin === location.origin && event.source === frame.contentWindow && event.data?.ferroSent === true) finish({ok: true})
+      }
+      window.addEventListener('message', onMessage)
+      timer = setTimeout(() => finish({ok: false, reason: 'timeout'}), extra.timeout ?? window.ferroAttachTimeout ?? ATTACH_TIMEOUT)
+      document.body.append(frame, form)
+      form.submit()
+    })
+  }
+
   const recipient = () => (typeof window !== 'undefined' && (window.ferroContact?.inquiryEmail || window.ferroContact?.email)) || 'vegard@ferrostal.no'
 
-  return {buildMessage, relayPayload, mailtoHref, send, recipient}
+  return {buildMessage, relayPayload, formFields, mailtoHref, send, sendWithFiles, canAttach, filesSize, FILE_LIMIT, recipient}
 })()

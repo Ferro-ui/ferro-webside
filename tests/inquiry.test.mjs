@@ -51,3 +51,31 @@ test('mailto fallback carries subject and the whole text', () => {
   assert.ok(href.startsWith('mailto:post@ferro.no?subject=Foresp%C3%B8rsel'))
   assert.equal(decodeURIComponent(href.split('&body=')[1]), m.text)
 })
+
+test('the 3D link has its own line before the sketch summary', () => {
+  const link = 'https://ferro.test/?skisse=1zAbc#byggskisse'
+  const m = buildMessage({...sketchInput, link})
+  assert.equal(m.fields['Åpne skissen i 3D'], link)
+  assert.ok(m.text.includes('Åpne skissen i 3D: ' + link + '\n\nByggskisse:'))
+  assert.equal(buildMessage(sketchInput).fields['Åpne skissen i 3D'], undefined)
+})
+
+test('the note under drawing names follows how the files travel', () => {
+  assert.match(buildMessage({...sketchInput, files: ['plan.pdf'], attached: true}).fields['Egne tegninger'], /vedlegg inne i den vedlagte skisse-PDF-en/)
+  assert.equal(buildMessage({...sketchInput, files: ['plan.pdf'], filesNote: '(Filene er lagt ved denne e-posten.)'}).fields['Egne tegninger'],
+    'plan.pdf\n(Filene er lagt ved denne e-posten.)')
+})
+
+test('multipart fields add _next and turn off the captcha', () => {
+  const f = plain(ctx.inquiry.formFields(buildMessage(sketchInput), {next: 'https://ferro.test/sent.html', url: 'https://ferro.test/'}))
+  assert.equal(f._next, 'https://ferro.test/sent.html')
+  assert.equal(f._captcha, 'false')
+  assert.equal(f._replyto, 'kari@firma.no')
+  assert.equal(f.Navn, 'Kari Nordmann')
+})
+
+test('without a browser the file path reports itself unsupported instead of throwing', async () => {
+  assert.equal(ctx.inquiry.canAttach(), false)
+  const r = plain(await ctx.inquiry.sendWithFiles('a@b.no', buildMessage(sketchInput), []))
+  assert.deepEqual(r, {ok: false, reason: 'unsupported'})
+})
