@@ -1,15 +1,13 @@
 /* ============================================================
    Ferro Stålentreprenør — front-end runtime
    Small, dependency-free runtime for the site:
-     · hash-routed single-page navigation between the 5 screens
-     · light / dark theme toggle (remembered in localStorage)
-     · logo intro clean-up · scroll reveal · service cards on touch
-     · hero drone film (lazy start, pause/play, project captions)
+     · hash-routed single-page navigation between the 6 screens
+     · logo intro clean-up
      · project grid + project-detail rendering from data
-     · contact form "sent" state · image lightbox
-     · legacy helpers for the screens that still use inline styles:
-       inline-style normalization, data-hover / data-focus merging,
-       card parallax tilt
+     · image lightbox
+     · helpers for inline styles in project content:
+       inline-style normalization, data-hover / data-focus merging
+   The drone film lives in js/home-2026.js.
    ============================================================ */
 (function () {
   'use strict';
@@ -67,38 +65,6 @@
         el.setAttribute('style', el._baseFocus);
       });
     });
-  }
-
-  /* ============================================================
-     Card parallax tilt + spotlight
-     ============================================================ */
-  function initParallax() {
-    var MAX = 6;
-    var tilted = null;
-    function reset(card) {
-      card.style.transform = '';
-      var sp = card.querySelector('[data-proj-spot]');
-      if (sp) sp.style.opacity = '0';
-    }
-    document.addEventListener('pointermove', function (e) {
-      var t = e.target;
-      var card = (t && t.closest) ? t.closest('[data-proj]') : null;
-      if (tilted && tilted !== card) { reset(tilted); tilted = null; }
-      if (!card) return;
-      var r = card.getBoundingClientRect();
-      var px = (e.clientX - r.left) / r.width;
-      var py = (e.clientY - r.top) / r.height;
-      var rx = (0.5 - py) * MAX;
-      var ry = (px - 0.5) * MAX;
-      card.style.transform = 'perspective(1000px) rotateX(' + rx.toFixed(2) + 'deg) rotateY(' + ry.toFixed(2) + 'deg)';
-      var sp = card.querySelector('[data-proj-spot]');
-      if (sp) {
-        sp.style.opacity = '1';
-        sp.style.background = 'radial-gradient(380px circle at ' + (px * 100).toFixed(1) + '% ' + (py * 100).toFixed(1) + '%, rgba(157,189,226,0.28), transparent 62%)';
-      }
-      tilted = card;
-    }, { passive: true });
-    window.addEventListener('blur', function () { if (tilted) { reset(tilted); tilted = null; } });
   }
 
   /* ============================================================
@@ -199,7 +165,6 @@
      Router / screen state
      ============================================================ */
   var state = { page: 'home', detail: null };
-  var hashForPage = { home: 'hjem', byggskisse: 'byggskisse', prosjekter: 'prosjekter', omoss: 'omoss', kontakt: 'kontakt' };
   var pageForHash = { '': 'home', home: 'home', hjem: 'home', byggskisse: 'byggskisse', skisse: 'byggskisse', prosjekter: 'prosjekter', omoss: 'omoss', 'om-oss': 'omoss', kontakt: 'kontakt' };
 
   let category='';
@@ -268,68 +233,6 @@
     else setPage(pageForHash[hash] || 'home');
   }
 
-  function navigate(page) {
-    if (page === state.page && state.detail == null) {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      return;
-    }
-    if (('#' + hashForPage[page]) === location.hash) {
-      // hash unchanged (e.g. leaving a detail view) → apply directly
-      setPage(page);
-    } else {
-      location.hash = '#' + hashForPage[page];
-    }
-  }
-
-  /* ============================================================
-     Action dispatch
-     ============================================================ */
-  var ACTIONS = {
-    goHome: function () { navigate('home'); },
-    goProsjekter: function () { navigate('prosjekter'); },
-    goOmOss: function () { navigate('omoss'); },
-    goKontakt: function () { navigate('kontakt'); },
-  };
-
-  document.addEventListener('click', function (e) {
-    var el = e.target && e.target.closest ? e.target.closest('[data-action]') : null;
-    if (!el || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
-    var name = el.getAttribute('data-action');
-    if (name === 'submitForm') return; // handled on submit
-    if (ACTIONS[name]) {
-      // anchors with an in-page hash drive the router; let them, but block default for spans
-      if (el.tagName === 'A' && el.getAttribute('href') && el.getAttribute('href').charAt(0) === '#') {
-        e.preventDefault();
-      }
-      ACTIONS[name]();
-    }
-  });
-
-  /* ============================================================
-     Theme toggle (light is the default; the choice is remembered)
-     ============================================================ */
-  var THEME_KEY = 'ferro-theme';
-  function applyTheme(theme) {
-    var root = document.documentElement;
-    root.setAttribute('data-theme', theme);
-    $all('[data-theme-toggle]').forEach(function (btn) {
-      btn.setAttribute('aria-pressed', theme === 'dark' ? 'true' : 'false');
-      btn.setAttribute('aria-label', theme === 'dark' ? 'Bytt til lyst tema' : 'Bytt til mørkt tema');
-    });
-    var meta = $('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', theme === 'dark' ? '#0A1320' : '#FFFFFF');
-  }
-  function initTheme() {
-    applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light');
-    $all('[data-theme-toggle]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-        applyTheme(next);
-        try { localStorage.setItem(THEME_KEY, next); } catch (e) {}
-      });
-    });
-  }
-
   /* ============================================================
      Logo intro: the outline draws once, then the class is removed
      ============================================================ */
@@ -340,197 +243,13 @@
   }
 
   /* ============================================================
-     Scroll reveal (opacity + small rise, see [data-reveal] in CSS)
-     ============================================================ */
-  function initReveal() {
-    var items = $all('[data-reveal]');
-    if (!document.documentElement.classList.contains('motion') || !('IntersectionObserver' in window)) {
-      items.forEach(function (el) { el.classList.add('is-visible'); });
-      return;
-    }
-    var io = new IntersectionObserver(function (entries) {
-      entries.forEach(function (entry) {
-        if (entry.isIntersecting) {
-          entry.target.classList.add('is-visible');
-          io.unobserve(entry.target);
-        }
-      });
-    }, { rootMargin: '0px 0px -8% 0px', threshold: 0.12 });
-    items.forEach(function (el) { io.observe(el); });
-  }
-
-  /* ============================================================
-     Service cards: on touch screens a tap opens a card
-     (hover and keyboard focus are handled in CSS)
-     ============================================================ */
-  function initServiceCards() {
-    var cards = $all('[data-svc]');
-    var lastPointer = '';
-    document.addEventListener('pointerdown', function (e) { lastPointer = e.pointerType; }, true);
-    cards.forEach(function (card) {
-      // capture phase, so a first tap on a closed card does not follow its link
-      card.addEventListener('click', function (e) {
-        if (lastPointer !== 'touch' || card.classList.contains('is-open')) return;
-        if (!window.matchMedia('(min-width: 900px)').matches) return;
-        e.preventDefault();
-        e.stopPropagation();
-        cards.forEach(function (c) { c.classList.toggle('is-open', c === card); });
-      }, true);
-    });
-  }
-
-  /* ============================================================
-     Hero drone film: a muted loop. The file is fetched only after
-     the page has loaded, the small version on small screens. It
-     pauses while the hero is off screen or the tab is hidden.
-     Reduced motion: the poster stays until the button is used.
-     The caption names the project on screen; "from" is the cut
-     time in seconds where that project's shots begin.
-     ============================================================ */
-  var HERO_CAPTIONS = [
-    { from: 0,     text: 'Tokke Teknologipark · Dalen' },
-    { from: 3.72,  text: 'Skiensvegen 740 · NTT' },
-    { from: 7.46,  text: 'Folkestadvegen 3 · Coop Extra Bø' },
-    { from: 11.33, text: 'Coop Extra · Lunde' }
-  ];
-
-  function initHeroVideo() {
-    var video = $('[data-hero-video]');
-    if (!video || !video.canPlayType('video/mp4; codecs="avc1.640028"')) return;
-    var toggle = $('[data-hero-toggle]');
-    var caption = $('[data-hero-caption]');
-    var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    var small = window.matchMedia && window.matchMedia('(max-width: 599.98px)').matches;
-    var pageLoaded = document.readyState === 'complete';
-    var userPaused = reduce;
-    var inView = true;
-
-    function captionAt(t) {
-      var text = HERO_CAPTIONS[0].text;
-      for (var i = 0; i < HERO_CAPTIONS.length; i++) {
-        if (t >= HERO_CAPTIONS[i].from) text = HERO_CAPTIONS[i].text;
-      }
-      return text;
-    }
-    function showCaption(t) {
-      if (!caption) return;
-      var text = captionAt(t);
-      if (caption.textContent !== text) caption.textContent = text;
-    }
-
-    function syncToggle() {
-      if (!toggle) return;
-      var paused = video.paused;
-      toggle.setAttribute('aria-pressed', paused ? 'true' : 'false');
-      toggle.setAttribute('aria-label', paused ? 'Spill av video' : 'Pause video');
-    }
-
-    function load() {
-      if (video.getAttribute('src')) return;
-      video.preload = 'auto';
-      video.src = video.getAttribute(small ? 'data-src-small' : 'data-src-large');
-    }
-
-    function update() {
-      if (pageLoaded && !userPaused && inView && !document.hidden) {
-        load();
-        if (video.paused) {
-          var p = video.play();
-          if (p && p.catch) p.catch(syncToggle);
-        }
-      } else if (!video.paused) {
-        video.pause();
-      }
-    }
-
-    showCaption(0);
-    if (caption) caption.hidden = false;
-    if (toggle) toggle.hidden = false;
-    syncToggle();
-
-    video.addEventListener('play', syncToggle);
-    video.addEventListener('pause', syncToggle);
-
-    // frame-accurate where supported, otherwise a few updates per second
-    if ('requestVideoFrameCallback' in video) {
-      var onFrame = function (now, meta) {
-        showCaption(meta.mediaTime);
-        video.requestVideoFrameCallback(onFrame);
-      };
-      video.requestVideoFrameCallback(onFrame);
-    } else {
-      video.addEventListener('timeupdate', function () { showCaption(video.currentTime); });
-    }
-
-    if (toggle) {
-      toggle.addEventListener('click', function () {
-        userPaused = !video.paused;
-        pageLoaded = true;
-        if (userPaused) video.pause();
-        else update();
-      });
-    }
-
-    document.addEventListener('visibilitychange', update);
-    if (!pageLoaded) window.addEventListener('load', function () { pageLoaded = true; update(); }, { once: true });
-
-    if ('IntersectionObserver' in window) {
-      new IntersectionObserver(function (entries) {
-        inView = entries[entries.length - 1].isIntersecting;
-        update();
-      }, { threshold: 0.15 }).observe(video);
-    } else {
-      update();
-    }
-  }
-
-  /* ---- floating navigation: steps aside while it would cover the hero buttons ---- */
-  function initDockYield() {
-    var dock = $('.dock');
-    var actions = $('.hero__actions');
-    if (!dock || !actions) return;
-    var queued = false;
-    function update() {
-      queued = false;
-      var a = actions.getBoundingClientRect();
-      // resting position of the dock, independent of its own transition
-      var width = dock.offsetWidth;
-      var left = (window.innerWidth - width) / 2;
-      var top = window.innerHeight - dock.offsetHeight - (parseFloat(getComputedStyle(dock).bottom) || 0);
-      var covers = a.width > 0 && a.bottom > top - 8 && a.top < window.innerHeight &&
-                   a.right > left && a.left < left + width;
-      dock.classList.toggle('is-yielding', covers);
-    }
-    function request() {
-      if (queued) return;
-      queued = true;
-      window.requestAnimationFrame(update);
-    }
-    window.addEventListener('scroll', request, { passive: true });
-    window.addEventListener('resize', request);
-    window.addEventListener('hashchange', request);
-    window.addEventListener('load', request);
-    request();
-  }
-
-  /* ============================================================
      Boot
      ============================================================ */
-  $all('.screen--legacy').forEach(function (screen) {
-    normalize(screen);
-    bindHoverFocus(screen);
-  });
   $('.skip-link').addEventListener('click', function (event) {
     event.preventDefault();
     $('#innhold').focus();
   });
-  initParallax();
-  initTheme();
   initLogoIntro();
-  initReveal();
-  initServiceCards();
-  initHeroVideo();
-  initDockYield();
   window.addEventListener('hashchange', applyHash);
   applyHash();           // sets initial screen from the URL hash
 
