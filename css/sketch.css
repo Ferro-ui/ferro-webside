@@ -259,7 +259,7 @@
 .sketch-review{background:#fff;border:1px solid #afc0d1}
 .sketch-review[hidden]{display:none}
 .review-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px;border-bottom:1px solid #ccd8e0}
-.review-head h3{margin:0;font:600 clamp(1.3rem,2.4vw,1.8rem)/1.1 var(--flight-display);text-transform:uppercase;letter-spacing:.02em}
+.review-head :is(h2,h3){margin:0;font:600 clamp(1.3rem,2.4vw,1.8rem)/1.1 var(--flight-display);text-transform:uppercase;letter-spacing:.02em}
 .review-head button{min-height:44px;padding:0 13px;border:1px solid #9eafc1;background:#f2f6fa;color:var(--ferro-ink);font:600 1.02rem/1.1 var(--flight-display);letter-spacing:.035em}
 .review-body{display:grid;grid-template-columns:minmax(0,1fr);}
 .review-model{display:block;width:min(100%,720px);height:auto;aspect-ratio:720/440;margin:auto}
@@ -268,7 +268,7 @@
 .review-send [data-pdf-status]:empty{display:none}
 @media(max-width:700px){.sketch-overview{grid-template-columns:minmax(0,1fr)}.sketch-overview section+section{border-left:0;border-top:1px solid #ccd8e0}}
 @media(max-width:450px){.sketch-overview section{padding:10px}.sketch .step-next{width:100%;margin-left:0}.review-head{padding:10px}.review-send{padding:10px}}
-.review-head h3:focus{outline:none}
+.review-head :is(h2,h3):focus{outline:none}
 .review-model{width:min(100%,560px)}
 @media(max-width:400px){.sketch-layer{flex-wrap:nowrap;gap:3px;padding-inline:6px;}.sketch-layer button{flex:0 1 auto;min-width:0;padding-inline:6px;font-size:.84rem;letter-spacing:.01em;white-space:nowrap;}}
 
@@ -342,3 +342,31 @@
 .inspector-group>summary::after{content:'+';flex:none;width:24px;text-align:center;font:400 1.35rem/1 Arial,sans-serif;color:#4577ad}
 .inspector-group[open]>summary::after{content:'−'}
 .inspector-group.sketch-files{margin:0;padding:4px 0}
+/* Step 3: contact fields and sending. */
+.sketch [hidden]{display:none !important}
+.sketch .review-send{gap:16px;padding:clamp(16px,2.4vw,28px)}
+.review-send h3,.review-sent h3,.review-draft h3{margin:0 0 4px;font:600 clamp(1.25rem,2vw,1.6rem)/1.1 var(--flight-display);text-transform:uppercase;letter-spacing:.02em}
+.review-sent h3:focus,.review-draft h3:focus{outline:none}
+.send-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 18px;margin-top:12px}
+.send-grid .sketch-field{display:grid;gap:6px;font-weight:600;font-size:.9rem}
+.send-grid :is(input,textarea){width:100%;min-height:44px;padding:10px 12px;border:1px solid #8195ac;border-radius:0;background:#fff;color:var(--ferro-ink);font:400 1rem/1.4 inherit;font-family:inherit}
+.send-grid textarea{resize:vertical}
+.send-grid [aria-invalid=true]{border-color:#b4472f;box-shadow:inset 3px 0 0 #b4472f}
+.send-wide{grid-column:1/-1}
+.send-error{margin:8px 0 0;color:#8a2c17;font-weight:600;font-size:.9rem}
+.send-error::before{content:"! ";}
+.send-honey{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.send-privacy{margin-top:14px !important;color:#415976}
+.send-privacy a{color:inherit}
+.sketch .sketch-actions .send-button{min-height:48px;padding:10px 20px;border:0;background:var(--ferro-ink);color:#fff}
+.sketch .sketch-actions .send-button:disabled{opacity:.7;cursor:progress}
+.send-status:empty{display:none}
+.review-sent{padding:16px;border-left:3px solid #3f7d4f;background:#f1f7f2}
+.review-sent p{max-width:60ch}
+.review-draft{display:grid;gap:10px;padding-top:16px;border-top:1px solid #ccd8e0}
+.review-draft textarea{width:100%;padding:10px;border:1px solid #8195ac;font:400 .85rem/1.4 ui-monospace,Menlo,monospace;color:var(--ferro-ink)}
+@media(max-width:560px){.send-grid{grid-template-columns:1fr}.sketch .sketch-actions .send-button{width:100%;justify-content:center}}
+[data-screen=byggskisse] .h26-page-head{border-bottom:0}
+[data-screen=byggskisse] .sketch{padding-block:clamp(20px,3vw,40px) clamp(48px,6vw,90px)}
+.home26 .sketch .review-head h2{font:600 clamp(1.3rem,2.4vw,1.8rem)/1.1 var(--flight-display);letter-spacing:.02em}
+.sketch .sketch-actions button.send-button:not(:disabled):hover{background:#2f5583;color:#fff}

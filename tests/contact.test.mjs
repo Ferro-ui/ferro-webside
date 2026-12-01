@@ -14,7 +14,7 @@ test('fillContact updates every [data-contact] spot', () => {
 
 test('changing the contact fields reaches menu, footer, bands, Kontakt and the form', () => {
   const site = structuredClone(seed.site)
-  Object.assign(site.contact, {phone: '22 33 44 55', email: 'post@ferro.no', address: 'Storgata 1, 3830 Ulefoss', orgNr: '111 222 333',
+  Object.assign(site.contact, {phone: '22 33 44 55', email: 'post@ferro.no', inquiryEmail: 'tilbud@ferro.no', address: 'Storgata 1, 3830 Ulefoss', orgNr: '111 222 333',
     facebookUrl: 'https://facebook.com/ferro', brochureUrl: 'https://brosjyre.test/', privacyUrl: 'https://personvern.test/'})
   const {html} = renderSite(template, {...seed, site})
   assert.doesNotMatch(html.replace(/<script>[\s\S]*?<\/script>/g, '').replace(/data-screen="omoss"[\s\S]*?KONTAKT/, ''), /958 37 123|4795837123|vegard@ferrostal\.no/)
@@ -22,8 +22,16 @@ test('changing the contact fields reaches menu, footer, bands, Kontakt and the f
   assert.match(html, /<a class="site-footer__link" href="mailto:post@ferro\.no" data-contact="email">post@ferro\.no<\/a>/)
   assert.match(html, /data-contact="orgNr" data-prefix="Org\.nr\. ">Org\.nr\. 111 222 333</)
   assert.match(screen(html, 'kontakt'), /query=Storgata\+1\+3830\+Ulefoss/)
-  assert.match(screen(html, 'kontakt'), /sende den til post@ferro\.no\./)
+  assert.match(screen(html, 'kontakt'), /sende den til tilbud@ferro\.no\./)
   assert.match(screen(html, 'kontakt'), /henvendelsen\. <a href="https:\/\/personvern\.test\/">/)
-  assert.match(html, /window\.ferroContact=\{"email":"post@ferro\.no","phone":"22 33 44 55"/)
+  assert.match(html, /window\.ferroContact=\{"email":"post@ferro\.no","inquiryEmail":"tilbud@ferro\.no","phone":"22 33 44 55"/)
   assert.match(screen(html, 'omoss'), /href="tel:\+4722334455">Ring 22 33 44 55</)
+})
+
+test('inquiries go to contact.inquiryEmail, falling back to the public e-mail', () => {
+  const site = structuredClone(seed.site)
+  assert.equal(site.contact.inquiryEmail, 'marian@ferrostal.no')
+  assert.match(renderSite(template, {...seed, site}).html, /window\.ferroContact=\{[^}]*"inquiryEmail":"marian@ferrostal\.no"/)
+  delete site.contact.inquiryEmail
+  assert.match(renderSite(template, {...seed, site}).html, /window\.ferroContact=\{[^}]*"inquiryEmail":"vegard@ferrostal\.no"/)
 })

@@ -1,8 +1,7 @@
 (() => {
   const root = document.querySelector('#byggskisse');
   const drawing = root.querySelector('#sketch-drawing');
-  const attachment = document.querySelector('#included-sketch');
-  const find = selector => root.querySelector(selector);
+    const find = selector => root.querySelector(selector);
   const field = name => find('[name="'+name+'"]');
   const fmt = new Intl.NumberFormat('nb-NO', {maximumFractionDigits:2});
   const names = ['Verksted','Lager','Kontor','Produksjon','Butikk','Annet'];
@@ -878,7 +877,7 @@
   });
   // Listens on the document: after a tap on the drawing, focus is often on the page body.
   document.addEventListener('keydown',e=>{
-    if(step!==2 || root.hidden || (e.target instanceof Element && e.target!==document.body && !root.contains(e.target))) return;
+    if(step!==2 || root.hidden || !root.closest('.screen')?.classList.contains('is-active') || (e.target instanceof Element && e.target!==document.body && !root.contains(e.target))) return;
     if(e.key==='Escape') {
       if(renaming || editingDimension) return;
       if(placing) {e.preventDefault();stopPlacing();return;}
@@ -958,11 +957,13 @@
     if(drawingModel && Math.abs(levelInset()-drawnInset)>4) render(); else placeHandles();
   }).observe(drawing);
   function validDimensions() {
-    if(step!==2 && bench.querySelector('input:invalid')) showStep(2,false);
+    // Only the fields that shape the building count. Hidden inspector fields (an unselected opening or room) are empty on purpose.
+    const part=state.parts[field('partSide').value];
+    const shaping=[...dimensions.map(([,name])=>field(name)),...(part?[field('partDepth')]:[]),...(part && part.type!=='terrace'?[field('partHeight')]:[]),...(state.roof==='gable'?[field('ridgeRise')]:[])];
+    if(step!==2 && shaping.some(el=>!el.validity.valid)) showStep(2,false);
     for (const [,name] of dimensions) {
       if (!field(name).validity.valid) {view='volume';layer='shell';render();startDimension(dimensions.find(d=>d[1]===name)[0]);field(name).reportValidity();return false;}
     }
-    const part=state.parts[field('partSide').value];
     const extra=[...(part?[field('partDepth')]:[]),...(part && part.type!=='terrace'?[field('partHeight')]:[])].find(el=>!el.validity.valid);
     if(extra){openGroup('parts');extra.reportValidity();return false;}
     if(state.roof==='gable' && !field('ridgeRise').validity.valid) {openGroup('roof');field('ridgeRise').reportValidity();return false;}
@@ -1197,12 +1198,64 @@
       downloadStatus.textContent='Kunne ikke lage PDF-en. Prøv igjen.';
     } finally { downloadButton.disabled=false; }
   };
-  find('[data-attach]').onclick=e=>{
-    if (!validDimensions()){e.preventDefault();return;}
-    attachment.querySelector('[data-sketch-summary]').textContent=summary();
-    attachment.hidden=false;document.querySelector('#draft').hidden=true;
+  // Step 3 sends the sketch straight to Ferro (js/inquiry-send.js). If the relay fails,
+  // an e-mail draft with the same text appears, and nothing the visitor typed is lost.
+  const sendForm=find('[data-send-form]'), sendButton=find('[data-send]'), sendStatus=find('[data-send-status]');
+  const sendDraft=find('[data-send-draft]'), sentBox=find('[data-sent]'), sendFields=find('[data-send-fields]');
+  const emailPattern=/^[^\s@<>"]+@[^\s@<>".]+(\.[^\s@<>".]+)*\.[a-z]{2,}$/i;
+  function sendError(name,message) {
+    const input=sendForm.elements[name], box=sendForm.querySelector('[data-error-for="'+name+'"]');
+    box.textContent=message;box.hidden=!message;
+    if(message) input.setAttribute('aria-invalid','true'); else input.removeAttribute('aria-invalid');
+    return !message;
+  }
+  function checkContact() {
+    const f=sendForm.elements, email=f.contactEmail.value.trim();
+    const okName=sendError('contactName',f.contactName.value.trim()?'':'Skriv navnet ditt.');
+    const okEmail=sendError('contactEmail',!email?'Skriv e-postadressen din, så vi kan svare deg.':emailPattern.test(email)?'':'E-postadressen ser ikke riktig ut. Eksempel: navn@firma.no');
+    if(!okName) f.contactName.focus(); else if(!okEmail) f.contactEmail.focus();
+    return okName && okEmail;
+  }
+  for(const name of ['contactName','contactEmail']) sendForm.elements[name].addEventListener('input',()=>{
+    if(sendForm.elements[name].hasAttribute('aria-invalid')) sendError(name,'');
+  });
+  function sketchMessage() {
+    const f=sendForm.elements;
+    return ferroInquiry.buildMessage({name:f.contactName.value,email:f.contactEmail.value,phone:f.contactPhone.value,company:f.contactCompany.value,
+      place:f.contactPlace.value,comment:f.contactComment.value,buildingType:state.purpose,size:fmt.format(state.length)+'×'+fmt.format(state.width)+' m',
+      summary:summary(),hints:hints.map(h=>ferroChecks.levels[h.level]+': '+h.text),files:inquiryDrawings.names(),test:window.ferroInquiryTest===true});
+  }
+  function showSendDraft(message,reason) {
+    const recipient=ferroInquiry.recipient();
+    sendDraft.querySelector('textarea').value=message.text;
+    sendDraft.querySelector('[data-send-compose]').href=ferroInquiry.mailtoHref(recipient,message);
+    sendDraft.querySelector('[data-draft-text]').textContent=({network:'Vi fikk ikke kontakt med tjenesten som sender skjemaet. ',timeout:'Tjenesten som sender skjemaet, svarte ikke i tide. Skissen kan likevel ha kommet fram. '}[reason] || 'Tjenesten som sender skjemaet, svarte ikke som den skulle. ')+
+      'Vi har tatt vare på det du skrev. Åpne e-postutkastet og send det til '+recipient+', eller kopier teksten. Last gjerne ned PDF-en og legg den ved.';
+    sendDraft.hidden=false;sendDraft.querySelector('h3').focus();
+  }
+  sendDraft.querySelector('[data-send-copy]').onclick=async e=>{
+    const area=sendDraft.querySelector('textarea');
+    try {await navigator.clipboard.writeText(area.value);e.currentTarget.textContent='Kopiert';}
+    catch {area.select();document.execCommand?.('copy');}
   };
-  attachment.querySelector('button').onclick=()=>{attachment.hidden=true;document.querySelector('#draft').hidden=true;};
+  sendForm.onsubmit=async e=>{
+    e.preventDefault();
+    if(sendButton.disabled || !validDimensions() || !checkContact()) return;
+    const message=sketchMessage();
+    sendDraft.hidden=true;
+    const showSent=()=>{
+      sentBox.querySelector('[data-sent-email]').textContent=message.replyTo;
+      sendFields.hidden=true;sendButton.hidden=true;sendStatus.textContent='';
+      sentBox.hidden=false;sentBox.querySelector('h3').focus();
+    };
+    // Bots fill the hidden field; they get the thank-you without anything being sent.
+    if(sendForm.elements._honey.value) {showSent();return;}
+    sendButton.disabled=true;sendButton.textContent='Sender …';sendStatus.textContent='Sender skissen til Ferro. Det kan ta opptil ett minutt …';
+    const result=await ferroInquiry.send(ferroInquiry.recipient(),message,{url:location.href});
+    sendButton.disabled=false;sendButton.textContent='Send til Ferro →';
+    if(result.ok) showSent();
+    else {sendStatus.textContent='';showSendDraft(message,result.reason);}
+  };
   buildRows();
   toggleTools(false);
   const panel=new URLSearchParams(location.search).get('panel');
@@ -1236,7 +1289,7 @@
     if(n===3) drawFerroSketch(find('[data-review-model]'),{...drawingModel,layer:'shell',measurements:false,figureDraft:null},'volume',angle);
     if(!focus) return;
     if(steps.getBoundingClientRect().top<0) steps.scrollIntoView({block:'start'});
-    ({1:start.elements.purpose,2:find('[data-view=volume]'),3:review.querySelector('h3')})[n].focus({preventScroll:true});
+    ({1:start.elements.purpose,2:find('[data-view=volume]'),3:review.querySelector('h2')})[n].focus({preventScroll:true});
   }
   function goStep(n) {
     if(n===step) return;

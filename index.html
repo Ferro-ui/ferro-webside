@@ -37,9 +37,9 @@
       <nav id="ferro-menu" aria-label="Hovedmeny">
         <a href="#bygg">Hva vi bygger</a><a href="#prosjekter" data-nav="prosjekter">Prosjekter</a>
         <a href="#prosess">Slik jobber vi</a><a href="#om-oss" data-nav="omoss">Om oss</a>
-        <a href="#kontakt" data-nav="kontakt">Kontakt</a><a class="site-menu-phone" href="tel:+4795837123" data-contact="phone" data-prefix="Ring ">Ring 958 37 123</a>
+        <a href="#kontakt" data-nav="kontakt">Kontakt</a><a class="site-menu-phone" href="tel:+4795837123" data-contact="phone" data-prefix="Ring ">Ring 958 37 123</a><a class="site-menu-sketch" href="#byggskisse" data-nav="byggskisse">Skisser ditt bygg ↗</a>
       </nav>
-      <a class="h26-header-contact" href="#kontakt">Be om tilbud ↗</a>
+      <a class="h26-header-contact" href="#byggskisse" data-nav="byggskisse">Skisser ditt bygg ↗</a>
     </header>
   </div>
 
@@ -75,162 +75,6 @@
               </div>
             </figcaption>
           </figure>
-        </section>
-        <section class="sketch" id="byggskisse" aria-labelledby="sketch-title" hidden>
-          <div class="h26-shell">
-            <header class="sketch-head"><h2 id="sketch-title" tabindex="-1">Skisser ditt bygg.</h2><p>Velg leveranse, tegn inn rom og se hallen uten tak. Ta med idéskissen til en samtale med Ferro.</p></header>
-            <nav class="sketch-steps" aria-label="Steg i byggskissen"><ol>
-              <li><button type="button" data-step="1"><b>1</b><span>Mål og type</span></button></li>
-              <li><button type="button" data-step="2"><b>2</b><span>Rom og åpninger</span></button></li>
-              <li><button type="button" data-step="3"><b>3</b><span>Send til Ferro</span></button></li>
-            </ol></nav>
-            <form class="sketch-start">
-              <h3>Hva skal du bygge?</h3>
-              <label>Byggtype<select name="purpose"><option>Lager</option><option>Verksted</option><option>Butikk</option><option>Kontor</option><option>Produksjon</option><option>Annet</option></select></label>
-              <label>Lengde (m)<input name="length" type="number" min="3" max="200" step="1" value="10" required></label>
-              <label>Bredde (m)<input name="width" type="number" min="3" max="200" step="1" value="8" required></label>
-              <label>Vegghøyde (m)<input name="height" type="number" min="2" max="20" step="0.5" value="4" required></label>
-              <button type="submit">Vis i 3D ↗</button>
-            </form>
-            <div class="sketch-workbench" hidden>
-              <div class="sketch-sheet">
-                <div class="sketch-toolbar"><button type="button" data-reset-sketch>Start på nytt</button><img class="sketch-brand" src="assets/img/ferro-logo.svg" alt="Ferro Stålentreprenør" width="72" height="48"><div role="group" aria-label="Visning"><button type="button" data-view="volume" aria-pressed="true">3D</button><button type="button" data-view="plan" aria-pressed="false">Plan</button><button type="button" data-view="facade" aria-pressed="false">Fasade</button></div><button type="button" data-rotate aria-label="Roter bygget 45 grader"><span class="rotate-label">Roter </span><span aria-hidden="true">↻</span></button><button type="button" class="tool-toggle" data-tools-toggle aria-label="Vis innstillinger for bygget" title="Bygget" aria-expanded="false" aria-controls="sketch-tools"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h7m4 0h7M3 12h12m4 0h2M3 18h2m4 0h12"/><circle cx="12" cy="6" r="2"/><circle cx="17" cy="12" r="2"/><circle cx="7" cy="18" r="2"/></svg></button></div>
-                <div class="sketch-layer" data-model-tools role="group" aria-label="Modellvisning"><button data-layer="shell" aria-pressed="true">Utvendig</button><button data-layer="open" aria-pressed="false">Åpen modell</button><button type="button" data-measurements aria-pressed="false">Vis mål</button><button type="button" data-tilt>Vipp ↕</button></div>
-                <label class="sketch-layer elevation-picker" data-section-tools hidden>Vis til og med <select name="cutFloor"></select></label>
-                <div class="sketch-layer" data-plan-tools role="group" aria-label="Plannivå" hidden><button data-level="ground" aria-pressed="true">1. etasje</button><button data-level="deck" aria-pressed="false">Mesanin</button><button data-level="second">2. etasje</button><button data-level="third">3. etasje</button><button data-level="loft" hidden>Loft</button></div>
-                <details class="plan-figures" data-figure-tools hidden>
-                  <summary>Tegn og merk figurer</summary>
-                  <div class="figure-actions"><button type="button" data-figure-start="polygon">+ Fri kontur</button><button type="button" data-figure-start="rectangle">+ Rektangel</button></div>
-                  <label class="sketch-field" data-figure-chooser hidden>Figur på dette nivået<select name="figurePick"></select></label>
-                  <label class="sketch-field" data-figure-naming hidden>Hva viser figuren?<input name="figureName" maxlength="60" placeholder="F.eks. pakkelinje eller maskinsone"></label>
-                  <div class="figure-actions" data-figure-draft hidden><button type="button" data-figure-undo>Angre punkt</button><button type="button" data-figure-save>Lagre figur</button><button type="button" data-figure-cancel>Avbryt</button></div>
-                  <button type="button" data-figure-delete hidden>Fjern valgt figur</button>
-                  <p data-figure-message role="status"></p>
-                </details>
-                <div class="sketch-layer roof-section" data-roof-section hidden>
-                  <svg viewBox="0 0 104 54" width="104" height="54" aria-hidden="true"><g data-roof-profile><path data-roof-walls fill="#e2eaf1" stroke="#4a6883"/><path data-roof-space fill="#bbd8e9" stroke="#294f70"/><path data-loft-floor fill="#79accd" stroke="#193451"/></g></svg>
-                  <div><strong>Saltak · tverrsnitt</strong><small data-roof-description></small></div>
-                  <button type="button" data-add-loft>+ Loftrom</button>
-                </div>
-                <label class="sketch-layer elevation-picker" hidden data-elevation>Vis fasade <select name="elevation"></select></label>
-                <div class="model-stage"><div class="model-paper">
-                  <svg id="sketch-drawing" viewBox="0 0 720 440" role="group" aria-label="Romskisse av hallen"></svg>
-                  <div class="model-handles" data-model-handles hidden>
-                    <button type="button" data-model-dimension="length"><small>Lengde</small><b></b></button>
-                    <button type="button" data-model-dimension="width"><small>Bredde</small><b></b></button>
-                    <button type="button" data-model-dimension="height"><small>Høyde</small><b></b></button>
-                  </div>
-                  <div class="dimension-editor" data-dimension-editor hidden role="group" aria-label="Endre modellmål">
-                    <div class="sketch-dimensions"><label>Lengde (m)<input type="number" name="lengde" min="3" max="200" value="10" step="1" required></label><label>Bredde (m)<input type="number" name="bredde" min="3" max="200" value="8" step="1" required></label><label>Vegghøyde (m)<input type="number" name="hoyde" min="2" max="20" value="4" step="0.5" required></label></div>
-                    <button type="button" data-apply-dimension>Bruk</button>
-                    <button type="button" data-cancel-dimension aria-label="Avbryt">×</button>
-                  </div>
-                  <div class="model-add" data-add-tools role="group" aria-label="Legg til på modellen"><button type="button" class="model-add-toggle" data-add-toggle aria-expanded="false" aria-label="Legg til vindu, dør eller port">+</button><span data-add-menu hidden><button type="button" data-place-type="window">Vindu</button><button type="button" data-place-type="door">Dør</button><button type="button" data-place-type="gate">Port</button></span></div>
-                  <div class="model-levels" data-model-levels role="group" aria-label="Vis etasjer" hidden></div>
-                  <p class="placing-note" data-placing-note role="status" hidden></p>
-                  <div class="selection-tools" data-selection-tools role="toolbar" aria-label="Valgt element" hidden></div>
-                  <input class="room-rename" data-room-rename aria-label="Nytt romnavn" maxlength="40" list="ferro-room-types" hidden>
-                </div></div>
-                <div class="sheet-caption"><span data-sheet-title></span><span data-measure></span></div>
-                <p class="sheet-note" data-gesture></p>
-                <div class="sketch-overview" data-overview></div>
-                <div class="model-footer" data-actions-home><span class="model-area">Grunnflate <strong data-total></strong></span>
-                <button type="button" class="step-next" data-step-go="3">Neste: Send til Ferro →</button>
-                </div>
-              </div>
-              <div class="sketch-panel" id="sketch-tools" aria-labelledby="inspector-title">
-                <div class="tools-heading"><strong id="inspector-title" data-inspector-title>Bygget</strong><button type="button" data-close-tools aria-label="Lukk panelet">×</button></div>
-                <div data-inspect="none">
-                  <p class="inspector-hint">Trykk på et vindu, en dør eller et rom i tegningen for å endre det. Legg til åpninger med <b>+</b> på modellen.</p>
-                  <details class="inspector-group" data-group="roof" open>
-                    <summary>Tak og vegger</summary>
-                    <label class="sketch-field">Takform<select name="tak"><option value="gable">Saltak</option><option value="mono">Pulttak</option><option value="flat">Flatt tak</option></select></label>
-                    <label class="sketch-field" data-rise>Mønehøyde over raft (m)<input type="number" name="ridgeRise" min="0.1" max="30" step="0.01" placeholder="Automatisk"></label>
-                    <div class="thermal-option"><strong data-thermal></strong><label class="sketch-check"><input type="checkbox" name="cold"> Uisolert bygg</label></div>
-                    <div class="sketch-pair"><label class="sketch-field">Yttervegg<select name="wall"><option value="horizontal">Liggende sandwichpanel (SW)</option><option value="vertical">Stående sandwichpanel (SW)</option><option value="sheet">Profilert stålplate</option><option value="other">Annen løsning</option></select></label>
-                    <label class="sketch-field">Takoppbygning<select name="cover"><option value="membrane">TRP + taktekking</option><option value="trp">TRP uten taktekking</option><option value="sandwich">Sandwichpanel (SW)</option><option value="other">Annen løsning</option></select></label></div>
-                    <label class="sketch-field">Kommentar til vegger og tak<textarea name="envelopeNote" maxlength="500" rows="2" placeholder="Paneltype, taktekking eller andre ønsker"></textarea></label>
-                  </details>
-                  <details class="inspector-group" data-group="zones">
-                    <summary>Etasjer, soner, loft og mesanin</summary>
-                    <div class="sketch-pair"><label class="sketch-field">Etasjer i bygget<select name="stories"><option value="1">1 etasje</option><option value="2">2 etasjer</option><option value="3">3 etasjer</option></select></label>
-                      <label class="sketch-field">Sone<select name="roomZone"></select></label></div>
-                    <div class="sketch-zones" data-zones></div><button class="sketch-add" type="button" data-add>+ Legg til sone</button>
-                    <div data-loft-options><label class="sketch-check"><input type="checkbox" name="loft"> Loftrom under mønet</label>
-                      <div data-loft-size hidden><label class="sketch-field">Bredde under mønet <output data-loft-width></output><input name="loftWidth" type="range" min="10" max="95" step="1"></label>
-                        <label class="sketch-field">Lengde langs mønet <output data-loft-length></output><input name="loftLength" type="range" min="10" max="100" step="1"></label>
-                      </div><label class="sketch-field" data-loft-insulation hidden>Isolering av loftrom<select name="loftInsulation"><option>Avklares</option><option>Isolert</option><option>Uisolert</option></select></label></div>
-                    <label class="sketch-check"><input type="checkbox" name="mezzanine"> Mesanin i denne sonen</label>
-                    <label class="sketch-field" data-depth hidden>Mesanindybde <output></output><input type="range" name="deckDepth" min="10" max="100" step="1"></label>
-                    <div data-deck-position hidden><label class="sketch-field">Mesaninlengde <output data-deck-length></output><input type="range" name="deckLength" min="10" max="100"></label>
-                    <details><summary>Plassering i sonen</summary><label class="sketch-field">Fra starten av sonen <output data-deck-x></output><input type="range" name="deckX" min="0" max="90"></label>
-                    <label class="sketch-field">Fra langside B <output data-deck-y></output><input type="range" name="deckY" min="0" max="90"></label></details></div>
-                  </details>
-                  <details class="inspector-group massing-controls" data-group="parts">
-                    <summary>Sidefløy, terrasse og balkong</summary>
-                    <div class="sketch-pair">
-                      <label class="sketch-field">Plassering ved hovedbygget<select name="partSide"></select></label>
-                      <label class="sketch-field">Bygningsdel<select name="partType"><option value="">Ingen</option><option value="wing">Sidefløy med flatt tak</option><option value="terrace">Terrasse på terreng</option><option value="balcony">Balkong</option></select></label>
-                    </div>
-                    <div data-part-controls hidden>
-                      <label class="sketch-field">Lengde langs fasaden <output data-part-length></output><input name="partShare" type="range" min="5" max="100" step="1"></label>
-                      <label class="sketch-field">Forskyvning langs fasaden <output data-part-offset></output><input name="partPosition" type="range" min="0" max="100" step="1"></label>
-                      <div class="sketch-pair"><label class="sketch-field">Dybde ut fra fasaden (m)<input name="partDepth" type="number" min="0.1" max="100" step="0.01" required></label>
-                      <label class="sketch-field" data-part-z><span data-part-height-label></span> (m)<input name="partHeight" type="number" min="0.1" max="30" step="0.01" required></label></div>
-                    </div>
-                  </details>
-                  <details class="inspector-group" data-group="request">
-                    <summary>Forespørsel og kommentarer</summary>
-                    <fieldset class="sketch-spec"><legend>Hva gjelder forespørselen?</legend><div class="sketch-options"><label><input type="checkbox" name="scope" value="Råbygg"> Råbygg</label><label><input type="checkbox" name="scope" value="Totalentreprise (TE)"> Totalentreprise (TE)</label><label><input type="checkbox" name="scope" value="Kun stål"> Kun stål</label><label><input type="checkbox" name="scope" value="Ombygning"> Ombygning</label></div></fieldset>
-                    <label class="sketch-field">Kommentar til prosjektet<textarea name="projectNote" maxlength="500" rows="2" placeholder="F.eks. tilbygg til eksisterende verksted"></textarea></label>
-                    <label class="sketch-field">Kommentar til romplanen<textarea name="planNote" maxlength="500" rows="2" placeholder="F.eks. garderobe ved inngangen eller kontor på mesaninen"></textarea></label>
-                  </details>
-                  <details class="inspector-group sketch-files" data-group="files"><summary>Egne tegninger</summary><div data-drawing-picker></div></details>
-                </div>
-                <div data-inspect="opening" hidden>
-                  <div class="inspect-grid">
-                    <label class="sketch-field">Type<select name="opType"><option value="window">Vindu</option><option value="door">Dør</option><option value="gate">Port</option></select></label>
-                    <label class="sketch-field">Fasade<select name="opWall"></select></label>
-                    <label class="sketch-field">Bredde (m)<input name="opWidth" type="number" min="0.1" max="200" step="0.1" required></label>
-                    <label class="sketch-field">Høyde (m)<input name="opHeight" type="number" min="0.1" max="200" step="0.1" required></label>
-                    <label class="sketch-field" data-op-sill>Brystning (m)<input name="opSill" type="number" min="0" max="200" step="0.1" required></label>
-                    <label class="sketch-field" data-op-left>Fra venstre hjørne (m)<input name="opLeft" type="number" min="0" max="200" step="0.1" required></label>
-                    <label class="sketch-field" data-op-count>Antall<input name="opCount" type="number" min="1" max="999" step="1" required></label>
-                  </div>
-                  <p class="inspector-note" data-op-note></p>
-                  <div class="inspect-actions"><button type="button" data-op-duplicate>Dupliser</button><button type="button" class="danger" data-op-delete>Slett</button></div>
-                </div>
-                <div data-inspect="room" hidden>
-                  <label class="sketch-field">Romnavn<input name="roomName" list="ferro-room-types" maxlength="40"></label>
-                  <div class="inspect-grid">
-                    <label class="sketch-field">Bruk av sonen<select name="roomUse"></select></label>
-                    <p class="sketch-field">Nivå<output data-room-floor></output></p>
-                    <label class="sketch-field">Lengde (m)<input name="roomW" type="number" min="0.5" max="200" step="0.1" required></label>
-                    <label class="sketch-field">Bredde (m)<input name="roomD" type="number" min="0.5" max="200" step="0.1" required></label>
-                  </div>
-                  <p class="inspector-note"><output data-room-size></output></p>
-                  <div class="inspect-actions"><button type="button" data-split="x">Del på langs ↔</button><button type="button" data-split="y">Del på tvers ↕</button><button type="button" class="danger" data-room-delete>Slett</button></div>
-                  <details class="wall-row-tool"><summary>Sett inn rom på rekke</summary><div class="sketch-pair"><label class="sketch-field">Legg rom langs<select name="rowWall"><option value="sideA">Langside A</option><option value="sideB">Langside B</option><option value="front">Fremre gavlside</option><option value="back">Bakre gavlside</option></select></label>
-                    <label class="sketch-field">Antall rom<select name="rowCount"><option>2</option><option selected>3</option><option>4</option><option>5</option><option>6</option></select></label></div>
-                    <button type="button" data-row>Sett inn rom på rekke</button></details>
-                </div>
-                <p class="opening-status" data-opening-status role="status" hidden></p>
-                <p class="sketch-limits">Idéskisse. Rammeavstand og valg av bæresystem, inkludert eventuelt fagverk, avklares nærmere i tilbudsfasen.</p>
-              </div>
-            </div>
-            <div class="sketch-review" data-review hidden>
-              <div class="review-head"><h3 tabindex="-1">Se over og send til Ferro</h3><button type="button" data-step-go="2">← Tilbake til skissen</button></div>
-              <div class="review-body">
-                <svg class="review-model" data-review-model viewBox="0 0 720 440" role="img" aria-label="Bygget sett utenfra"></svg>
-                <div class="sketch-overview" data-review-overview></div>
-              </div>
-              <div class="review-send">
-                <p>Last ned skissen som PDF, eller ta den med i forespørselen nedenfor. Ferro går gjennom merknadene sammen med deg.</p>
-                <div class="sketch-actions"><a href="#kontakt" data-attach>Ta med i forespørsel ↗</a><button type="button" data-download>Last ned komplett PDF ↓</button></div>
-                <div data-pdf-status role="status"></div>
-              </div>
-            </div>
-          </div>
         </section>
         <section class="h26-build-section" id="bygg"><div class="h26-section h26-shell h26-build-layout"><div><h2>Hva vi bygger</h2><p>Et stålbygg kan formes etter bruken. Vi tilpasser størrelse, planløsning og fasade til det du skal ha i bygget.</p></div>
           <ul class="h26-build-list"><li><a href="#prosjekter/handel">Næring og handel<span aria-hidden="true">↗</span></a></li><li><a href="#prosjekter/kontor">Kontorbygg<span aria-hidden="true">↗</span></a></li><li><a href="#prosjekter/industri">Industri og verksted<span aria-hidden="true">↗</span></a></li><li><a href="#prosjekter/lager">Lagerbygg<span aria-hidden="true">↗</span></a></li><li><a href="#prosjekter/vask">Vaskehaller<span aria-hidden="true">↗</span></a></li><li><a href="#prosjekter/landbruk">Landbruk<span aria-hidden="true">↗</span></a></li></ul></div></section>
@@ -288,6 +132,196 @@
             </div>
           </div>
         </section>
+    </div>
+
+    <!-- ================= BYGGSKISSE ================= -->
+    <div class="screen" data-screen="byggskisse" data-screen-label="Skisser ditt bygg">
+      <header class="h26-page-head h26-shell">
+        <div>
+          <h1 id="sketch-title" tabindex="-1">Skisser ditt bygg</h1>
+        </div>
+        <p>Velg mål og byggtype, tegn inn rom og åpninger, og send skissen til Ferro. Vi går gjennom den sammen med deg.</p>
+      </header>
+      <section class="sketch" id="byggskisse" aria-labelledby="sketch-title" hidden>
+        <div class="h26-shell">
+          <nav class="sketch-steps" aria-label="Steg i byggskissen"><ol>
+            <li><button type="button" data-step="1"><b>1</b><span>Mål og type</span></button></li>
+            <li><button type="button" data-step="2"><b>2</b><span>Rom og åpninger</span></button></li>
+            <li><button type="button" data-step="3"><b>3</b><span>Send til Ferro</span></button></li>
+          </ol></nav>
+          <form class="sketch-start">
+            <h3>Hva skal du bygge?</h3>
+            <label>Byggtype<select name="purpose"><option>Lager</option><option>Verksted</option><option>Butikk</option><option>Kontor</option><option>Produksjon</option><option>Annet</option></select></label>
+            <label>Lengde (m)<input name="length" type="number" min="3" max="200" step="1" value="10" required></label>
+            <label>Bredde (m)<input name="width" type="number" min="3" max="200" step="1" value="8" required></label>
+            <label>Vegghøyde (m)<input name="height" type="number" min="2" max="20" step="0.5" value="4" required></label>
+            <button type="submit">Vis i 3D ↗</button>
+          </form>
+          <div class="sketch-workbench" hidden>
+            <div class="sketch-sheet">
+              <div class="sketch-toolbar"><button type="button" data-reset-sketch>Start på nytt</button><img class="sketch-brand" src="assets/img/ferro-logo.svg" alt="Ferro Stålentreprenør" width="72" height="48"><div role="group" aria-label="Visning"><button type="button" data-view="volume" aria-pressed="true">3D</button><button type="button" data-view="plan" aria-pressed="false">Plan</button><button type="button" data-view="facade" aria-pressed="false">Fasade</button></div><button type="button" data-rotate aria-label="Roter bygget 45 grader"><span class="rotate-label">Roter </span><span aria-hidden="true">↻</span></button><button type="button" class="tool-toggle" data-tools-toggle aria-label="Vis innstillinger for bygget" title="Bygget" aria-expanded="false" aria-controls="sketch-tools"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h7m4 0h7M3 12h12m4 0h2M3 18h2m4 0h12"/><circle cx="12" cy="6" r="2"/><circle cx="17" cy="12" r="2"/><circle cx="7" cy="18" r="2"/></svg></button></div>
+              <div class="sketch-layer" data-model-tools role="group" aria-label="Modellvisning"><button data-layer="shell" aria-pressed="true">Utvendig</button><button data-layer="open" aria-pressed="false">Åpen modell</button><button type="button" data-measurements aria-pressed="false">Vis mål</button><button type="button" data-tilt>Vipp ↕</button></div>
+              <label class="sketch-layer elevation-picker" data-section-tools hidden>Vis til og med <select name="cutFloor"></select></label>
+              <div class="sketch-layer" data-plan-tools role="group" aria-label="Plannivå" hidden><button data-level="ground" aria-pressed="true">1. etasje</button><button data-level="deck" aria-pressed="false">Mesanin</button><button data-level="second">2. etasje</button><button data-level="third">3. etasje</button><button data-level="loft" hidden>Loft</button></div>
+              <details class="plan-figures" data-figure-tools hidden>
+                <summary>Tegn og merk figurer</summary>
+                <div class="figure-actions"><button type="button" data-figure-start="polygon">+ Fri kontur</button><button type="button" data-figure-start="rectangle">+ Rektangel</button></div>
+                <label class="sketch-field" data-figure-chooser hidden>Figur på dette nivået<select name="figurePick"></select></label>
+                <label class="sketch-field" data-figure-naming hidden>Hva viser figuren?<input name="figureName" maxlength="60" placeholder="F.eks. pakkelinje eller maskinsone"></label>
+                <div class="figure-actions" data-figure-draft hidden><button type="button" data-figure-undo>Angre punkt</button><button type="button" data-figure-save>Lagre figur</button><button type="button" data-figure-cancel>Avbryt</button></div>
+                <button type="button" data-figure-delete hidden>Fjern valgt figur</button>
+                <p data-figure-message role="status"></p>
+              </details>
+              <div class="sketch-layer roof-section" data-roof-section hidden>
+                <svg viewBox="0 0 104 54" width="104" height="54" aria-hidden="true"><g data-roof-profile><path data-roof-walls fill="#e2eaf1" stroke="#4a6883"/><path data-roof-space fill="#bbd8e9" stroke="#294f70"/><path data-loft-floor fill="#79accd" stroke="#193451"/></g></svg>
+                <div><strong>Saltak · tverrsnitt</strong><small data-roof-description></small></div>
+                <button type="button" data-add-loft>+ Loftrom</button>
+              </div>
+              <label class="sketch-layer elevation-picker" hidden data-elevation>Vis fasade <select name="elevation"></select></label>
+              <div class="model-stage"><div class="model-paper">
+                <svg id="sketch-drawing" viewBox="0 0 720 440" role="group" aria-label="Romskisse av hallen"></svg>
+                <div class="model-handles" data-model-handles hidden>
+                  <button type="button" data-model-dimension="length"><small>Lengde</small><b></b></button>
+                  <button type="button" data-model-dimension="width"><small>Bredde</small><b></b></button>
+                  <button type="button" data-model-dimension="height"><small>Høyde</small><b></b></button>
+                </div>
+                <div class="dimension-editor" data-dimension-editor hidden role="group" aria-label="Endre modellmål">
+                  <div class="sketch-dimensions"><label>Lengde (m)<input type="number" name="lengde" min="3" max="200" value="10" step="1" required></label><label>Bredde (m)<input type="number" name="bredde" min="3" max="200" value="8" step="1" required></label><label>Vegghøyde (m)<input type="number" name="hoyde" min="2" max="20" value="4" step="0.5" required></label></div>
+                  <button type="button" data-apply-dimension>Bruk</button>
+                  <button type="button" data-cancel-dimension aria-label="Avbryt">×</button>
+                </div>
+                <div class="model-add" data-add-tools role="group" aria-label="Legg til på modellen"><button type="button" class="model-add-toggle" data-add-toggle aria-expanded="false" aria-label="Legg til vindu, dør eller port">+</button><span data-add-menu hidden><button type="button" data-place-type="window">Vindu</button><button type="button" data-place-type="door">Dør</button><button type="button" data-place-type="gate">Port</button></span></div>
+                <div class="model-levels" data-model-levels role="group" aria-label="Vis etasjer" hidden></div>
+                <p class="placing-note" data-placing-note role="status" hidden></p>
+                <div class="selection-tools" data-selection-tools role="toolbar" aria-label="Valgt element" hidden></div>
+                <input class="room-rename" data-room-rename aria-label="Nytt romnavn" maxlength="40" list="ferro-room-types" hidden>
+              </div></div>
+              <div class="sheet-caption"><span data-sheet-title></span><span data-measure></span></div>
+              <p class="sheet-note" data-gesture></p>
+              <div class="sketch-overview" data-overview></div>
+              <div class="model-footer" data-actions-home><span class="model-area">Grunnflate <strong data-total></strong></span>
+              <button type="button" class="step-next" data-step-go="3">Neste: Send til Ferro →</button>
+              </div>
+            </div>
+            <div class="sketch-panel" id="sketch-tools" aria-labelledby="inspector-title">
+              <div class="tools-heading"><strong id="inspector-title" data-inspector-title>Bygget</strong><button type="button" data-close-tools aria-label="Lukk panelet">×</button></div>
+              <div data-inspect="none">
+                <p class="inspector-hint">Trykk på et vindu, en dør eller et rom i tegningen for å endre det. Legg til åpninger med <b>+</b> på modellen.</p>
+                <details class="inspector-group" data-group="roof" open>
+                  <summary>Tak og vegger</summary>
+                  <label class="sketch-field">Takform<select name="tak"><option value="gable">Saltak</option><option value="mono">Pulttak</option><option value="flat">Flatt tak</option></select></label>
+                  <label class="sketch-field" data-rise>Mønehøyde over raft (m)<input type="number" name="ridgeRise" min="0.1" max="30" step="0.01" placeholder="Automatisk"></label>
+                  <div class="thermal-option"><strong data-thermal></strong><label class="sketch-check"><input type="checkbox" name="cold"> Uisolert bygg</label></div>
+                  <div class="sketch-pair"><label class="sketch-field">Yttervegg<select name="wall"><option value="horizontal">Liggende sandwichpanel (SW)</option><option value="vertical">Stående sandwichpanel (SW)</option><option value="sheet">Profilert stålplate</option><option value="other">Annen løsning</option></select></label>
+                  <label class="sketch-field">Takoppbygning<select name="cover"><option value="membrane">TRP + taktekking</option><option value="trp">TRP uten taktekking</option><option value="sandwich">Sandwichpanel (SW)</option><option value="other">Annen løsning</option></select></label></div>
+                  <label class="sketch-field">Kommentar til vegger og tak<textarea name="envelopeNote" maxlength="500" rows="2" placeholder="Paneltype, taktekking eller andre ønsker"></textarea></label>
+                </details>
+                <details class="inspector-group" data-group="zones">
+                  <summary>Etasjer, soner, loft og mesanin</summary>
+                  <div class="sketch-pair"><label class="sketch-field">Etasjer i bygget<select name="stories"><option value="1">1 etasje</option><option value="2">2 etasjer</option><option value="3">3 etasjer</option></select></label>
+                    <label class="sketch-field">Sone<select name="roomZone"></select></label></div>
+                  <div class="sketch-zones" data-zones></div><button class="sketch-add" type="button" data-add>+ Legg til sone</button>
+                  <div data-loft-options><label class="sketch-check"><input type="checkbox" name="loft"> Loftrom under mønet</label>
+                    <div data-loft-size hidden><label class="sketch-field">Bredde under mønet <output data-loft-width></output><input name="loftWidth" type="range" min="10" max="95" step="1"></label>
+                      <label class="sketch-field">Lengde langs mønet <output data-loft-length></output><input name="loftLength" type="range" min="10" max="100" step="1"></label>
+                    </div><label class="sketch-field" data-loft-insulation hidden>Isolering av loftrom<select name="loftInsulation"><option>Avklares</option><option>Isolert</option><option>Uisolert</option></select></label></div>
+                  <label class="sketch-check"><input type="checkbox" name="mezzanine"> Mesanin i denne sonen</label>
+                  <label class="sketch-field" data-depth hidden>Mesanindybde <output></output><input type="range" name="deckDepth" min="10" max="100" step="1"></label>
+                  <div data-deck-position hidden><label class="sketch-field">Mesaninlengde <output data-deck-length></output><input type="range" name="deckLength" min="10" max="100"></label>
+                  <details><summary>Plassering i sonen</summary><label class="sketch-field">Fra starten av sonen <output data-deck-x></output><input type="range" name="deckX" min="0" max="90"></label>
+                  <label class="sketch-field">Fra langside B <output data-deck-y></output><input type="range" name="deckY" min="0" max="90"></label></details></div>
+                </details>
+                <details class="inspector-group massing-controls" data-group="parts">
+                  <summary>Sidefløy, terrasse og balkong</summary>
+                  <div class="sketch-pair">
+                    <label class="sketch-field">Plassering ved hovedbygget<select name="partSide"></select></label>
+                    <label class="sketch-field">Bygningsdel<select name="partType"><option value="">Ingen</option><option value="wing">Sidefløy med flatt tak</option><option value="terrace">Terrasse på terreng</option><option value="balcony">Balkong</option></select></label>
+                  </div>
+                  <div data-part-controls hidden>
+                    <label class="sketch-field">Lengde langs fasaden <output data-part-length></output><input name="partShare" type="range" min="5" max="100" step="1"></label>
+                    <label class="sketch-field">Forskyvning langs fasaden <output data-part-offset></output><input name="partPosition" type="range" min="0" max="100" step="1"></label>
+                    <div class="sketch-pair"><label class="sketch-field">Dybde ut fra fasaden (m)<input name="partDepth" type="number" min="0.1" max="100" step="0.01" required></label>
+                    <label class="sketch-field" data-part-z><span data-part-height-label></span> (m)<input name="partHeight" type="number" min="0.1" max="30" step="0.01" required></label></div>
+                  </div>
+                </details>
+                <details class="inspector-group" data-group="request">
+                  <summary>Forespørsel og kommentarer</summary>
+                  <fieldset class="sketch-spec"><legend>Hva gjelder forespørselen?</legend><div class="sketch-options"><label><input type="checkbox" name="scope" value="Råbygg"> Råbygg</label><label><input type="checkbox" name="scope" value="Totalentreprise (TE)"> Totalentreprise (TE)</label><label><input type="checkbox" name="scope" value="Kun stål"> Kun stål</label><label><input type="checkbox" name="scope" value="Ombygning"> Ombygning</label></div></fieldset>
+                  <label class="sketch-field">Kommentar til prosjektet<textarea name="projectNote" maxlength="500" rows="2" placeholder="F.eks. tilbygg til eksisterende verksted"></textarea></label>
+                  <label class="sketch-field">Kommentar til romplanen<textarea name="planNote" maxlength="500" rows="2" placeholder="F.eks. garderobe ved inngangen eller kontor på mesaninen"></textarea></label>
+                </details>
+                <details class="inspector-group sketch-files" data-group="files"><summary>Egne tegninger</summary><div data-drawing-picker></div></details>
+              </div>
+              <div data-inspect="opening" hidden>
+                <div class="inspect-grid">
+                  <label class="sketch-field">Type<select name="opType"><option value="window">Vindu</option><option value="door">Dør</option><option value="gate">Port</option></select></label>
+                  <label class="sketch-field">Fasade<select name="opWall"></select></label>
+                  <label class="sketch-field">Bredde (m)<input name="opWidth" type="number" min="0.1" max="200" step="0.1" required></label>
+                  <label class="sketch-field">Høyde (m)<input name="opHeight" type="number" min="0.1" max="200" step="0.1" required></label>
+                  <label class="sketch-field" data-op-sill>Brystning (m)<input name="opSill" type="number" min="0" max="200" step="0.1" required></label>
+                  <label class="sketch-field" data-op-left>Fra venstre hjørne (m)<input name="opLeft" type="number" min="0" max="200" step="0.1" required></label>
+                  <label class="sketch-field" data-op-count>Antall<input name="opCount" type="number" min="1" max="999" step="1" required></label>
+                </div>
+                <p class="inspector-note" data-op-note></p>
+                <div class="inspect-actions"><button type="button" data-op-duplicate>Dupliser</button><button type="button" class="danger" data-op-delete>Slett</button></div>
+              </div>
+              <div data-inspect="room" hidden>
+                <label class="sketch-field">Romnavn<input name="roomName" list="ferro-room-types" maxlength="40"></label>
+                <div class="inspect-grid">
+                  <label class="sketch-field">Bruk av sonen<select name="roomUse"></select></label>
+                  <p class="sketch-field">Nivå<output data-room-floor></output></p>
+                  <label class="sketch-field">Lengde (m)<input name="roomW" type="number" min="0.5" max="200" step="0.1" required></label>
+                  <label class="sketch-field">Bredde (m)<input name="roomD" type="number" min="0.5" max="200" step="0.1" required></label>
+                </div>
+                <p class="inspector-note"><output data-room-size></output></p>
+                <div class="inspect-actions"><button type="button" data-split="x">Del på langs ↔</button><button type="button" data-split="y">Del på tvers ↕</button><button type="button" class="danger" data-room-delete>Slett</button></div>
+                <details class="wall-row-tool"><summary>Sett inn rom på rekke</summary><div class="sketch-pair"><label class="sketch-field">Legg rom langs<select name="rowWall"><option value="sideA">Langside A</option><option value="sideB">Langside B</option><option value="front">Fremre gavlside</option><option value="back">Bakre gavlside</option></select></label>
+                  <label class="sketch-field">Antall rom<select name="rowCount"><option>2</option><option selected>3</option><option>4</option><option>5</option><option>6</option></select></label></div>
+                  <button type="button" data-row>Sett inn rom på rekke</button></details>
+              </div>
+              <p class="opening-status" data-opening-status role="status" hidden></p>
+              <p class="sketch-limits">Idéskisse. Rammeavstand og valg av bæresystem, inkludert eventuelt fagverk, avklares nærmere i tilbudsfasen.</p>
+            </div>
+          </div>
+          <div class="sketch-review" data-review hidden>
+            <div class="review-head"><h2 tabindex="-1">Se over og send til Ferro</h2><button type="button" data-step-go="2">← Tilbake til skissen</button></div>
+            <div class="review-body">
+              <svg class="review-model" data-review-model viewBox="0 0 720 440" role="img" aria-label="Bygget sett utenfra"></svg>
+              <div class="sketch-overview" data-review-overview></div>
+            </div>
+            <form class="review-send" data-send-form novalidate>
+              <div data-send-fields>
+                <h3>Hvem skal vi svare?</h3>
+                <div class="send-grid">
+                  <label class="sketch-field">Navn<input name="contactName" autocomplete="name" maxlength="100" required aria-describedby="send-name-error"></label>
+                  <label class="sketch-field">E-post<input name="contactEmail" type="email" autocomplete="email" maxlength="254" required aria-describedby="send-email-error"></label>
+                  <label class="sketch-field">Telefon (valgfritt)<input name="contactPhone" type="tel" autocomplete="tel" maxlength="32"></label>
+                  <label class="sketch-field">Firma (valgfritt)<input name="contactCompany" autocomplete="organization" maxlength="120"></label>
+                  <label class="sketch-field send-wide">Hvor skal det bygges? (valgfritt)<input name="contactPlace" maxlength="160" placeholder="Kommune eller adresse"></label>
+                  <label class="sketch-field send-wide">Kommentar (valgfritt)<textarea name="contactComment" maxlength="3000" rows="3" placeholder="F.eks. ønsket oppstart eller spørsmål til Ferro"></textarea></label>
+                </div>
+                <p class="send-error" id="send-name-error" data-error-for="contactName" hidden></p>
+                <p class="send-error" id="send-email-error" data-error-for="contactEmail" hidden></p>
+                <label class="send-honey" aria-hidden="true">Ikke fyll ut dette feltet<input name="_honey" tabindex="-1" autocomplete="off"></label>
+                <p class="send-privacy">Skissen og kontaktopplysningene går via tjenesten FormSubmit til Ferros e-post. Vi bruker dem bare til å svare deg. <a href="https://app.adminkit.com/legal/privacy/no/01ca9bcb-9bf4-4863-b597-9ea8efa0b419" data-contact="privacy">Les personvernerklæringen.</a></p>
+              </div>
+              <div class="review-sent" data-sent hidden>
+                <h3 tabindex="-1">Takk! Vi har mottatt skissen.</h3>
+                <p>Vi svarer deg på <strong data-sent-email></strong> så snart vi har sett på den. Last gjerne ned PDF-en, så har du skissen selv.</p>
+              </div>
+              <div class="sketch-actions"><button type="submit" class="send-button" data-send>Send til Ferro →</button><button type="button" data-download>Last ned komplett PDF ↓</button></div>
+              <p class="send-status" data-send-status role="status"></p>
+              <div data-pdf-status role="status"></div>
+              <div class="review-draft" data-send-draft hidden>
+                <h3 tabindex="-1">Vi fikk ikke sendt skissen</h3>
+                <p data-draft-text>Vi har tatt vare på det du skrev. Åpne e-postutkastet og send det selv, eller kopier teksten.</p>
+                <textarea rows="8" aria-label="Tekst til e-post" readonly></textarea>
+                <div class="sketch-actions"><a data-send-compose href="mailto:">Åpne e-postprogram ↗</a><button type="button" data-send-copy>Kopier teksten</button></div>
+              </div>
+            </form>
+          </div>
+        </div>
+      </section>
     </div>
 
     <!-- ================= PROSJEKTER ================= -->
@@ -397,21 +431,26 @@
         </dl>
         <form class="h26-form" id="inquiry">
           <h2 class="h26-form-title">Fortell om prosjektet</h2>
-          <p class="form-intro">Lag et e-postutkast til Ferro. Du sender meldingen fra ditt eget e-postprogram.</p>
+          <p class="form-intro">Skriv kort om prosjektet. Meldingen går rett til Ferro, og vi svarer deg på e-post eller telefon.</p>
           <label class="h26-field"><span>Byggtype (valgfritt)</span><select name="byggtype"><option value="">Velg byggtype</option><option>Næringslokaler</option><option>Produksjonslokaler</option><option>Verksted</option><option>Butikk</option><option>Kontor</option><option>Lagerhall</option><option>Driftsbygning</option><option>Idrettshall</option><option>Ridehall</option><option>Vaskehall</option><option>Landbruk</option><option>Ombygging eller tilbygg</option><option>Annet bygg</option></select></label>
           <label class="h26-field"><span>Navn</span><input required maxlength="100" name="navn" autocomplete="name"></label>
           <label class="h26-field"><span>Firma (valgfritt)</span><input name="firma" maxlength="120" autocomplete="organization"></label>
           <label class="h26-field"><span>E-post</span><input required maxlength="254" type="email" name="epost" autocomplete="email"></label>
           <label class="h26-field"><span>Telefon (valgfritt)</span><input maxlength="32" type="tel" name="telefon" autocomplete="tel"></label>
           <label class="h26-field"><span>Hvor skal det bygges? (valgfritt)</span><input name="sted" maxlength="160" placeholder="Kommune eller adresse"></label>
-          <div id="included-sketch" hidden><strong>Din byggskisse</strong><p data-sketch-summary></p><button type="button" data-remove-sketch>Fjern skissen</button></div>
           <div data-drawing-picker></div>
           <label class="h26-field"><span>Om prosjektet (valgfritt)</span><textarea placeholder="Størrelse, bruk og ønsket oppstart" maxlength="3000" name="melding" rows="4"></textarea></label>
-          <p>Vi bruker opplysningene til å svare på henvendelsen. <a href="https://app.adminkit.com/legal/privacy/no/01ca9bcb-9bf4-4863-b597-9ea8efa0b419">Les personvernerklæringen.</a></p>
-          <button type="submit" class="h26-button h26-button-dark">Lag e-postutkast <span aria-hidden="true">→</span></button>
+          <label class="send-honey" aria-hidden="true">Ikke fyll ut dette feltet<input name="_honey" tabindex="-1" autocomplete="off"></label>
+          <p class="form-privacy">Meldingen går via tjenesten FormSubmit til Ferros e-post. Vi bruker opplysningene bare til å svare på henvendelsen. <a href="https://app.adminkit.com/legal/privacy/no/01ca9bcb-9bf4-4863-b597-9ea8efa0b419">Les personvernerklæringen.</a></p>
+          <button type="submit" class="h26-button h26-button-dark" data-inquiry-submit>Send forespørsel <span aria-hidden="true">→</span></button>
+          <p class="form-status" data-inquiry-status role="status"></p>
+          <div class="form-sent" data-inquiry-sent hidden>
+            <h3 tabindex="-1">Takk! Vi har mottatt meldingen.</h3>
+            <p>Vi svarer deg på <strong data-sent-email></strong> så snart vi kan.</p>
+          </div>
           <div id="draft" hidden>
             <h3 tabindex="-1">E-postutkastet er klart</h3>
-            <p data-draft-instructions>Åpne utkastet og send det. Du kan også kopiere teksten og sende den til vegard@ferrostal.no.</p>
+            <p data-draft-instructions>Åpne utkastet og send det. Du kan også kopiere teksten og sende den til marian@ferrostal.no.</p>
             <textarea rows="6" aria-label="Tekst til e-post" readonly></textarea>
             <button type="button" class="h26-button h26-button-dark" id="download-email" hidden>Last ned e-post med vedlegg (.eml)</button><p data-drawing-error role="status"></p>
             <a class="h26-button h26-button-dark" id="compose">Åpne e-postprogram ↗</a>
@@ -483,6 +522,7 @@
 <script src="js/sketch-drawing.js"></script>
 <script src="js/sketch-pdf.js"></script>
 <script src="js/sketch-checks.js"></script>
+<script src="js/inquiry-send.js"></script>
 <script src="js/sketch.js"></script>
 <script src="js/drawings.js"></script>
 <script src="js/inquiry.js"></script>

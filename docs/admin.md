@@ -81,7 +81,7 @@ Bildet lastes opp sammen med neste utkast eller publisering. Til da ligger det b
 - Byggingen stopper hvis innholdet har feil. Da blir den forrige versjonen av nettstedet stående. Feilen står i loggen under Actions på GitHub.
 - Kategoriene for prosjekter, «Hva vi bygger», «Slik jobber vi», kundesitatene og bunnteksten endres fortsatt i `index.html`.
 - Bare én person bør redigere den samme delen om gangen.
-- Skjemaet på kontaktsiden lager et e-postutkast hos den besøkende. Henvendelser lagres ikke noe sted.
+- Skjemaet på kontaktsiden og steg 3 i «Skisser ditt bygg» sender henvendelsen via FormSubmit (formsubmit.co) til «Mottaker for forespørsler» under Kontakt. Nettstedet lagrer ingenting selv; FormSubmit oppbevarer innsendinger i 30 dager. En ny mottakeradresse må bekreftes én gang via e-posten FormSubmit sender. Feiler sendingen, eller har den besøkende lagt ved tegninger, får hun et e-postutkast i stedet.
 
 ## For utviklere
 

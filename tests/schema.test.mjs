@@ -69,3 +69,11 @@ test('the build refuses broken content', () => {
   assert.equal(problems.length, 1)
   assert.match(problems[0], /contact\.email/)
 })
+
+test('contact.inquiryEmail is required and must be an e-mail address', () => {
+  const site = structuredClone(seed.site)
+  site.contact.inquiryEmail = 'marian@'
+  assert.deepEqual(validateSite(site, ctx).map(e => e.path.join('.')), ['contact.inquiryEmail'])
+  delete site.contact.inquiryEmail
+  assert.deepEqual(validateSite(site, ctx).map(e => [e.path.join('.'), e.message]), [['contact.inquiryEmail', 'Fyll ut feltet.']])
+})

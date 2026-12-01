@@ -1,6 +1,12 @@
+// The Kontakt form. Without attached drawings it sends through the same relay as the
+// sketch (js/inquiry-send.js). The relay cannot carry files, so with drawings, or when
+// sending fails, the visitor gets an e-mail draft (.eml with the files, or mailto) instead.
 const inquiry = document.querySelector('#inquiry');
 const draft = document.querySelector('#draft');
-const ferroEmail = () => window.ferroContact?.email || 'vegard@ferrostal.no';
+const inquirySubmit = inquiry.querySelector('[data-inquiry-submit]');
+const inquiryStatus = inquiry.querySelector('[data-inquiry-status]');
+const inquirySent = inquiry.querySelector('[data-inquiry-sent]');
+const ferroEmail = () => ferroInquiry.recipient();
 document.querySelectorAll('[data-building]').forEach(link => {
   link.addEventListener('click', event => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -12,33 +18,62 @@ document.querySelectorAll('[data-building]').forEach(link => {
 inquiry.addEventListener('input', event => {
   if (event.target.name) event.target.setCustomValidity('');
   draft.hidden = true;
+  inquirySent.hidden = true;
 });
-inquiry.addEventListener('submit', event => {
+function inquiryMessage() {
+  const fields = new FormData(inquiry);
+  return ferroInquiry.buildMessage({
+    name: fields.get('navn'), email: fields.get('epost'), phone: fields.get('telefon'), company: fields.get('firma'),
+    place: fields.get('sted'), comment: fields.get('melding'), buildingType: fields.get('byggtype'),
+    test: window.ferroInquiryTest === true,
+  });
+}
+function showDraft(message, reason) {
+  const filenames = inquiryDrawings.names();
+  const text = message.text + (filenames.length ? '\n\nVedlagte tegninger:\n' + filenames.join('\n') : '');
+  draft.querySelector('textarea').value = text;
+  document.querySelector('#compose').href = ferroInquiry.mailtoHref(ferroEmail(), {...message, text});
+  document.querySelector('#compose').hidden = filenames.length > 0;
+  document.querySelector('#download-email').hidden = !filenames.length;
+  draft.querySelector('[data-drawing-error]').textContent = '';
+  draft.querySelector('h3').textContent = reason ? 'Vi fikk ikke sendt meldingen' : 'E-postutkastet er klart';
+  draft.querySelector('[data-draft-instructions]').textContent = (reason === 'timeout' ? 'Tjenesten som sender skjemaet, svarte ikke i tide. Meldingen kan likevel ha kommet fram. ' : '') + (reason ? 'Vi har tatt vare på det du skrev. ' : '') + (filenames.length
+    ? 'Skjemaet kan ikke sende tegninger. Last ned utkastet med tegningene, åpne det i e-postprogrammet og send det til Ferro. Bruker du nettpost, kan du kopiere teksten og legge ved filene i en e-post til ' + ferroEmail() + '.'
+    : 'Åpne utkastet og send det. Du kan også kopiere teksten og sende den til ' + ferroEmail() + '.');
+  draft.hidden = false;
+  draft.querySelector('h3').focus();
+}
+inquiry.addEventListener('submit', async event => {
   event.preventDefault();
+  if (inquirySubmit.disabled) return;
   for (const field of inquiry.querySelectorAll('[required]')) {
     if (!field.value.trim()) {
       field.setCustomValidity('Fyll ut dette feltet.');
       field.reportValidity();
       return;
     }
+    if (!field.checkValidity()) { field.reportValidity(); return; }
   }
-  const fields = new FormData(inquiry);
-  const contact = [fields.get('navn').trim(), fields.get('firma').trim(), fields.get('epost'), fields.get('telefon').trim()].filter(Boolean);
-  const building = fields.get('byggtype');
-  const sketch = document.querySelector('#included-sketch');
-  const summary = sketch.hidden ? '' : sketch.querySelector('[data-sketch-summary]').textContent;
-  const filenames=inquiryDrawings.names();
-  const body = [summary, filenames.length && 'Vedlagte tegninger:\n'+filenames.join('\n'), building && 'Byggtype: ' + building, fields.get('sted').trim() && 'Byggested: ' + fields.get('sted').trim(), fields.get('melding').trim(), contact.join('\n')].filter(Boolean).join('\n\n');
-  draft.querySelector('textarea').value = body;
-  document.querySelector('#compose').href = 'mailto:' + ferroEmail() + '?subject=Prosjektforesp%C3%B8rsel&body=' + encodeURIComponent(body);
-  document.querySelector('#compose').hidden=filenames.length>0;
-  document.querySelector('#download-email').hidden=!filenames.length;
-  draft.querySelector('[data-drawing-error]').textContent='';
-  draft.querySelector('[data-draft-instructions]').textContent=filenames.length
-    ? 'Last ned utkastet med tegningene, åpne det i e-postprogrammet og send til Ferro. Bruker du nettpost, kan du kopiere teksten og legge ved originalfilene i meldingen til ' + ferroEmail() + '.'
-    : 'Åpne utkastet og send det. Du kan også kopiere teksten og sende den til ' + ferroEmail() + '.';
-  draft.hidden = false;
-  draft.querySelector('h3').focus();
+  const message = inquiryMessage();
+  draft.hidden = true;
+  inquirySent.hidden = true;
+  if (inquiryDrawings.names().length) { showDraft(message, ''); return; }
+  const done = () => {
+    inquirySent.querySelector('[data-sent-email]').textContent = message.replyTo;
+    inquirySent.hidden = false;
+    inquirySent.querySelector('h3').focus();
+  };
+  if (inquiry.elements._honey.value) { done(); return; }
+  const label = inquirySubmit.innerHTML;
+  inquirySubmit.disabled = true;
+  inquirySubmit.textContent = 'Sender …';
+  inquiryStatus.textContent = 'Sender meldingen til Ferro. Det kan ta opptil ett minutt …';
+  const result = await ferroInquiry.send(ferroEmail(), message, {url: location.href});
+  inquirySubmit.disabled = false;
+  inquirySubmit.innerHTML = label;
+  inquiryStatus.textContent = '';
+  if (result.ok) done();
+  else showDraft(message, result.reason);
 });
 
 document.querySelector('#download-email').onclick=async event=>{

@@ -17,6 +17,9 @@
   let scenes;
   let current = 0, pending = null, inView = false, failed = false;
   let wantsPlay = !reduced.matches && !navigator.connection?.saveData;
+  // The film only plays while the home screen is shown; other screens pause it.
+  const screen = stage.closest('.screen');
+  const homeActive = () => !screen || screen.classList.contains('is-active');
   function loadFilm() {
 
     const width = film.clientWidth * Math.min(devicePixelRatio, 2);
@@ -24,7 +27,7 @@
     if(film.getAttribute('src')!==src) film.src=src;
   }
   function syncPlayback() {
-    if (!wantsPlay || !inView || document.hidden || failed) {
+    if (!wantsPlay || !inView || document.hidden || failed || !homeActive()) {
       film.pause();
       return;
     }
@@ -105,6 +108,7 @@
   });
   reduced.addEventListener('change', () => { if (reduced.matches) { wantsPlay = false; syncPlayback(); } });
   document.addEventListener('visibilitychange',syncPlayback);
+  document.addEventListener('ferro-screen',syncPlayback);
   new IntersectionObserver(([entry])=>{inView=entry.isIntersecting;syncPlayback();},{threshold:.05}).observe(film);
   toggle.hidden = false;
   updateToggle();

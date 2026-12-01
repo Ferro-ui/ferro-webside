@@ -10,7 +10,7 @@ const template = read('index.html')
 const seed = loadSeed()
 const {html, projectsJs} = renderSite(template, seed)
 
-for (const name of ['home', 'prosjekter', 'prosjekt', 'omoss', 'kontakt']) {
+for (const name of ['home', 'byggskisse', 'prosjekter', 'prosjekt', 'omoss', 'kontakt']) {
   test(`screen "${name}" rendered from seeded content equals today's site`, () => {
     assert.equal(screen(html, name), screen(template, name))
   })

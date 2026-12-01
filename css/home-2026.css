@@ -272,3 +272,14 @@ html:has(.lightbox[open]) { overflow:hidden; }
 @media (max-width:360px) {
   .h26-header .site-menu-toggle {padding-inline:6px}
 }
+.h26-header .site-menu-sketch {display:none}
+@media(max-width:979px){.h26-header .site-menu-sketch {display:inline-flex}}
+.send-honey {position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.form-privacy {margin-block:8px 14px;color:var(--muted);font-size:.92rem}
+.form-status:empty {display:none}
+.form-status {margin-top:10px;color:var(--muted)}
+.form-sent {margin-top:22px;padding:18px;border-left:3px solid #3f7d4f;background:#fff}
+.form-sent h3 {font-size:clamp(1.3rem,2.2vw,1.8rem);margin-bottom:8px}
+.form-sent h3:focus {outline:none}
+.form-sent p {color:var(--muted)}
+.h26-form .h26-button:disabled {opacity:.7;cursor:progress}

@@ -180,7 +180,7 @@
       (d.gallery?'<section class="h26-shell h26-detail-gallery" aria-label="Bildegalleri"><h2>Bildegalleri</h2><div class="h26-gallery">'+d.gallery.map((u,i)=>'<button type="button" class="h26-gallery-item" data-gallery-img data-src="'+esc(u)+'" aria-label="Vis bilde '+(i+1)+' fra '+esc(d.title)+'"><img src="'+esc(u)+'" alt="" loading="lazy"></button>').join('')+'</div></section>':'')+
       (d.quote?'<figure class="h26-shell detail-quote"><blockquote>«'+esc(d.quote.text)+'»</blockquote><figcaption>'+esc(d.quote.name)+' · '+esc(d.quote.org)+'</figcaption></figure>':'')+
       '<section class="h26-section h26-shell"><div class="h26-section-head"><h2>Flere prosjekter</h2><a class="archive-link" href="#prosjekter">Se alle prosjekter →</a></div><div class="h26-project-list">'+related.map(card).join('')+'</div></section>'+
-      '<section class="h26-contact"><div class="h26-section h26-shell h26-contact-layout"><h2>Har du et lignende prosjekt?</h2><div class="h26-contact-links"><a class="h26-button h26-button-light" href="#kontakt">Be om tilbud ↗</a><a class="h26-button h26-button-quiet" href="tel:+4795837123" data-contact="phone" data-prefix="Ring ">Ring 958 37 123</a></div></div></section>';
+      '<section class="h26-contact"><div class="h26-section h26-shell h26-contact-layout"><h2>Har du et lignende prosjekt?</h2><div class="h26-contact-links"><a class="h26-button h26-button-light" href="#byggskisse">Skisser ditt bygg ↗</a><a class="h26-button h26-button-quiet" href="tel:+4795837123" data-contact="phone" data-prefix="Ring ">Ring 958 37 123</a></div></div></section>';
   }
 
   function renderDetail(i) {
@@ -199,8 +199,8 @@
      Router / screen state
      ============================================================ */
   var state = { page: 'home', detail: null };
-  var hashForPage = { home: 'hjem', prosjekter: 'prosjekter', omoss: 'omoss', kontakt: 'kontakt' };
-  var pageForHash = { '': 'home', home: 'home', hjem: 'home', prosjekter: 'prosjekter', omoss: 'omoss', 'om-oss': 'omoss', kontakt: 'kontakt' };
+  var hashForPage = { home: 'hjem', byggskisse: 'byggskisse', prosjekter: 'prosjekter', omoss: 'omoss', kontakt: 'kontakt' };
+  var pageForHash = { '': 'home', home: 'home', hjem: 'home', byggskisse: 'byggskisse', skisse: 'byggskisse', prosjekter: 'prosjekter', omoss: 'omoss', 'om-oss': 'omoss', kontakt: 'kontakt' };
 
   let category='';
   $('#project-search').addEventListener('input',renderGrid);
@@ -221,6 +221,7 @@
     // every screen currently renders in the light theme (the 2026 home is light-only)
     document.documentElement.toggleAttribute('data-legacy', true);
     document.documentElement.setAttribute('data-page', active);
+    document.dispatchEvent(new CustomEvent('ferro-screen', { detail: active }));
     if (state.page === 'prosjekter' && state.detail == null) renderGrid();
     if (state.detail != null) renderDetail(state.detail);
     // nav highlight follows the page (stays on "Prosjekter" while a detail is open)
@@ -249,7 +250,7 @@
   function applyHash() {
     var hash = location.hash.slice(1).toLowerCase();
     closeMenu();
-    if (['byggskisse','bygg','prosess','ansatte'].includes(hash)) {
+    if (['bygg','prosess','ansatte'].includes(hash)) {
       setPage(hash==='ansatte'?'omoss':'home');
       requestAnimationFrame(function () {
         const section=document.getElementById(hash);
