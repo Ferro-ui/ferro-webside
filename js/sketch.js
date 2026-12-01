@@ -33,7 +33,9 @@
   const choices = {roof:['gable','mono','flat'],wall:['horizontal','vertical','sheet','other'],cover:['membrane','trp','sandwich','other']};
   // Optional CMS hook: an in-memory preview sketch replaces the visitor's own saved sketch.
   const preview = window.ferroSketchPreview;
-  const stored = () => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
+  // Every visit and every reload starts from scratch: a sketch is kept only while the page is open.
+  try { localStorage.removeItem(key); } catch {}
+  const stored = () => null;
   try {
     const saved = preview ? JSON.parse(JSON.stringify(preview.sketch)) : stored();
     if (saved) {
@@ -62,7 +64,7 @@
   state.zoneTree=ferroZones.restore(state.zoneTree,state.zones.length);
   let zoneGeometry,figureDraft=null,activeFigure='',figureMessage='';
   let layer='shell', level='ground', selected=0, tilt=.49;
-  function persist() { if(preview) return; try {localStorage.setItem(key,JSON.stringify(state));} catch {} }
+  function persist() {}
   let view='volume', angle=-.64, projection, drag=null;
   let rows=[], roomPath='', section='all';
   field('stories').value=state.stories;
