@@ -70,7 +70,7 @@
   field('tak').value=state.roof;field('ridgeRise').value=state.ridgeRise ?? '';
   for(const [v,label] of Object.entries(ferroOpenings.walls)) field('elevation').add(new Option(label,v));
   field('elevation').onchange=()=>render();
-  let openingLayout, drawingModel;
+  let openingLayout, drawingModel, drawnInset=0;
   for(const [v,label] of Object.entries(ferroOpenings.walls)) field('opWall').add(new Option(label,v));
   // What is selected on the model: null, {kind:'opening',group,copy} or {kind:'room',zone,level,path}.
   let sel=null, placing=null;
@@ -186,12 +186,49 @@
     find('[data-depth]').hidden=!z.mezzanine;
     const cells=ferroRooms.cells(z.layouts[level]);
     if(!cells.some(c=>c.path===roomPath)) roomPath=cells[0].path;
-    const floors=Object.keys(ferroRooms.titles).filter(f=>state.zones.some(zone=>ferroRooms.levels(zone,state).includes(f)));
+    const floors=shownFloors();
     if(section!=='all' && !floors.includes(section)) section='all';
     field('cutFloor').replaceChildren(new Option('Alle nivåer','all'),...floors.map(f=>new Option(ferroRooms.titles[f],f)));
     field('cutFloor').value=section;
     find('[data-row]').disabled=cells.length+Number(field('rowCount').value)>48;
     root.querySelectorAll('[data-split]').forEach(b=>b.disabled=cells.length>=48);
+  }
+  // Levels that exist in the sketch, in building order from the ground up.
+  function shownFloors() {return Object.keys(ferroRooms.titles).filter(f=>state.zones.some(zone=>ferroRooms.levels(zone,state).includes(f)));}
+  // "Vis til og med": the open 3D model shows floors up to and including this level. The select and the buttons on the model share it.
+  function setSection(value) {
+    section=shownFloors().includes(value)?value:'all';
+    const floors=Object.keys(ferroRooms.titles);
+    if(sel?.kind==='room' && section!=='all' && floors.indexOf(sel.level)>floors.indexOf(section)) clearSelection(false);
+    render();
+  }
+  field('cutFloor').onchange=e=>setSection(e.target.value);
+  const levelBar=find('[data-model-levels]'), shortTitles={all:'Alle',ground:'1.',deck:'Mes.',second:'2.',third:'3.',loft:'Loft'};
+  function renderLevelBar() {
+    const floors=shownFloors();
+    levelBar.hidden=!openModel() || floors.length<2;
+    if(levelBar.hidden) return;
+    const values=['all',...floors.reverse()];
+    if(levelBar.dataset.levels!==values.join()) {
+      levelBar.dataset.levels=values.join();
+      levelBar.replaceChildren(...values.map(value=>{
+        const b=document.createElement('button'), full=value==='all'?'Alle nivåer':ferroRooms.titles[value];
+        b.type='button';b.dataset.showLevel=value;b.title='Vis til og med '+full.toLowerCase();b.setAttribute('aria-label',value==='all'?'Vis alle nivåer':b.title);
+        b.innerHTML='<span class="level-long"></span><span class="level-short" aria-hidden="true"></span>';
+        b.firstChild.textContent=value==='all'?'Alle':full;b.lastChild.textContent=shortTitles[value];
+        b.onclick=()=>setSection(value);
+        return b;
+      }));
+    }
+    for(const b of levelBar.children) b.setAttribute('aria-pressed',b.dataset.showLevel===section);
+    // A short sheet (phones) gets two columns when one column would run past the drawing.
+    levelBar.classList.remove('two-columns');
+    if(drawing.clientHeight && levelBar.offsetHeight>drawing.clientHeight-16) levelBar.classList.add('two-columns');
+  }
+  // Sheet units the drawing keeps free on the right so the level buttons never cover the building.
+  function levelInset() {
+    if(levelBar.hidden || !drawing.clientWidth || !levelBar.offsetWidth) return 0;
+    return (levelBar.offsetWidth+16)*720/drawing.clientWidth;
   }
   const suggestions=document.createElement('datalist');suggestions.id='ferro-room-types';
   roomTypes.forEach(name=>suggestions.append(new Option(name)));root.append(suggestions);
@@ -234,11 +271,11 @@
   }
   function selectRoom(zone,lvl,path,focus) {
     sel={kind:'room',zone,level:lvl,path};selected=zone;level=lvl;roomPath=path;placing=null;
-    // The open 3D model keeps the room in view: a floor cut away by the section brings all floors back.
-    if(openModel()) {
-      const floors=Object.keys(ferroRooms.titles);
-      if(section!=='all' && floors.indexOf(lvl)>floors.indexOf(section)) section='all';
-    } else view='plan';
+    // The open 3D model keeps the room in view: a floor cut away by "Vis til og med" brings all floors back,
+    // also when the room is picked in Plan or from a hint, so the model shows it on the way back.
+    const floors=Object.keys(ferroRooms.titles);
+    if(section!=='all' && floors.indexOf(lvl)>floors.indexOf(section)) section='all';
+    if(!openModel()) view='plan';
     buildRoomEditor();render();showInspector(focus);
   }
   field('roomName').oninput=e=>{
@@ -474,6 +511,7 @@
     }
     find('[data-rise]').hidden=state.roof!=='gable';field('ridgeRise').placeholder=fmt.format(ferroRooms.ridgeRise(state))+' (skisse)';
     find('[data-section-tools]').hidden=view!=='volume' || layer!=='open';
+    field('cutFloor').value=section;renderLevelBar();
     find('[data-model-tools]').hidden=view!=='volume';find('[data-plan-tools]').hidden=view!=='plan';
     const showRoofSection=view==='plan' && state.roof==='gable';
     find('[data-roof-section]').hidden=!showRoofSection;
@@ -506,7 +544,8 @@
     const preview=figureUI();
     const focusKey=drawing.contains(document.activeElement)?document.activeElement.dataset.key:'';
     drawingModel={...state,figureDraft:preview,activeFigure,measurements,showAxes,zoneGeometry,roomPath,section,layer,level,tilt,selected,placed:openingLayout.placed,elevationWall:field('elevation').value,zones:zones.map((z,i)=>({...z,color:colors[i]}))};
-    projection=drawFerroSketch(drawing,{...drawingModel,selection:sel,hit:hitSize(),dragging:drag?.kind==='opening' && drag.moved?drag.wall:''},view,angle,true);
+    drawnInset=levelInset();
+    projection=drawFerroSketch(drawing,{...drawingModel,rightInset:drawnInset,selection:sel,hit:hitSize(),dragging:drag?.kind==='opening' && drag.moved?drag.wall:''},view,angle,true);
     drawing.classList.toggle('placing',!!placing);
     if(focusKey) drawing.querySelector('[data-key="'+focusKey+'"]')?.focus({preventScroll:true});
     fillInspector();
@@ -903,7 +942,7 @@
       button.setAttribute('aria-label','Endre '+button.querySelector('small').textContent.toLowerCase()+', '+value);
       const [u,v]=positions[key],bw=button.offsetWidth,bh=button.offsetHeight;
       const bound=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
-      const x=bound(u*w/720,bw/2+3,w-bw/2-3);
+      const x=bound(u*w/720,bw/2+3,w-bw/2-3-(levelBar.hidden?0:levelBar.offsetWidth+12));
       let y=bound(v*h/440,bh/2+3,h-bh/2-3);
       for(const offset of [0,-1,1,-2,2,-3,3]){
         const test=bound(v*h/440+offset*(bh+4),bh/2+3,h-bh/2-3);
@@ -912,7 +951,10 @@
       used.push({x,y,w:bw});button.style.left=x+'px';button.style.top=y+'px';
     }
   }
-  new ResizeObserver(placeHandles).observe(drawing);
+  // The level buttons keep the same pixel width while the sheet scales, so the free strip is refitted on resize.
+  new ResizeObserver(()=>{
+    if(drawingModel && Math.abs(levelInset()-drawnInset)>4) render(); else placeHandles();
+  }).observe(drawing);
   function validDimensions() {
     if(step!==2 && bench.querySelector('input:invalid')) showStep(2,false);
     for (const [,name] of dimensions) {

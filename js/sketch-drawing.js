@@ -52,8 +52,10 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
   for (const x of [0,length]) for (const y of folds) for (const z of [0,top(y)]) corners.push(project(x,y,z));
   const xs = corners.map(p=>p[0]), ys = corners.map(p=>p[1]);
   const left = Math.min(...xs), right = Math.max(...xs), high = Math.min(...ys), low = Math.max(...ys);
-  const scale = Math.min((dimensioned?470:550)/(right-left), (dimensioned?225:265)/(low-high));
-  const ox = 360-(left+right)*scale/2, oy = 215-(high+low)*scale/2;
+  // Room kept free on the right for overlaid controls (the level buttons on the open model), in sheet units.
+  const inset = plan || elevation ? 0 : Math.max(0, Math.min(240, model.rightInset || 0));
+  const scale = Math.min(((dimensioned?470:550)-inset*.6)/(right-left), (dimensioned?225:265)/(low-high));
+  const ox = 360-inset/2-(left+right)*scale/2, oy = 215-(high+low)*scale/2;
   function p(x, y, z = 0) {
     const [u,v] = project(x,y,z);
     return [ox+u*scale,oy+v*scale];
