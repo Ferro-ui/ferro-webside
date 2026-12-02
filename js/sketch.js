@@ -1026,12 +1026,28 @@ ferroSketchLink.whenReady(linked => {
       render();return;
     }
   };
-  find('[data-rotate]').onclick=()=>{angle+=Math.PI/4;render();};
+  // «Roter» turns the model 45° with a short ease-out. Another click while it turns adds 45° to the target;
+  // grabbing the model stops it where it is.
+  let turn=null;
+  const stopTurn=()=>{if(turn) cancelAnimationFrame(turn.frame);turn=null;};
+  find('[data-rotate]').onclick=()=>{
+    const target=(turn?turn.to:angle)+Math.PI/4;
+    stopTurn();
+    if(matchMedia('(prefers-reduced-motion: reduce)').matches) {angle=target;render();return;}
+    const from=angle,start=performance.now();
+    const step=now=>{
+      const u=Math.min(1,(now-start)/420);
+      angle=from+(target-from)*(1-Math.pow(1-u,3));render();
+      if(u<1) turn.frame=requestAnimationFrame(step); else turn=null;
+    };
+    turn={to:target,frame:requestAnimationFrame(step)};
+  };
   field('ridgeRise').oninput=e=>{if(e.target.validity.valid){state.ridgeRise=e.target.value?e.target.valueAsNumber:null;update();}};
   field('tak').onchange=e=>{state.roof=e.target.value;buildRoomEditor();update();};
   function sheetPoint(e) {return new DOMPoint(e.clientX,e.clientY).matrixTransform(drawing.getScreenCTM().inverse());}
   drawing.onpointerdown=e=>{
     if (e.button!==0 || drag || figureDraft) return;
+    stopTurn();
     const start=sheetPoint(e);
     if(placing) {
       const hit=projection.toWall(start.x,start.y);
