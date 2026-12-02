@@ -37,6 +37,8 @@
 #h26-prosjekter .h26-project-grid { grid-template-columns:1.35fr 1fr 1fr; }
 #h26-prosjekter .h26-project img { height:auto; aspect-ratio:1.5; }
 #h26-prosjekter .h26-project:not(:first-child) img { aspect-ratio:1.12; }
+/* Desktop: one image height for all three cards, so the captions share a baseline. */
+@media (min-width:761px) { #h26-prosjekter .h26-project img,#h26-prosjekter .h26-project:not(:first-child) img { aspect-ratio:auto; height:clamp(180px,23vw,340px); } }
 .h26-header-contact { border-radius:2px; }
 @media (max-width:760px) {
   .flight-intro {grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px 8px;padding-block:18px}
