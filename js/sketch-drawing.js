@@ -4,7 +4,8 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
   const studio=view==='volume';
   const {layer,level,wall,cover,tilt}=model;
   // The outside of the 3D model is shaded like a rendering; facades and the drawing sheet stay line drawings.
-  const rendered=studio && layer==='shell', scene=rendered && model.scene===true;
+  const rendered=studio && layer==='shell', steelView=studio && layer==='steel';
+  const scene=(rendered || steelView) && model.scene===true;
   const outlineView=view==='facade' || (studio && layer==='drawing');
   const dimensioned=studio && (layer==='drawing' || (layer==='shell' && model.measurements));
   const moduleWidth=1.1; // Sketch spacing of the sandwich panel seams.
@@ -67,19 +68,21 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
   const bodyCorners=corners.slice();
   // The interactive outside view measures the building with real dimension lines on the ground,
   // offset outward past any wing, terrace or balcony on that wall.
-  const groundDims=interactive && rendered;
+  const groundDims=interactive && (rendered || steelView);
   const sx=nearX?1:-1, sy=nearY?1:-1;
   // Scale figures on the live scene: a person by a door, and a vehicle in front of the widest gate on a visible wall.
   const nearWalls=[nearX?'back':'front',nearY?'sideA':'sideB'];
   const ground=(side,t,out)=>({front:[-out,t],back:[length+out,t],sideA:[t,width+out],sideB:[t,-out]})[side];
   let person=null, vehicle=null;
   if(scene && model.scaleFigures) {
-    const door=nearWalls.map(w=>placed.find(o=>o.type==='door' && o.wall===w)).find(Boolean);
+    // The steel frame has no doors or gates yet: the person stands at the near corner.
+    const door=!steelView && nearWalls.map(w=>placed.find(o=>o.type==='door' && o.wall===w)).find(Boolean);
     if(door) {
       const span=door.wall.startsWith('side')?length:width, t=door.end+.9<=span?door.end+.9:door.start-.9;
       person=ground(door.wall,t,1.4);
-    } else person=[nearX+sx*1.06,nearY+sy*1.06];
-    const gate=model.scaleVehicle && placed.filter(o=>o.type==='gate' && nearWalls.includes(o.wall)).sort((a,b)=>(b.end-b.start)-(a.end-a.start))[0];
+    } else if(steelView) person=[nearX-sx*2.5,nearY-sy*1.5]; // Inside the first bay, clear of the axis tags.
+    else person=[nearX+sx*1.06,nearY+sy*1.06];
+    const gate=!steelView && model.scaleVehicle && placed.filter(o=>o.type==='gate' && nearWalls.includes(o.wall)).sort((a,b)=>(b.end-b.start)-(a.end-a.start))[0];
     if(gate) {
       // Local parts: [from wall, to wall, half width, bottom, top, colour]; the cab faces the gate, 1.6 m clear of the wall.
       const truck=gate.top-gate.bottom>=3.4 && gate.end-gate.start>=3;
@@ -100,17 +103,26 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
   // Each line stays outside the parts on its wall and outside a vehicle parked in front of it.
   const offset=side=>Math.max(gap+reach(side),vehicle?.wall===side?vehicle.depth+.6:0);
   const farY=width-nearY;
-  const dimY=nearY+sy*offset(nearY?'sideA':'sideB');
-  const dimX=nearX+sx*offset(nearX?'back':'front');
+  let dimY=nearY+sy*offset(nearY?'sideA':'sideB');
+  let dimX=nearX+sx*offset(nearX?'back':'front');
   const heightY=farY-sy*(1.6+reach(nearY?'sideB':'sideA'));
-  if(groundDims) corners.push(project(0,dimY,0),project(length,dimY,0),project(dimX,0,0),project(dimX,width,0),project(nearX,heightY,0),project(nearX,heightY,height));
   if(vehicle) for(const [x0,y0,,x1,y1,z1] of vehicle.boxes) for(const x of [x0,x1]) for(const y of [y0,y1]) corners.push(project(x,y,0),project(x,y,z1));
   if(person) corners.push(project(...person,0),project(...person,1.8));
-  const xs = corners.map(p=>p[0]), ys = corners.map(p=>p[1]);
-  const left = Math.min(...xs), right = Math.max(...xs), high = Math.min(...ys), low = Math.max(...ys);
   // Room kept free on the right for overlaid controls (the level buttons on the open model), in sheet units.
   const inset = plan || elevation ? 0 : Math.max(0, Math.min(240, model.rightInset || 0));
-  const scale = Math.min(((dimensioned?470:550)-inset*.6)/(right-left), (dimensioned?225:265)/(low-high));
+  const dimEnds=()=>groundDims?[project(0,dimY,0),project(length,dimY,0),project(dimX,0,0),project(dimX,width,0),project(nearX,heightY,0),project(nearX,heightY,height)]:[];
+  function fit() {
+    const all=[...corners,...dimEnds()], xs=all.map(q=>q[0]), ys=all.map(q=>q[1]);
+    const left=Math.min(...xs), right=Math.max(...xs), high=Math.min(...ys), low=Math.max(...ys);
+    return {left,right,high,low,scale:Math.min(((dimensioned?470:550)-inset*.6)/(right-left),(dimensioned?225:265)/(low-high))};
+  }
+  // The frame's axis tags sit 22 to 30 sheet units outside the walls; the dimension lines go beyond them.
+  if(steelView && groundDims) for(let i=0;i<3;i++) {
+    const s=fit().scale, o=project(0,0,0), unit=q=>Math.hypot(q[0]-o[0],q[1]-o[1])*s;
+    dimY=nearY+sy*Math.max(offset(nearY?'sideA':'sideB'),reach(nearY?'sideA':'sideB')+40/unit(project(0,1,0)));
+    dimX=nearX+sx*Math.max(offset(nearX?'back':'front'),reach(nearX?'back':'front')+40/unit(project(1,0,0)));
+  }
+  const {left,right,high,low,scale}=fit();
   const ox = 360-inset/2-(left+right)*scale/2, oy = 215-(high+low)*scale/2;
   function p(x, y, z = 0) {
     const [u,v] = project(x,y,z);
@@ -146,6 +158,8 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
   if(scene) {
     const [cx,cy]=p(length/2,width/2);
     element('ellipse',{cx,cy:cy+18,rx:352,ry:298*tilt,fill:'url(#'+prefix+'-ground)','pointer-events':'none'});
+  }
+  if(scene && rendered) {
     const points=[];
     for(const x of [0,length]) for(const y of folds) points.push([x,y,top(y)],[x,y,0]);
     for(const b of parts) if(b.type==='wing') for(const x of [b.x,b.x+b.w]) for(const y of [b.y,b.y+b.d]) points.push([x,y,b.top]);
@@ -507,8 +521,8 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
     if(open && model.section!=='all' && balcony && b.floor>zLevel[model.section]+.01) return;
     const visible=[vy<0?0:2,vx<0?3:1],attached={sideA:0,sideB:2,front:1,back:3}[b.side];
     if(wing && steelView) {
-      face(floor,'#bacad2',palette.edge);
-      for(let i=0;i<4;i++){line(floor[i],cap[i],'#afc3d3',3);line(cap[i],cap[(i+1)%4],'#b6c9d6',2.8);}
+      face(floor,'#e3e8ee','#aab7c6');
+      for(let i=0;i<4;i++){line(floor[i],cap[i],'#2a4366',3);line(cap[i],cap[(i+1)%4],'#2a4366',2.6);}
       return;
     }
     if(wing){
@@ -589,23 +603,27 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
       }
     });
   }
-  function axisTag(origin,toward,text) {
+  // beyond: the tag goes 22 units past this point (a wing or terrace in front of the wall), the leader still starts at origin.
+  function axisTag(origin,toward,text,beyond=origin) {
     const dx=toward[0]-origin[0],dy=toward[1]-origin[1],d=Math.hypot(dx,dy);
     if(d<.01) return;
-    const cx=origin[0]+dx/d*22,cy=origin[1]+dy/d*22;
+    const reachOut=Math.hypot(beyond[0]-origin[0],beyond[1]-origin[1])+22;
+    const cx=origin[0]+dx/d*reachOut,cy=origin[1]+dy/d*reachOut;
+    for(const [u,v] of [[-9,-9],[9,-9],[9,9],[-9,9]]) tagCorners.push([cx+u,cy+v]);
     line(origin,[cx,cy],'#7393aa',1,'4 2');
     element('circle',{cx,cy,r:8,fill:'#eaf2fa',stroke:'#65849b','stroke-width':1,'data-axis-tag':text});
     label(cx,cy+3.7,text,10,'middle','#20395d');
   }
+  const tagCorners=[];
   function axes(planView) {
     const y=planView?width:nearY,x=planView?0:nearX;
     const delta=y===0?-1:1;
     const spacing=Math.hypot(...p(stations[1],y).map((v,i)=>v-p(0,y)[i]));
     const every=Math.max(1,Math.ceil(23/Math.max(1,spacing)));
     for(let i=0;i<stations.length;i++) if(i===bays || (i%every===0 && (bays-i>=every))) {
-      axisTag(p(stations[i],y),p(stations[i],y+delta),String(i+1));
+      axisTag(p(stations[i],y),p(stations[i],y+delta),String(i+1),planView?undefined:p(stations[i],y+delta*reach(y?'sideA':'sideB')));
     }
-    for(const [yy,letter] of [[width,'A'],[0,'B']]) axisTag(p(x,yy),p(x+(x===0?-1:1),yy),letter);
+    for(const [yy,letter] of [[width,'A'],[0,'B']]) axisTag(p(x,yy),p(x+(x===0?-1:1),yy),letter,planView?undefined:p(x+(x===0?-1:1)*reach(x?'back':'front'),yy));
   }
   if(!plan) parts.filter(b=>!inFront(b)).forEach(drawPart);
   if (plan) {
@@ -690,30 +708,64 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
       for(let k=0;k<3;k++) if(xs[k+1]-xs[k]>2) dimension([xs[k],y],[xs[k+1],y],formatArea.format(Math.round(values[k]*100)/100)+' m');
     }
   } else if(layer==='steel') {
-    let arrival=0;
-    const steel=(a,b)=>{
-      if(model.framePreview) {
-        element('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:'#355575','stroke-width':5,
-          'stroke-linecap':'round',pathLength:1,'data-member':'',style:'--arrival:'+arrival+'ms'});
-        return;
-      }
-      line(a,b,'#1e3555',6);
-      line(a,b,'#aac0d1',4.1);
-      line([a[0]-1,a[1]-1],[b[0]-1,b[1]-1],'#e0e8e9',1.2);
+    // A principle sketch of the load-bearing frame: portal frames with trusses, gable frames with wind posts,
+    // eave beams, one X-brace per long wall and a patch of roof deck. Painted back to front.
+    const steel='#2a4366', web='#3f5d86', s=Math.sin(angle);
+    const member=(a,b,color,weight)=>line(a,b,color,weight).setAttribute('stroke-linecap','round');
+    const g=.4;
+    face([p(-g,-g),p(length+g,-g),p(length+g,width+g),p(-g,width+g)],'#e3e8ee','#aab7c6',1);
+    const plate=(x,y)=>{const [bx,by]=p(x,y);element('rect',{x:bx-5,y:by-2.2,width:10,height:4.4,fill:'#7f8fa3'});};
+    const eave=y=>top(y)-.2, chord=y=>top(y)-.14;
+    const braced=bays>=3?[stations[1],stations[2]]:[stations[0],stations[1]];
+    const brace=y=>{
+      const [a,b]=braced;
+      member(p(a,y,0),p(b,y,eave(y)),web,2.2);member(p(b,y,0),p(a,y,eave(y)),web,2.2);
     };
-    const ends=nearX===0?stations.slice().reverse():stations;
-    const plate=Math.min(5/scale,length*.03,width*.03);
-    face([p(0,0),p(length,0),p(length,width),p(0,width)],'#f1f4f7','#8295a7');
-    for(const [index,x] of ends.entries()) {
-      arrival=Math.round(380*index/Math.max(1,ends.length-1));
-      for(const y of [0,width]) {
-        face([p(x-plate,y-plate),p(x+plate,y-plate),p(x+plate,y+plate),p(x-plate,y+plate)],'#536c88','#a7bacb',.8);
+    const panels=8, depthOf=Math.max(.9,width/16), bottom=height-Math.min(.9,height*.15);
+    function truss(x) {
+      const T=y=>p(x,y,chord(y));
+      const B=y=>p(x,y,roof==='gable'?bottom:chord(y)-depthOf);
+      member(B(0),B(width),steel,2.6);
+      for(let i=0;i<panels;i++) {
+        const y0=width*i/panels,y1=width*(i+1)/panels;
+        member(T(y0),T(y1),steel,2.6);
+        if(i>0) member(B(y0),T(y0),web,1.4);
+        // Gable trusses mirror their diagonals about the ridge; parallel-chord trusses alternate them.
+        const rising=roof==='gable'?i<panels/2:i%2===0;
+        if(rising) member(B(y0),T(y1),web,1.4); else member(T(y0),B(y1),web,1.4);
       }
-      for(const y of [0,width]) steel(p(x,y),p(x,y,top(y)));
-      for(let i=1;i<folds.length;i++) steel(p(x,folds[i-1],top(folds[i-1])),p(x,folds[i],top(folds[i])));
     }
-    arrival=540;
-    for(const y of folds) steel(p(0,y,top(y)),p(length,y,top(y)));
+    function gableFrame(x) {
+      for(let i=1;i<folds.length;i++) member(p(x,folds[i-1],chord(folds[i-1])),p(x,folds[i],chord(folds[i])),steel,2.6);
+      const posts=Math.max(1,Math.round(width/5)-1);
+      for(let k=1;k<=posts;k++) {const y=width*k/(posts+1);plate(x,y);member(p(x,y),p(x,y,chord(y)),steel,2.6);}
+    }
+    // The deck spans frame to frame over the two bays furthest from the camera, on the far roof plane.
+    const far=s>=0?[stations[0],stations[Math.min(2,bays)]]:[stations[Math.max(0,bays-2)],stations[bays]];
+    const deckY=nearY?[0,width/2]:[width/2,width];
+    function deck() {
+      const [x0,x1]=far,[y0,y1]=deckY;
+      const patch=face([p(x0,y0,top(y0)),p(x1,y0,top(y0)),p(x1,y1,top(y1)),p(x0,y1,top(y1))],'#c9d2dc','none');
+      patch.setAttribute('opacity',.55);
+      const ribs=Math.max(1,Math.round((x1-x0)/.9));
+      for(let i=1;i<ribs;i++) {const x=x0+(x1-x0)*i/ribs;line(p(x,y0,top(y0)),p(x,y1,top(y1)),web,.8).setAttribute('opacity',.5);}
+    }
+    brace(farY);
+    const order=stations.map((x,i)=>({x,i})).sort((a,b)=>a.x*s-b.x*s);
+    const deckAfter=s>=0?Math.min(2,bays):Math.max(0,bays-2);
+    for(const {x,i} of order) {
+      for(const y of [0,width]) {plate(x,y);member(p(x,y),p(x,y,chord(y)),steel,3.6);}
+      if(i===0 || i===bays) gableFrame(x); else truss(x);
+      // The deck lies on the far frames, so the frames in front of it are painted over it.
+      if(i===deckAfter) deck();
+    }
+    for(const y of [0,width]) member(p(0,y,eave(y)),p(length,y,eave(y)),steel,2);
+    brace(nearY);
+    const ghost={'stroke-dasharray':'3 5',opacity:.7};
+    for(const x of [0,length]) for(let i=1;i<folds.length;i++) {
+      const node=line(p(x,folds[i-1],top(folds[i-1])),p(x,folds[i],top(folds[i])),'#8fa2ba',1);
+      for(const [k,v] of Object.entries(ghost)) node.setAttribute(k,v);
+    }
   } else if(layer==='open') {
     const openStart=art.childNodes.length;
     face([p(0,0),p(length,0),p(length,width),p(0,width)],'#e6ebf0');
@@ -862,7 +914,7 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
     for(const node of [...art.childNodes].slice(first)) node.setAttribute('pointer-events','none');
   }
   if(dimensioned) drawingAnnotations();
-  if(studio && layer==='steel' && !model.framePreview) axes(false);
+  if(steelView) axes(false);
   if(plan && model.showAxes) axes(true);
   let handles;
   if(interactive && studio) {
@@ -882,7 +934,7 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
       {length:anchor(base,oppositeX,0,24),width:anchor(base,oppositeY,0,24),height:anchor(p(...end),p(...end,height),16,0)};
   }
   // The building's silhouette on the sheet, so overlaid chips can keep clear of it.
-  const body=away?hull(bodyCorners.map(([u,v])=>[ox+u*scale,oy+v*scale])):undefined;
+  const body=away?hull([...bodyCorners.map(([u,v])=>[ox+u*scale,oy+v*scale]),...tagCorners]):undefined;
   // Screen point (drawing units) to a position on a wall: {wall,t,z}. With a wall given, the point is projected
   // onto that wall without bounds (for dragging); otherwise only walls visible in this view are hit.
   const spanOf=w=>w.startsWith('side')?length:width;

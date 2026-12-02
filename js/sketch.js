@@ -336,6 +336,8 @@ ferroSketchLink.whenReady(linked => {
   root.querySelectorAll('[data-layer]').forEach(b=>b.onclick=()=>{
     layer=b.dataset.layer;
     if(sel?.kind==='room' && !openModel()) clearSelection(false);
+    // The steel frame has no openings to pick.
+    if(sel?.kind==='opening' && layer==='steel') clearSelection(false);
     render();
   });
   function buildRows() {
@@ -485,7 +487,7 @@ ferroSketchLink.whenReady(linked => {
     }
     find('[data-measurements]').hidden=layer!=='shell';
     find('[data-measurements]').setAttribute('aria-pressed',measurements);
-    find('[data-figures]').hidden=layer!=='shell';
+    find('[data-figures]').hidden=!['shell','steel'].includes(layer);
     find('[data-figures]').setAttribute('aria-pressed',scaleFigures);
     find('[data-total]').textContent=fmt.format(ferroMassing.enclosedArea(state))+' m²';
     rows.forEach(({range,output,select},i)=>{
@@ -555,9 +557,9 @@ ferroSketchLink.whenReady(linked => {
     });
     root.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===view));
     find('[data-rotate]').hidden=view!=='volume';
-    find('[data-sheet-title]').textContent={volume:{shell:'Utvendig',open:'Åpen modell',steel:''}[layer],plan:ferroRooms.titles[level],facade:selectedText('elevation')}[view];
+    find('[data-sheet-title]').textContent={volume:{shell:'Utvendig',open:'Åpen modell',steel:'Stålramme'}[layer],plan:ferroRooms.titles[level],facade:selectedText('elevation')}[view];
     find('[data-measure]').textContent=[state.length,state.width,state.height].map(n=>fmt.format(n)).join(' × ')+' m';
-    find('[data-gesture]').textContent=placing?'Trykk på en vegg for å plassere '+ferroOpenings.types[placing].toLowerCase()+'en. Esc avbryter.':sel?.kind==='opening' && view!=='plan'?'Dra åpningen langs veggen for å flytte den.'+(phone.matches?'':' Piltastene flytter 0,1 m. Esc fjerner valget.'):sel?.kind==='room' && view!=='plan'?'Dra modellen for å rotere. Dobbeltklikk eller hold på rommet for å gi det nytt navn.':sel?.kind==='room'?'Dra en skillevegg for å endre størrelsen. Dobbeltklikk eller hold på rommet for å gi det nytt navn.':{volume:layer==='steel'?find('[data-bay-note]').textContent:layer==='open'?'Trykk på et rom for å endre det. Dra modellen for å rotere.':'Trykk på et vindu eller en dør for å endre det, eller på et mål for å endre bygget. Dra modellen for å rotere.',plan:level==='loft'?'Loftrommet er sentrert under mønet. Dra en kant for å endre bredde eller lengde.':level==='deck'?'Dra krysset for å flytte mesaninen. Dra i kanten for å endre størrelsen.':'Trykk på et rom for å endre det. Dra en hel sone mot en kant av en annen sone for å plassere den der.',facade:'Trykk på en åpning for å endre den, eller dra den langs veggen.'}[view];
+    find('[data-gesture]').textContent=placing?'Trykk på en vegg for å plassere '+ferroOpenings.types[placing].toLowerCase()+'en. Esc avbryter.':sel?.kind==='opening' && view!=='plan'?'Dra åpningen langs veggen for å flytte den.'+(phone.matches?'':' Piltastene flytter 0,1 m. Esc fjerner valget.'):sel?.kind==='room' && view!=='plan'?'Dra modellen for å rotere. Dobbeltklikk eller hold på rommet for å gi det nytt navn.':sel?.kind==='room'?'Dra en skillevegg for å endre størrelsen. Dobbeltklikk eller hold på rommet for å gi det nytt navn.':{volume:layer==='steel'?'Prinsippskisse av bæresystemet. Rammeavstand, fagverk og avstivning avklares i tilbudsfasen. Dra modellen for å rotere.':layer==='open'?'Trykk på et rom for å endre det. Dra modellen for å rotere.':'Trykk på et vindu eller en dør for å endre det, eller på et mål for å endre bygget. Dra modellen for å rotere.',plan:level==='loft'?'Loftrommet er sentrert under mønet. Dra en kant for å endre bredde eller lengde.':level==='deck'?'Dra krysset for å flytte mesaninen. Dra i kanten for å endre størrelsen.':'Trykk på et rom for å endre det. Dra en hel sone mot en kant av en annen sone for å plassere den der.',facade:'Trykk på en åpning for å endre den, eller dra den langs veggen.'}[view];
 
     const preview=figureUI();
     const focusKey=drawing.contains(document.activeElement)?document.activeElement.dataset.key:'';
@@ -699,6 +701,7 @@ ferroSketchLink.whenReady(linked => {
   }
   function selectOpening(group,copy) {
     sel={kind:'opening',group,copy};placing=null;
+    if(view==='volume' && layer==='steel') layer='shell';
     render();showInspector();
   }
   function selectKey(key) {
