@@ -942,18 +942,37 @@ ferroSketchLink.whenReady(linked => {
     if(!positions){closeDimension();return;}
     const w=handleBar.clientWidth,h=handleBar.clientHeight;
     if(!w || !h) return;
-    const used=[];
+    const used=[], away=projection.away;
+    // On the outside view the chips sit on the dimension lines; one that would cover the building moves outward.
+    const body=away?projection.body.map(([u,v])=>[u*w/720,v*h/440]):[];
+    const inside=(x,y)=>{
+      let hit=false;
+      for(let i=0,j=body.length-1;i<body.length;j=i++){
+        const [xi,yi]=body[i],[xj,yj]=body[j];
+        if((yi>y)!==(yj>y) && x<(xj-xi)*(y-yi)/(yj-yi)+xi) hit=!hit;
+      }
+      return hit;
+    };
+    const covers=(x,y,bw,bh)=>[-.5,0,.5].some(i=>[-.5,0,.5].some(j=>inside(x+i*bw,y+j*bh))) || body.some(([px,py])=>Math.abs(px-x)<bw/2 && Math.abs(py-y)<bh/2);
     for(const button of handleBar.children){
       const key=button.dataset.modelDimension,value=fmt.format(state[key])+' m';
       button.querySelector('b').textContent=value;
       button.setAttribute('aria-label','Endre '+button.querySelector('small').textContent.toLowerCase()+', '+value);
       const [u,v]=positions[key],bw=button.offsetWidth,bh=button.offsetHeight;
       const bound=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
-      const x=bound(u*w/720,bw/2+3,w-bw/2-3-(levelBar.hidden?0:levelBar.offsetWidth+12));
-      let y=bound(v*h/440,bh/2+3,h-bh/2-3);
-      for(const offset of [0,-1,1,-2,2,-3,3]){
+      const right=w-bw/2-3-(levelBar.hidden?0:levelBar.offsetWidth+12);
+      const free=(x,y)=>used.every(box=>Math.abs(box.x-x)>(box.w+bw)/2+2 || Math.abs(box.y-y)>=bh+2);
+      let x=bound(u*w/720,bw/2+3,right), y=bound(v*h/440,bh/2+3,h-bh/2-3);
+      if(away) {
+        // The height chip stands beside its vertical line instead of on it.
+        const [dx,dy]=away[key], start=key==='height'?bw/2+8:0;
+        for(let step=0;step<80;step++){
+          x=bound(u*w/720+dx*(start+step*3),bw/2+3,right);y=bound(v*h/440+dy*(start+step*3),bh/2+3,h-bh/2-3);
+          if(!covers(x,y,bw+6,bh+6) && free(x,y)) break;
+        }
+      } else for(const offset of [0,-1,1,-2,2,-3,3]){
         const test=bound(v*h/440+offset*(bh+4),bh/2+3,h-bh/2-3);
-        if(used.every(box=>Math.abs(box.x-x)>(box.w+bw)/2+2 || Math.abs(box.y-test)>=bh+2)){y=test;break;}
+        if(free(x,test)){y=test;break;}
       }
       used.push({x,y,w:bw});button.style.left=x+'px';button.style.top=y+'px';
     }

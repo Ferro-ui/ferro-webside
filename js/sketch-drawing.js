@@ -64,6 +64,18 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
     corners.push(project(x,y,b.floor),project(x,y,b.top));
   }
   for (const x of [0,length]) for (const y of folds) for (const z of [0,top(y)]) corners.push(project(x,y,z));
+  const bodyCorners=corners.slice();
+  // The interactive outside view measures the building with real dimension lines on the ground,
+  // offset outward past any wing, terrace or balcony on that wall.
+  const groundDims=interactive && rendered;
+  const sx=nearX?1:-1, sy=nearY?1:-1;
+  const reach=side=>Math.max(0,...parts.filter(b=>b.side===side).map(b=>side.startsWith('side')?b.d:b.w));
+  const gap=Math.max(1.8,.05*Math.max(length,width));
+  const farY=width-nearY;
+  const dimY=nearY+sy*(gap+reach(nearY?'sideA':'sideB'));
+  const dimX=nearX+sx*(gap+reach(nearX?'back':'front'));
+  const heightY=farY-sy*(1.6+reach(nearY?'sideB':'sideA'));
+  if(groundDims) corners.push(project(0,dimY,0),project(length,dimY,0),project(dimX,0,0),project(dimX,width,0),project(nearX,heightY,0),project(nearX,heightY,height));
   const xs = corners.map(p=>p[0]), ys = corners.map(p=>p[1]);
   const left = Math.min(...xs), right = Math.max(...xs), high = Math.min(...ys), low = Math.max(...ys);
   // Room kept free on the right for overlaid controls (the level buttons on the open model), in sheet units.
@@ -240,8 +252,10 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
       const text=label((a[0]+b[0])/2,(a[1]+b[1])/2+4,String(Math.round(value*1000)),15,'middle',ink);
       text.setAttribute('paint-order','stroke');text.setAttribute('stroke','#fff');text.setAttribute('stroke-width',5);
     }
-    span(p(length-nearX,nearY),length);
-    span(p(nearX,width-nearY),width);
+    if(!groundDims) {
+      span(p(length-nearX,nearY),length);
+      span(p(nearX,width-nearY),width);
+    }
     const levelText=z=>z===0?'±0,000':'+'+z.toFixed(3).replace('.',',');
     const roofName={gable:'Møne',mono:'Høy raft',flat:'Tak'}[roof];
     const yTop=roof==='gable'?width/2:roof==='mono'?width:nearY;
@@ -768,6 +782,23 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
     }
 
   }
+  let away;
+  if(groundDims) {
+    // Drawn before the near parts, so a wing in front still hides the witness lines behind it.
+    const ink='#21395d',faint='#8fa2ba';
+    const mark=(a,b,color,weight)=>line(a,b,color,weight).setAttribute('pointer-events','none');
+    const measure=(a,b)=>{
+      mark(a,b,ink,1.1);
+      for(const q of [a,b]) element('circle',{cx:q[0],cy:q[1],r:2.4,fill:ink,'pointer-events':'none'});
+    };
+    for(const x of [0,length]) mark(p(x,nearY+sy*.4),p(x,dimY+sy*.5),faint,.8);
+    for(const y of [0,width]) mark(p(nearX+sx*.4,y),p(dimX+sx*.5,y),faint,.8);
+    for(const z of [0,height]) mark(p(nearX,farY,z),p(nearX,heightY-sy*.5,z),faint,.8);
+    measure(p(0,dimY),p(length,dimY));measure(p(dimX,0),p(dimX,width));measure(p(nearX,heightY),p(nearX,heightY,height));
+    const unit=(a,b)=>{const d=Math.hypot(b[0]-a[0],b[1]-a[1]) || 1;return [(b[0]-a[0])/d,(b[1]-a[1])/d];};
+    const side=Math.sign(p(nearX,heightY)[0]-p(nearX,width/2)[0]) || 1;
+    away={length:unit(p(0,nearY),p(0,dimY)),width:unit(p(nearX,0),p(dimX,0)),height:[side,0]};
+  }
   if(!plan) parts.filter(inFront).forEach(drawPart);
   if(dimensioned) drawingAnnotations();
   if(studio && layer==='steel' && !model.framePreview) axes(false);
@@ -785,8 +816,12 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
     };
     const base=p(nearX,nearY), oppositeX=p(length-nearX,nearY),oppositeY=p(nearX,width-nearY);
     const end=oppositeX[0]>oppositeY[0]?[length-nearX,nearY]:[nearX,width-nearY];
-    handles={length:anchor(base,oppositeX,0,24),width:anchor(base,oppositeY,0,24),height:anchor(p(...end),p(...end,height),16,0)};
+    const middle=(a,b)=>a.map((v,i)=>(v+b[i])/2);
+    handles=groundDims?{length:middle(p(0,dimY),p(length,dimY)),width:middle(p(dimX,0),p(dimX,width)),height:middle(p(nearX,heightY),p(nearX,heightY,height))}:
+      {length:anchor(base,oppositeX,0,24),width:anchor(base,oppositeY,0,24),height:anchor(p(...end),p(...end,height),16,0)};
   }
+  // The building's silhouette on the sheet, so overlaid chips can keep clear of it.
+  const body=away?hull(bodyCorners.map(([u,v])=>[ox+u*scale,oy+v*scale])):undefined;
   // Screen point (drawing units) to a position on a wall: {wall,t,z}. With a wall given, the point is projected
   // onto that wall without bounds (for dragging); otherwise only walls visible in this view are hit.
   const spanOf=w=>w.startsWith('side')?length:width;
@@ -815,5 +850,5 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
     return best;
   }
   drawing.replaceChildren(art);
-  return {scale,left:ox,top:oy,handles,toWall,walls:visibleWalls};
+  return {scale,left:ox,top:oy,handles,away,body,toWall,walls:visibleWalls};
 }
