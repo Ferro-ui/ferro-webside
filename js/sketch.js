@@ -469,14 +469,6 @@ ferroSketchLink.whenReady(linked => {
     if(sel) clearSelection(false);
     find('[data-group="'+name+'"]').open=true;toggleTools(true);
   }
-  const framePreview=document.querySelector('[data-frame-preview]');
-  let lastFrame='';
-  function renderFramePreview(model) {
-    const geometry=JSON.stringify([model.length,model.width,model.height,model.roof,model.ridgeRise,model.bays,model.parts]);
-    if(geometry===lastFrame) return;
-    lastFrame=geometry;
-    drawFerroSketch(framePreview,{...model,layer:'shell',framePreview:true,scene:true,tilt:.38},'volume',-.64);
-  }
   function render() {
     const zones=state.zones;
     zoneGeometry=ferroZones.layout(state.zoneTree,zones,state.length,state.width);
@@ -584,7 +576,6 @@ ferroSketchLink.whenReady(linked => {
     drawing.classList.toggle('placing',!!placing);
     if(focusKey) drawing.querySelector('[data-key="'+focusKey+'"]')?.focus({preventScroll:true});
     fillInspector();
-    renderFramePreview(drawingModel);
     renderOverview();
     placeHandles();placeTools();
     drawing.setAttribute('aria-label',find('[data-sheet-title]').textContent+'. '+summary());

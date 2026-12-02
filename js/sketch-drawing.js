@@ -9,7 +9,7 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
   const outlineView=view==='facade' || (studio && layer==='drawing');
   const dimensioned=studio && (layer==='drawing' || (layer==='shell' && model.measurements));
   const moduleWidth=1.1; // Sketch spacing of the sandwich panel seams.
-  const prefix=interactive?'ferro-live':model.framePreview?'ferro-preview':'ferro-sheet-'+model.level;
+  const prefix=interactive?'ferro-live':'ferro-sheet-'+model.level;
   const finish={gable:'#e6edf6',side:'#f7f9fc',glass:'#d6ebf8',shutter:'#e4e8eb','roof-lit':'#fafbfd','roof-shade':'#e9eef4',seam:'#93a7ba'};
   const wallHex=ferroColors.hex('wall',model.wallColor), roofHex=ferroColors.hex('roof',model.roofColor);
   function tone(hex,k) {

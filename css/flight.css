@@ -10,11 +10,38 @@
 .flight-intro {display:grid;grid-template-columns:minmax(0,1.35fr) minmax(18ch,.8fr) minmax(145px,.48fr);align-items:center;gap:clamp(18px,3vw,54px);padding-block:clamp(20px,2.3vw,38px)}
 .flight-intro h1 {font-family:inherit;font-weight:700;font-size:clamp(2.25rem,3.8vw,4rem);line-height:1.05;letter-spacing:-.04em;max-width:22ch;text-wrap:balance}
 .flight-intro p {font-size:clamp(.95rem,1.18vw,1.2rem);line-height:1.4;align-self:center}
-.flight .sketch-launch {justify-self:end;display:grid;justify-items:stretch;gap:6px;width:min(100%,214px);margin:0;padding:0;background:transparent;color:var(--ink);text-decoration:none}
-.flight-model {display:block;width:100%;height:clamp(62px,6.4vw,96px)}
-.flight-model-link {display:flex;justify-content:space-between;align-items:center;padding:6px 2px;border-top:1px solid #9aaec1}
-.flight-model-link span {font:500 1.12em/1 sans-serif}
-.flight .sketch-launch:is(:hover,:focus-visible) .flight-model-link {border-color:var(--ink);color:#335f93}
+.flight .sketch-launch {justify-self:end;display:grid;grid-template-columns:minmax(0,1fr);justify-items:stretch;gap:3px;width:min(100%,224px);margin:0;padding:0;background:transparent;color:var(--ink);text-decoration:none}
+.launch-art {display:block;width:100%;height:auto;aspect-ratio:320/150;overflow:visible}
+.launch-line {display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:7px 2px 0;border-top:1px solid #9aaec1;min-height:1.9em}
+.launch-text {position:relative;flex:1;min-width:0;display:grid;overflow:hidden}
+.launch-text > span {grid-area:1/1;white-space:nowrap;transition:opacity .45s ease,transform .45s ease}
+.launch-text > span[data-off] {opacity:0;transform:translateY(4px)}
+.launch-arrow {font:500 1.12em/1 sans-serif}
+.flight .sketch-launch:is(:hover,:focus-visible) .launch-line {border-color:var(--ink);color:#335f93}
+.flight .sketch-launch:is(:hover,:focus-visible) .launch-arrow {transform:translate(3px,0)}
+/* The plot and the building that is raised on it (js/sketch-launch.js). */
+.launch-art .plot {fill:none;stroke:#9aaec1;stroke-width:1.1;stroke-dasharray:4 4}
+.launch-art .peg {fill:#9aaec1}
+.launch-art .foot {fill:none;stroke:#5f7896;stroke-width:1.1;stroke-linejoin:round}
+.launch-art .steel {fill:none;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round}
+.launch-art .steel.thin {stroke-width:1;stroke:#5f7896}
+.launch-art .plus circle {fill:var(--paper);stroke:currentColor;stroke-width:1.2}
+.launch-art .plus path {stroke:currentColor;stroke-width:1.4;stroke-linecap:round}
+.launch-art .shadow {fill:#21395d;opacity:.13;filter:blur(5px)}
+.launch-art .skin polygon {stroke:rgba(33,57,93,.35);stroke-width:.7;stroke-linejoin:round}
+.launch-art .seam {stroke:rgba(33,57,93,.22);stroke-width:.6}
+/* Stages: out -> foot -> frame -> shell. */
+.launch-art .bld {opacity:1;transition:opacity .5s ease}
+.launch-art .bld[data-stage="out"] {opacity:0}
+.launch-art .foot {stroke-dasharray:1;stroke-dashoffset:1}
+.launch-art .steel {stroke-dasharray:1;stroke-dashoffset:1}
+.launch-art .skin,.launch-art .shadow {opacity:0}
+.launch-art .bld:is([data-stage="foot"],[data-stage="frame"],[data-stage="shell"]) .foot {stroke-dashoffset:0;transition:stroke-dashoffset .6s ease-out}
+.launch-art .bld:is([data-stage="frame"],[data-stage="shell"]) .steel {stroke-dashoffset:0;transition:stroke-dashoffset .55s cubic-bezier(.22,.7,.28,1) calc(var(--i)*110ms)}
+.launch-art .bld[data-stage="shell"] .skin {opacity:1;transition:opacity .6s ease calc(var(--k)*170ms)}
+.launch-art .bld[data-stage="shell"] .shadow {opacity:.13;transition:opacity .8s ease .3s}
+.launch-art .plus {transition:opacity .4s ease}
+.launch-art[data-busy] .plus {opacity:0}
 .flight-reel {margin:0}
 .flight-strip {display:grid;grid-template-columns:minmax(0,1fr) min(80vw,104svh,1560px) minmax(0,1fr);gap:clamp(5px,.65vw,12px);align-items:stretch}
 .flight-peek {position:relative;display:block;overflow:hidden;border:0;padding:0;background:var(--flight-navy);cursor:pointer}
@@ -44,9 +71,16 @@
   .flight-intro {grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px 8px;padding-block:18px}
   .flight-intro h1 {grid-column:1/-1;font-size:clamp(2.15rem,6.6vw,3rem)}
   .flight-intro p {grid-column:1;grid-row:2;font-size:.94rem;max-width:44ch}
-  .flight .sketch-launch {grid-column:2;grid-row:2;font-size:.94rem;width:clamp(124px,31vw,150px);gap:2px}
-  .flight-model {height:clamp(52px,13vw,68px)}
-  .flight-model-link {gap:4px;padding-block:4px}
+  .flight .sketch-launch {grid-column:2;grid-row:2;font-size:.94rem;width:clamp(132px,36vw,168px);gap:2px}
+  .launch-line {padding-top:4px;gap:6px}
+  .launch-text {font-size:.88rem;letter-spacing:.01em}
+  /* The picture is about half the size here, so the lines are drawn heavier to stay visible. */
+  .launch-art .plot {stroke-width:2;stroke-dasharray:6 6}
+  .launch-art .peg {r:2.6px}
+  .launch-art .foot {stroke-width:2}
+  .launch-art .steel {stroke-width:2.3}
+  .launch-art .steel.thin {stroke-width:1.6}
+  .launch-art .plus-in {transform:scale(1.7)}
   .flight-strip {display:block}
   .flight-peek {display:none}
   .film-readout {display:grid;grid-template-columns:44px 1fr;gap:5px 12px}
@@ -59,16 +93,19 @@
   .flight-intro h1 {grid-column:1/-1}
   .flight-intro p {grid-column:1;grid-row:2;font-size:.86rem}
   .flight .sketch-launch {grid-column:2;grid-row:2}
+  .launch-text {font-size:.84rem}
 }
 @media (max-width:490px) {
   #h26-prosjekter .h26-project-grid { grid-template-columns:1fr; }
   #h26-prosjekter .h26-project img,#h26-prosjekter .h26-project:not(:first-child) img { aspect-ratio:1.65; }
 }
 @media (prefers-reduced-motion:no-preference) {
-  .flight-model [data-member] {stroke-dasharray:1;animation:flight-assemble .55s cubic-bezier(.22,.7,.28,1) var(--arrival) backwards}
-  @keyframes flight-assemble {from {stroke-dashoffset:1} to {stroke-dashoffset:0}}
-  .flight-model-link span {transition:transform .2s ease-out}
-  .sketch-launch:is(:hover,:focus-visible) .flight-model-link span {transform:translate(2px,2px)}
+  .launch-arrow {transition:transform .2s ease-out}
+  .launch-art .plus circle {animation:launch-pulse 2.6s ease-in-out infinite}
+  @keyframes launch-pulse {50% {stroke-opacity:.35}}
+}
+@media (prefers-reduced-motion:reduce) {
+  .launch-art *,.launch-text > span {transition:none !important;animation:none !important}
 }
 .h26-build-layout .h26-build-list li { padding:0; }
 .h26-build-layout .h26-build-list a { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:56px; text-decoration:none; padding:8px 4px; font-family:var(--flight-display); font-size:clamp(1.4rem,2.3vw,2.35rem); }
