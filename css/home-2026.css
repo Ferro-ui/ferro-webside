@@ -173,21 +173,24 @@
 .h26-person img { width: 100%; height: auto; aspect-ratio: 4 / 5; object-fit: cover; object-position: center top; background: var(--paper); }
 /* The portraits differ in colour and crop; greyscale makes them read as one set. */
 .h26-person img { filter: grayscale(1) contrast(1.05); }
-/* No portrait yet: initials in the same 4:5 box, so the grid reads the same. */
-.h26-person-ph { width: 100%; aspect-ratio: 4 / 5; display: grid; place-items: center; background: var(--paper); border: 1px solid var(--rule); color: var(--muted); font-family: var(--flight-display); font-weight: 600; font-size: clamp(2.25rem, 4vw, 3.5rem); line-height: 1; letter-spacing: .04em; text-indent: .04em; user-select: none; }
+/* No portrait yet: initials in the same 4:5 box, in a tone close to the grey photo backdrops. */
+.h26-person-ph { width: 100%; aspect-ratio: 4 / 5; display: grid; place-items: center; background: var(--rule); color: var(--muted); font-family: var(--flight-display); font-weight: 600; font-size: clamp(2.25rem, 4vw, 3.5rem); line-height: 1; letter-spacing: .04em; text-indent: .04em; user-select: none; }
+/* The job card closes the grid as a solid block. */
+.h26-person-ph--join { background: var(--ink); color: var(--paper); font-size: clamp(3.5rem, 6.5vw, 6rem); letter-spacing: 0; text-indent: 0; }
 .h26-person h3 { font-size: var(--fs-title); margin: 14px 0 2px; }
 .h26-person p { color: var(--muted); margin-bottom: 4px; }
 .h26-person .h26-text-link { min-height: 36px; overflow-wrap: anywhere; }
-@media (min-width: 761px) and (max-width: 979px) { .h26-team { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* Tablets: four narrow columns, so the longest e-mail needs a slightly smaller size to stay on one line. */
+@media (min-width: 761px) and (max-width: 979px) { .h26-team { grid-template-columns: repeat(4, minmax(0, 1fr)); } .h26-person .h26-text-link { font-size: .875rem; } }
 /* Phones: a compact contact row per person instead of a full-width face. */
 @media (max-width: 490px) {
   .h26-person { display: grid; grid-template-columns: 112px 1fr; column-gap: var(--space-4); align-items: start; align-content: start; }
   .h26-person img, .h26-person-ph { grid-row: 1 / span 4; }
   .h26-person-ph { font-size: 1.75rem; }
+  .h26-person-ph--join { font-size: 3rem; }
   .h26-person > :not(img, .h26-person-ph) { grid-column: 2; }
   .h26-person h3 { margin-top: 0; }
 }
-.h26-team-join { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 24px; margin-top: 40px; padding-top: 18px; border-top: 1px solid var(--surface-rule); }
 
 .h26-contact-page { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(24px, 7vw, 100px); align-items: start; }
 .h26-facts { margin: 0; }
@@ -375,7 +378,6 @@ html:has(.lightbox[open]) { overflow:hidden; }
 .h26-section-head h2, .h26-page-head h1, .h26-contact-layout h2 { text-wrap: balance; }
 .h26-section-head p, .h26-page-head > p, .h26-build-layout p, .h26-contact-layout p { font-size: var(--fs-lede); max-width: 40ch; }
 .h26-person .h26-text-link { min-height: 44px; }
-.h26-team-join { margin-top: var(--space-7); }
 .h26-project .h26-metadata { margin-top: var(--space-4); }
 .voice-grid figure, .news-list a { padding-top: var(--space-4); }
 .news-list a { display: block; padding-bottom: var(--space-2); }
