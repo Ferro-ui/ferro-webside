@@ -600,7 +600,11 @@ ferroSketchLink.whenReady(linked => {
     const o=ferroChecks.overview(model);
     hints=ferroChecks.run(model,o);
     const rows=ferroChecks.rows(o), key=JSON.stringify([rows,hints]);
-    find('[data-step="3"]').dataset.count=hints.length || '';
+    const sendStep=find('[data-step="3"]');
+    sendStep.dataset.count=hints.length || '';
+    // The count is drawn by CSS only, so give screen readers the same number.
+    if(hints.length) sendStep.setAttribute('aria-label','Send til Ferro, '+hints.length+(hints.length===1?' merknad':' merknader'));
+    else sendStep.removeAttribute('aria-label');
     if(key===overviewKey) return;
     overviewKey=key;
     overviewBox.replaceChildren(...overviewParts(rows,hints));

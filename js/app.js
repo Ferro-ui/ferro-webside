@@ -79,6 +79,7 @@
     lbImg.src = galleryCells[activeImage].dataset.src;
     lbImg.alt = ferroProjects[state.detail].title + ', bilde ' + (activeImage + 1);
     $('[data-position]', lb).textContent = (activeImage + 1) + ' / ' + galleryCells.length;
+    if (galleryCells.length > 1) new Image().src = galleryCells[(activeImage + 1) % galleryCells.length].dataset.src; // the next photo is ready when the visitor moves on
   }
   function openLightbox(cell) {
     galleryCells = $all('[data-gallery-img]', cell.closest('.h26-gallery'));
@@ -160,7 +161,7 @@
     const related=ferroProjects.filter(p=>p!==d).sort((a,b)=>rank(b)-rank(a)).slice(0,3);
     return '<nav class="h26-shell h26-detail-top path-links" aria-label="Brødsmuler"><a href="#hjem">Forside</a> / <a href="#prosjekter">Prosjekter</a> / <span aria-current="page">'+esc(d.title)+'</span></nav>'+
       '<header class="h26-page-head h26-shell"><h1>'+esc(d.headline || d.title)+'</h1><p>'+esc(d.lead)+'</p></header>'+
-      (d.hero?'<div class="h26-shell"><img class="h26-detail-hero'+(small?' h26-detail-hero--small':'')+'" '+picAttrs(d.hero,SIZES.wide)+' alt="'+esc(d.heroAlt || d.title+' i '+d.sted)+'"></div>':'')+
+      (d.hero?'<div class="h26-shell"><img class="h26-detail-hero'+(small?' h26-detail-hero--small':'')+'" '+picAttrs(d.hero,SIZES.wide)+' alt="'+esc(d.heroAlt || d.title+' i '+d.sted)+'" decoding="async" fetchpriority="high"></div>':'')+
       (hasText
         ? '<section class="h26-section h26-shell h26-detail-body"><div class="h26-detail-text">'+(d.body || []).map(p=>'<p>'+esc(p)+'</p>').join('')+
           (d.specs && d.specs.length?'<h2>Leveransen</h2><ul class="h26-build-list h26-spec-list">'+d.specs.map(s=>'<li>'+esc(s)+'</li>').join('')+'</ul>':'')+

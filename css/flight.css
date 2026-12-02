@@ -22,7 +22,7 @@
 .flight-peek:hover img {opacity:.88;filter:none}
 .flight-frame {position:relative;aspect-ratio:16/9;overflow:hidden;background:var(--flight-navy)}
 .flight-media,.flight-media img {display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
-.flight video {opacity:0}
+.flight video {opacity:0;transition:opacity .4s ease}
 .flight video.ready {opacity:1}
 .film-readout {display:flex;align-items:center;gap:clamp(8px,1.5vw,26px);padding-block:10px}
 .film-readout a {display:inline-flex;align-items:center;gap:12px;min-height:44px;color:var(--ink);font:600 clamp(1.05rem,1.5vw,1.45rem) var(--flight-display);text-decoration:none}
