@@ -754,8 +754,11 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
     const order=stations.map((x,i)=>({x,i})).sort((a,b)=>a.x*s-b.x*s);
     const deckAfter=s>=0?Math.min(2,bays):Math.max(0,bays-2);
     for(const {x,i} of order) {
+      const start=art.childNodes.length;
       for(const y of [0,width]) {plate(x,y);member(p(x,y),p(x,y,chord(y)),steel,3.6);}
       if(i===0 || i===bays) gableFrame(x); else truss(x);
+      // On entering the layer the frames rise one after another, from the front gable backwards.
+      if(model.assemble) {const nodes=[...art.childNodes].slice(start);element('g',{'data-frame':'',style:'--i:'+i}).append(...nodes);}
       // The deck lies on the far frames, so the frames in front of it are painted over it.
       if(i===deckAfter) deck();
     }

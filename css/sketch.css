@@ -370,3 +370,7 @@
 .sketch-swatches input:focus-visible+.swatch{outline:2px solid #346ea7;outline-offset:2px}
 .sketch-swatches .swatch-name{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
 @media(pointer:coarse){.sketch-swatches label{width:44px;height:44px}}
+
+/* The steel frame is raised one frame at a time when the visitor opens it. */
+@media (prefers-reduced-motion:no-preference){#sketch-drawing [data-frame]{animation:sketch-frame-rise .35s ease-out calc(var(--i)*70ms) backwards}}
+@keyframes sketch-frame-rise{from{opacity:0;transform:translateY(6px)}}

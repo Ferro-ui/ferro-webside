@@ -333,7 +333,10 @@ ferroSketchLink.whenReady(linked => {
     level=value;roomPath='';view='plan';placing=null;buildRoomEditor();render();
   }
   root.querySelectorAll('[data-level]').forEach(b=>b.onclick=()=>{if(sel?.kind==='room') clearSelection(false);changeLevel(b.dataset.level);});
+  // Set when the visitor switches to the steel frame; only that one render animates it.
+  let assemble=false;
   root.querySelectorAll('[data-layer]').forEach(b=>b.onclick=()=>{
+    assemble=layer!=='steel' && b.dataset.layer==='steel';
     layer=b.dataset.layer;
     if(sel?.kind==='room' && !openModel()) clearSelection(false);
     // The steel frame has no openings to pick.
@@ -565,7 +568,8 @@ ferroSketchLink.whenReady(linked => {
     const focusKey=drawing.contains(document.activeElement)?document.activeElement.dataset.key:'';
     drawingModel={...state,figureDraft:preview,activeFigure,measurements,showAxes,zoneGeometry,roomPath,section,layer,level,tilt,selected,placed:openingLayout.placed,elevationWall:field('elevation').value,zones:zones.map((z,i)=>({...z,color:colors[i]}))};
     drawnInset=levelInset();
-    projection=drawFerroSketch(drawing,{...drawingModel,scene:true,scaleFigures,scaleVehicle:scaleFigures && !narrow.matches,rightInset:drawnInset,selection:sel,hit:hitSize(),dragging:drag?.kind==='opening' && drag.moved?drag.wall:''},view,angle,true);
+    projection=drawFerroSketch(drawing,{...drawingModel,assemble,scene:true,scaleFigures,scaleVehicle:scaleFigures && !narrow.matches,rightInset:drawnInset,selection:sel,hit:hitSize(),dragging:drag?.kind==='opening' && drag.moved?drag.wall:''},view,angle,true);
+    assemble=false;
     drawing.classList.toggle('placing',!!placing);
     if(focusKey) drawing.querySelector('[data-key="'+focusKey+'"]')?.focus({preventScroll:true});
     fillInspector();
