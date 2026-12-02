@@ -49,6 +49,7 @@
 .h26-header nav a, .h26-header-contact { font-size: .88rem; font-weight: 600; display: inline-flex; min-height: 44px; align-items: center; text-decoration: none; }
 .h26-header nav a:hover, .h26-header-contact:hover { text-decoration: underline; }
 .h26-header [aria-current="page"] { text-decoration: underline; text-decoration-thickness: 2px; }
+.h26-header-contact[aria-current="page"] { text-decoration: none; box-shadow: inset 0 -3px 0 var(--accent); }
 .h26-header-contact { justify-self: end; border-bottom: 1px solid var(--rule); gap: 14px; }
 
 :where(.home26) video.h26-hero-media { opacity: 0; }
@@ -276,7 +277,9 @@ html:has(.lightbox[open]) { overflow:hidden; }
  .h26-header {position:relative;grid-template-columns:1fr auto auto}
  .site-menu-toggle {display:inline-flex}
  .h26-header nav {display:none;position:absolute;top:100%;left:0;right:0;z-index:30;background:var(--paper);border:1px solid var(--surface-rule);padding:12px;gap:0}
- .h26-header nav.menu-open {display:grid}.h26-header nav a {border-bottom:1px solid var(--rule);padding:0 10px}
+ .h26-header nav.menu-open {display:grid;grid-template-columns:1fr;justify-content:stretch;left:calc(-1 * var(--gutter));right:calc(-1 * var(--gutter));padding:0 var(--gutter) var(--space-3);border-width:0 0 1px;box-shadow:0 12px 24px rgb(33 57 93 / .12)}
+ .h26-header nav a {border-bottom:1px solid var(--rule);padding:0;font-size:1rem;min-height:48px}
+ .h26-header nav a:last-child {border-bottom:0}
  .h26-header .site-menu-phone {display:inline-flex}
 }
 @media(max-width:700px){.process-story{grid-template-columns:1fr}}

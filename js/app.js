@@ -184,9 +184,10 @@
   let category='';
   $('#project-search').addEventListener('input',renderGrid);
   const nav=$('#ferro-menu'),menuToggle=$('[data-menu-toggle]');
-  function closeMenu(){nav.classList.remove('menu-open');menuToggle.setAttribute('aria-expanded','false');}
+  function setMenuLabel(open){menuToggle.textContent=open?'Lukk ✕':'Meny ☰';}
+  function closeMenu(){nav.classList.remove('menu-open');menuToggle.setAttribute('aria-expanded','false');setMenuLabel(false);}
   menuToggle.onclick=()=>{
-    const open=nav.classList.toggle('menu-open');menuToggle.setAttribute('aria-expanded',open);
+    const open=nav.classList.toggle('menu-open');menuToggle.setAttribute('aria-expanded',open);setMenuLabel(open);
   };
   nav.addEventListener('click',closeMenu);
   document.addEventListener('keydown',e=>{
@@ -265,6 +266,14 @@
   });
   initLogoIntro();
   window.addEventListener('hashchange', applyHash);
+  // A link to the screen you are already on fires no hashchange; render it again so it opens at the top.
+  document.addEventListener('click', function (event) {
+    var link = event.target.closest('a[href^="#"]');
+    if (link && link.getAttribute('href') === location.hash && !document.getElementById(location.hash.slice(1))) {
+      event.preventDefault();
+      applyHash();
+    }
+  });
   applyHash();           // sets initial screen from the URL hash
 
 })();
