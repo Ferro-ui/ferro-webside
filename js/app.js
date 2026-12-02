@@ -140,16 +140,24 @@
   }
 
   function detailHTML(d) {
-    const facts={Sted:d.sted,...(d.client?{Byggherre:d.client}:{}),...d.facts,...(d.byggetid?{Byggetid:d.byggetid}:{})};
-    const related=ferroProjects.filter(p=>p!==d).sort((a,b)=>Number(b.category===d.category)-Number(a.category===d.category)).slice(0,3);
+    const extra=d.facts||{};
+    const facts={Sted:d.sted,...(Object.hasOwn(extra,'Bruk')?{}:{Kategori:projectCategories[d.category]}),...(d.client?{Byggherre:d.client}:{}),...extra,...(d.byggetid?{Byggetid:d.byggetid}:{})};
+    const factRows=Object.entries(facts).map(([k,v])=>'<div><dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd></div>').join('');
+    const categoryLink='<a class="h26-text-link" href="#prosjekter/'+d.category+'">Flere bygg i kategorien '+esc(projectCategories[d.category])+' →</a>';
+    const heroSet=(typeof ferroImageSets!=='undefined' && ferroImageSets[d.hero]) || {};
+    const small=heroSet.w && heroSet.w<1000; // a small upload is shown at its own size, not stretched to the page width
+    const hasText=(d.body && d.body.length) || (d.specs && d.specs.length);
+    const rank=p=>Number(p.category===d.category)*2+Number(!!p.hero);
+    const related=ferroProjects.filter(p=>p!==d).sort((a,b)=>rank(b)-rank(a)).slice(0,3);
     return '<nav class="h26-shell h26-detail-top path-links" aria-label="Brødsmuler"><a href="#hjem">Forside</a> / <a href="#prosjekter">Prosjekter</a> / <span aria-current="page">'+esc(d.title)+'</span></nav>'+
       '<header class="h26-page-head h26-shell"><h1>'+esc(d.headline || d.title)+'</h1><p>'+esc(d.lead)+'</p></header>'+
-      (d.hero?'<div class="h26-shell"><img class="h26-detail-hero" '+picAttrs(d.hero,SIZES.wide)+' alt="'+esc(d.heroAlt || d.title+' i '+d.sted)+'"></div>':'')+
-      '<section class="h26-section h26-shell h26-detail-body"><div class="h26-detail-text">'+(d.body || []).map(p=>'<p>'+esc(p)+'</p>').join('')+
-      (d.specs?'<h2>Leveransen</h2><ul class="h26-build-list h26-spec-list">'+d.specs.map(s=>'<li>'+esc(s)+'</li>').join('')+'</ul>':'')+
-      '<a class="h26-text-link" href="#prosjekter/'+d.category+'">Flere bygg i kategorien '+esc(projectCategories[d.category])+' →</a></div>'+
-      '<aside><h2>Fakta</h2><dl class="h26-facts">'+Object.entries(facts).map(([k,v])=>'<div><dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd></div>').join('')+'</dl></aside></section>'+
-      (d.gallery?'<section class="h26-shell h26-detail-gallery" aria-label="Bildegalleri"><h2>Bildegalleri</h2><div class="h26-gallery">'+d.gallery.map((u,i)=>'<button type="button" class="h26-gallery-item" data-gallery-img data-src="'+esc(u)+'" aria-label="Vis bilde '+(i+1)+' fra '+esc(d.title)+'"><img '+picAttrs(u,SIZES.card)+' alt="" loading="lazy" decoding="async"></button>').join('')+'</div></section>':'')+
+      (d.hero?'<div class="h26-shell"><img class="h26-detail-hero'+(small?' h26-detail-hero--small':'')+'" '+picAttrs(d.hero,SIZES.wide)+' alt="'+esc(d.heroAlt || d.title+' i '+d.sted)+'"></div>':'')+
+      (hasText
+        ? '<section class="h26-section h26-shell h26-detail-body"><div class="h26-detail-text">'+(d.body || []).map(p=>'<p>'+esc(p)+'</p>').join('')+
+          (d.specs && d.specs.length?'<h2>Leveransen</h2><ul class="h26-build-list h26-spec-list">'+d.specs.map(s=>'<li>'+esc(s)+'</li>').join('')+'</ul>':'')+
+          categoryLink+'</div><aside><h2>Fakta</h2><dl class="h26-facts">'+factRows+'</dl></aside></section>'
+        : '<section class="h26-section h26-shell h26-detail-body h26-detail-body--compact" aria-label="Fakta"><dl class="h26-facts h26-facts--row">'+factRows+'</dl>'+categoryLink+'</section>')+
+      (d.gallery?'<section class="h26-shell h26-detail-gallery" aria-label="Bildegalleri"><h2>Bildegalleri</h2><div class="h26-gallery" data-count="'+d.gallery.length+'">'+d.gallery.map((u,i)=>'<button type="button" class="h26-gallery-item" data-gallery-img data-src="'+esc(u)+'" aria-label="Vis bilde '+(i+1)+' fra '+esc(d.title)+'"><img '+picAttrs(u,SIZES.card)+' alt="" loading="lazy" decoding="async"></button>').join('')+'</div></section>':'')+
       (d.quote?'<figure class="h26-shell detail-quote"><blockquote>«'+esc(d.quote.text)+'»</blockquote><figcaption>'+esc(d.quote.name)+' · '+esc(d.quote.org)+'</figcaption></figure>':'')+
       '<section class="h26-section h26-shell"><div class="h26-section-head"><h2>Flere prosjekter</h2><a class="archive-link" href="#prosjekter">Se alle prosjekter →</a></div><div class="h26-project-list">'+related.map(card).join('')+'</div></section>'+
       '<section class="h26-contact"><div class="h26-section h26-shell h26-contact-layout"><h2>Har du et lignende prosjekt?</h2><div class="h26-contact-links"><a class="h26-button h26-button-light" href="#byggskisse">Skisser ditt bygg ↗</a><a class="h26-button h26-button-quiet" href="tel:+4795837123" data-contact="phone" data-prefix="Ring ">Ring 958 37 123</a></div></div></section>';

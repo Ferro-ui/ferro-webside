@@ -38,7 +38,7 @@
 }
 :where(.home26) a { color: inherit; text-underline-offset: .24em; }
 :where(.home26) button { font: inherit; }
-:where(.home26) img { display: block; max-width: 100%; }
+:where(.home26) img { display: block; max-width: 100%; height: auto; }
 :where(.home26) :focus-visible { outline: 2px solid var(--focus); outline-offset: 5px; }
 :where(.home26) ::selection { background: var(--accent); color: var(--accent-ink); }
 .h26-shell { width: min(calc(100% - var(--gutter) * 2), 1440px); margin-inline: auto; }
@@ -113,6 +113,7 @@
 .h26-detail-top { padding-top: 20px; }
 .h26-detail-hero { width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; margin-top: clamp(20px, 3vw, 40px); background: var(--surface); }
 .h26-detail-hero--wide { aspect-ratio: 16 / 7; }
+.h26-detail-hero--small { width: auto; max-width: min(100%, 560px); max-height: 560px; aspect-ratio: auto; object-fit: contain; }
 .h26-detail-body { display: grid; grid-template-columns: 1.4fr 1fr; gap: clamp(24px, 6vw, 90px); align-items: start; }
 :where(.home26) .h26-detail-headline { font-size: clamp(1.6rem, 3vw, 2.6rem); line-height: 1.08; margin-bottom: 22px; max-width: 22ch; }
 .h26-detail-text p { color: var(--muted); }
@@ -121,10 +122,28 @@
 .h26-spec-list li { font-size: 1rem; font-weight: 400; }
 .h26-detail-gallery { padding-bottom: clamp(60px, 8vw, 116px); }
 .h26-detail-gallery h3 { font-size: 1.2rem; margin-bottom: 16px; }
-.h26-gallery { display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(17px, 2vw, 32px); }
-.h26-gallery-item { display: block; border: 0; padding: 0; margin: 0; background: var(--surface); cursor: zoom-in; }
-.h26-gallery-item img { width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; transition: opacity .2s; }
+/* Gallery: the column count follows the number of photos, so the last row is never a lone tile.
+   1: one large tile. 2, 4: two columns. 3, 6: three. 5: three, the first tile spans two.
+   7: four, the first spans two. 8: four. Phones and tablets use two columns (see the media queries). */
+.h26-gallery { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(17px, 2vw, 32px); }
+.h26-gallery-item { position: relative; display: block; aspect-ratio: 4 / 3; overflow: hidden; border: 0; padding: 0; margin: 0; background: var(--surface); cursor: zoom-in; }
+.h26-gallery-item img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: opacity .2s; }
 .h26-gallery-item:hover img { opacity: .9; }
+.h26-gallery[data-count="1"] { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+.h26-gallery:is([data-count="2"], [data-count="4"]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.h26-gallery:is([data-count="1"], [data-count="2"], [data-count="4"]) .h26-gallery-item { aspect-ratio: 3 / 2; }
+.h26-gallery:is([data-count="7"], [data-count="8"]) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.h26-gallery:is([data-count="5"], [data-count="7"]) .h26-gallery-item:first-child { grid-column: span 2; aspect-ratio: auto; }
+@media (max-width: 979px) {
+  .h26-gallery:is([data-count="7"], [data-count="8"]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .h26-gallery[data-count="7"] .h26-gallery-item:first-child { aspect-ratio: 16 / 9; }
+}
+@media (max-width: 760px) {
+  .h26-gallery:not([data-count="1"]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .h26-gallery[data-count="1"] { grid-template-columns: minmax(0, 1fr); }
+  .h26-gallery:is([data-count="3"], [data-count="5"], [data-count="7"]) .h26-gallery-item:first-child { grid-column: 1 / -1; aspect-ratio: 16 / 9; }
+  .h26-gallery:is([data-count="2"], [data-count="4"]) .h26-gallery-item { aspect-ratio: 4 / 3; }
+}
 
 .h26-team { display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(28px, 3vw, 48px) clamp(17px, 2vw, 32px); }
 .h26-person { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
@@ -169,7 +188,7 @@
   .h26-page-head, .h26-detail-body, .h26-about-intro, .h26-contact-page { grid-template-columns: 1fr; }
   .h26-page-head { gap: 16px; }
   .h26-page-head > p { justify-self: start; }
-  .h26-project-list, .h26-gallery, .h26-team { grid-template-columns: 1fr 1fr; }
+  .h26-project-list, .h26-team { grid-template-columns: 1fr 1fr; }
   .h26-project-list .h26-project:first-child { grid-column: auto; }
   .h26-project-list .h26-project:first-child img { aspect-ratio: 4 / 3; }
   
@@ -292,6 +311,14 @@ html:has(.lightbox[open]) { overflow:hidden; }
 .h26-detail-text { max-width: 68ch; }
 .h26-detail-text p { font-size: 1.05rem; }
 .h26-detail-body aside .h26-facts { margin-top: var(--space-2); }
+/* Projects without text yet: one row of facts instead of an empty text column. */
+.h26-detail-body--compact { display: block; padding-block: var(--section-y-s); }
+.h26-facts--row { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); column-gap: var(--grid-gap); border-top: 1px solid var(--rule); }
+.h26-facts--row > div, .h26-facts--row > div:first-child { border-top: 0; }
+.h26-detail-body--compact .h26-text-link { margin-top: var(--space-4); }
+.h26-detail-body--compact + .h26-section { padding-top: 0; }
+.h26-page-head + .h26-detail-body--compact .h26-facts--row { border-top: 0; }
+.h26-page-head + .h26-detail-body--compact { padding-top: var(--space-5); }
 .detail-quote { margin-bottom: 0; }
 /* Lists sit on the same edge as the headings beside them. */
 .h26-build-layout .h26-build-list a { padding: var(--space-2) 0; transition: color .15s ease-out; }
