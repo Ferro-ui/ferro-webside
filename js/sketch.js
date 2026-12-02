@@ -174,8 +174,12 @@ ferroSketchLink.whenReady(linked => {
     };
   }
   let measurements=false; const showAxes=false;
+  // A person and a vehicle on the 3D scene give the size; phones leave the vehicle out to keep the picture calm.
+  let scaleFigures=true; const narrow=matchMedia('(max-width:600px)');
 
   find('[data-measurements]').onclick=()=>{measurements=!measurements;render();};
+  find('[data-figures]').onclick=()=>{scaleFigures=!scaleFigures;render();};
+  narrow.addEventListener('change',()=>render());
   field('cold').checked=state.cold;
   field('cold').onchange=e=>{state.cold=e.target.checked;update();};
   for(const name of ['wall','cover']) {
@@ -481,6 +485,8 @@ ferroSketchLink.whenReady(linked => {
     }
     find('[data-measurements]').hidden=layer!=='shell';
     find('[data-measurements]').setAttribute('aria-pressed',measurements);
+    find('[data-figures]').hidden=layer!=='shell';
+    find('[data-figures]').setAttribute('aria-pressed',scaleFigures);
     find('[data-total]').textContent=fmt.format(ferroMassing.enclosedArea(state))+' m²';
     rows.forEach(({range,output,select},i)=>{
       const z=zones[i];output.textContent=zoneArea(z);
@@ -557,7 +563,7 @@ ferroSketchLink.whenReady(linked => {
     const focusKey=drawing.contains(document.activeElement)?document.activeElement.dataset.key:'';
     drawingModel={...state,figureDraft:preview,activeFigure,measurements,showAxes,zoneGeometry,roomPath,section,layer,level,tilt,selected,placed:openingLayout.placed,elevationWall:field('elevation').value,zones:zones.map((z,i)=>({...z,color:colors[i]}))};
     drawnInset=levelInset();
-    projection=drawFerroSketch(drawing,{...drawingModel,scene:true,rightInset:drawnInset,selection:sel,hit:hitSize(),dragging:drag?.kind==='opening' && drag.moved?drag.wall:''},view,angle,true);
+    projection=drawFerroSketch(drawing,{...drawingModel,scene:true,scaleFigures,scaleVehicle:scaleFigures && !narrow.matches,rightInset:drawnInset,selection:sel,hit:hitSize(),dragging:drag?.kind==='opening' && drag.moved?drag.wall:''},view,angle,true);
     drawing.classList.toggle('placing',!!placing);
     if(focusKey) drawing.querySelector('[data-key="'+focusKey+'"]')?.focus({preventScroll:true});
     fillInspector();

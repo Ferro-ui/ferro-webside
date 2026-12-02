@@ -69,13 +69,43 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
   // offset outward past any wing, terrace or balcony on that wall.
   const groundDims=interactive && rendered;
   const sx=nearX?1:-1, sy=nearY?1:-1;
-  const reach=side=>Math.max(0,...parts.filter(b=>b.side===side).map(b=>side.startsWith('side')?b.d:b.w));
+  // Scale figures on the live scene: a person by a door, and a vehicle in front of the widest gate on a visible wall.
+  const nearWalls=[nearX?'back':'front',nearY?'sideA':'sideB'];
+  const ground=(side,t,out)=>({front:[-out,t],back:[length+out,t],sideA:[t,width+out],sideB:[t,-out]})[side];
+  let person=null, vehicle=null;
+  if(scene && model.scaleFigures) {
+    const door=nearWalls.map(w=>placed.find(o=>o.type==='door' && o.wall===w)).find(Boolean);
+    if(door) {
+      const span=door.wall.startsWith('side')?length:width, t=door.end+.9<=span?door.end+.9:door.start-.9;
+      person=ground(door.wall,t,1.4);
+    } else person=[nearX+sx*1.06,nearY+sy*1.06];
+    const gate=model.scaleVehicle && placed.filter(o=>o.type==='gate' && nearWalls.includes(o.wall)).sort((a,b)=>(b.end-b.start)-(a.end-a.start))[0];
+    if(gate) {
+      // Local parts: [from wall, to wall, half width, bottom, top, colour]; the cab faces the gate, 1.6 m clear of the wall.
+      const truck=gate.top-gate.bottom>=3.4 && gate.end-gate.start>=3;
+      const pieces=truck?[[1.6,3.6,1.17,.55,2.75,'#3f6c9f'],[3.8,10,1.25,.95,3.6,'#eef1f4']]:[[1.6,2.5,1,.5,1.35,'#3f6c9f'],[2.5,6.8,1,.45,2.3,'#eef1f4']];
+      const centre=(gate.start+gate.end)/2, long=gate.wall.startsWith('side');
+      // A terrace or wing in front of the gate pushes the vehicle out past it.
+      const clear=Math.max(0,...parts.filter(b=>b.side===gate.wall && (long?b.x<gate.end && b.x+b.w>gate.start:b.y<gate.end && b.y+b.d>gate.start)).map(b=>long?b.d:b.w));
+      const boxes=pieces.map(([a0,a1,half,z0,z1,color])=>{
+        const [x0,y0]=ground(gate.wall,centre-half,a0+clear),[x1,y1]=ground(gate.wall,centre+half,a1+clear);
+        return [Math.min(x0,x1),Math.min(y0,y1),z0,Math.max(x0,x1),Math.max(y0,y1),z1,color];
+      });
+      vehicle={wall:gate.wall,depth:(truck?10:6.8)+clear,boxes,centre:ground(gate.wall,centre,(truck?5.8:4.2)+clear),
+        wheels:(truck?[2.6,7.7,8.9]:[2.3,5.9]).map(a=>ground(gate.wall,centre,a+clear)),half:truck?1.25:1};
+    }
+  }
   const gap=Math.max(1.8,.05*Math.max(length,width));
+  const reach=side=>Math.max(0,...parts.filter(b=>b.side===side).map(b=>side.startsWith('side')?b.d:b.w));
+  // Each line stays outside the parts on its wall and outside a vehicle parked in front of it.
+  const offset=side=>Math.max(gap+reach(side),vehicle?.wall===side?vehicle.depth+.6:0);
   const farY=width-nearY;
-  const dimY=nearY+sy*(gap+reach(nearY?'sideA':'sideB'));
-  const dimX=nearX+sx*(gap+reach(nearX?'back':'front'));
+  const dimY=nearY+sy*offset(nearY?'sideA':'sideB');
+  const dimX=nearX+sx*offset(nearX?'back':'front');
   const heightY=farY-sy*(1.6+reach(nearY?'sideB':'sideA'));
   if(groundDims) corners.push(project(0,dimY,0),project(length,dimY,0),project(dimX,0,0),project(dimX,width,0),project(nearX,heightY,0),project(nearX,heightY,height));
+  if(vehicle) for(const [x0,y0,,x1,y1,z1] of vehicle.boxes) for(const x of [x0,x1]) for(const y of [y0,y1]) corners.push(project(x,y,0),project(x,y,z1));
+  if(person) corners.push(project(...person,0),project(...person,1.8));
   const xs = corners.map(p=>p[0]), ys = corners.map(p=>p[1]);
   const left = Math.min(...xs), right = Math.max(...xs), high = Math.min(...ys), low = Math.max(...ys);
   // Room kept free on the right for overlaid controls (the level buttons on the open model), in sheet units.
@@ -800,6 +830,37 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
     away={length:unit(p(0,nearY),p(0,dimY)),width:unit(p(nearX,0),p(dimX,0)),height:[side,0]};
   }
   if(!plan) parts.filter(inFront).forEach(drawPart);
+  if(person || vehicle) {
+    const first=art.childNodes.length, kz=Math.sqrt(1-tilt*tilt), s=Math.sin(angle), c=Math.cos(angle);
+    const depth=([x,y])=>x*s+y*c;
+    const box=(x0,y0,z0,x1,y1,z1,color)=>{
+      const X=s>=0?x1:x0,Y=c>=0?y1:y0,edge=tone(color,.55);
+      face([p(x0,y0,z1),p(x1,y0,z1),p(x1,y1,z1),p(x0,y1,z1)],tone(color,lit(0,0,1)),edge,.6);
+      face([p(X,y0,z0),p(X,y1,z0),p(X,y1,z1),p(X,y0,z1)],tone(color,lit(s>=0?1:-1,0,0)),edge,.6);
+      face([p(x0,Y,z0),p(x1,Y,z0),p(x1,Y,z1),p(x0,Y,z1)],tone(color,lit(0,c>=0?1:-1,0)),edge,.6);
+    };
+    const drawVehicle=()=>{
+      const prints=vehicle.boxes.flatMap(([x0,y0,,x1,y1])=>[[x0,y0,1],[x1,y0,1],[x1,y1,1],[x0,y1,1]]);
+      groundShadow(prints,.16);
+      vehicle.boxes.slice().sort((a,b)=>depth([(a[0]+a[3])/2,(a[1]+a[4])/2])-depth([(b[0]+b[3])/2,(b[1]+b[4])/2])).forEach(b=>box(...b));
+      // Wheels show on the long side that faces the camera.
+      const alongX=!vehicle.wall.startsWith('side');
+      for(const [x,y] of vehicle.wheels) {
+        const [cx,cy]=alongX?p(x,y+(c>=0?1:-1)*vehicle.half,.5):p(x+(s>=0?1:-1)*vehicle.half,y,.5);
+        element('ellipse',{cx,cy,rx:.44*scale*Math.abs(alongX?c:s)+1.5,ry:.46*scale*kz,fill:'#1b2533'});
+      }
+    };
+    const drawPerson=()=>{
+      const [bx,by]=p(...person),h=1.8*scale*kz,w=h*.3,fill='#1f3354';
+      element('ellipse',{cx:bx,cy:by,rx:w*.7,ry:w*.22,fill:'#1d3250',opacity:.25});
+      element('circle',{cx:bx,cy:by-h*.9,r:h*.1,fill});
+      element('rect',{x:bx-w/2,y:by-h*.78,width:w,height:h*.42,rx:w*.3,fill});
+      element('rect',{x:bx-w*.32,y:by-h*.4,width:w*.64,height:h*.4,rx:1,fill});
+    };
+    const order=[...(vehicle?[[depth(vehicle.centre),drawVehicle]]:[]),...(person?[[depth(person),drawPerson]]:[])].sort((a,b)=>a[0]-b[0]);
+    for(const [,draw] of order) draw();
+    for(const node of [...art.childNodes].slice(first)) node.setAttribute('pointer-events','none');
+  }
   if(dimensioned) drawingAnnotations();
   if(studio && layer==='steel' && !model.framePreview) axes(false);
   if(plan && model.showAxes) axes(true);
