@@ -54,6 +54,7 @@ ferroSketchLink.whenReady(linked => {
       // Older sketches marked automatic building-type suggestions with customOpenings:false; only manual openings are kept.
       state.openings=saved.customOpenings===false?[]:ferroOpenings.restore(saved,state);
       state.cold=saved.cold===true;
+      for(const kind of ['wall','roof']) if(ferroColors.valid(kind,saved[kind+'Color'])) state[kind+'Color']=saved[kind+'Color'];
       if (Array.isArray(saved.scope)) state.scope=scopeInputs.map(input=>input.value).filter(value=>saved.scope.includes(value));
       for (const name of noteFields) if (typeof saved[name]==='string') state[name]=saved[name].slice(0,500);
       if (Array.isArray(saved.zones) && saved.zones.length>=1 && saved.zones.length<=5 &&
@@ -97,6 +98,9 @@ ferroSketchLink.whenReady(linked => {
       ...(state.roof==='gable'?['Fra raft til møne · '+fmt.format(ferroRooms.ridgeRise(state))+' m']:[]),
       'Forespørsel: '+(state.scope.join(', ') || 'Avklares'),
       (state.cold?'Uisolert':'Isolert')+' bygg · '+selectedText('wall')+' · '+selectedText('cover'),
+      // A colour is mentioned only when the visitor picked one; the default is just how the sketch is painted.
+      ...(state.wallColor?['Farge vegg · '+ferroColors.name('wall',state.wallColor)]:[]),
+      ...(state.roofColor?['Farge tak · '+ferroColors.name('roof',state.roofColor)]:[]),
       ...state.openings.map(g=>ferroOpenings.types[g.type]+' · '+g.count+' stk. · '+fmt.format(g.width)+' × '+fmt.format(g.height)+' m · '+ferroOpenings.walls[g.wall]+
         (Number.isFinite(g.x)?' · '+fmt.format(Math.round(ferroOpenings.fromLeft(state,g.wall,g.x,g.width)*100)/100)+' m fra venstre hjørne':'')+
         (Number.isFinite(g.sill)?' · brystning '+fmt.format(g.sill)+' m':'')),
@@ -176,6 +180,11 @@ ferroSketchLink.whenReady(linked => {
   field('cold').onchange=e=>{state.cold=e.target.checked;update();};
   for(const name of ['wall','cover']) {
     field(name).value=state[name];field(name).onchange=e=>{state[name]=e.target.value;view='volume';layer='shell';update();};
+  }
+  for(const kind of ['wall','roof']) for(const input of root.querySelectorAll('[name='+kind+'Color]')) {
+    input.nextElementSibling.style.setProperty('--swatch',ferroColors.hex(kind,input.value));
+    input.checked=input.value===state[kind+'Color'];
+    input.onchange=()=>{state[kind+'Color']=input.value;view='volume';layer='shell';update();};
   }
   function buildRoomEditor() {
     const z=state.zones[selected];

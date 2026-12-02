@@ -358,3 +358,15 @@
 /* Primary buttons and the buttons in step 3 use the site's button type; the toolbar keeps the condensed face of the drawing sheet. */
 .sketch .step-next,.sketch .sketch-actions .send-button,.sketch .sketch-start button,.sketch .review-send .sketch-actions :is(a,button){font:600 .875rem/1 "Helvetica Neue",Helvetica,Arial,sans-serif;letter-spacing:0;min-height:48px;padding:10px 17px}
 @media(max-width:1000px){.sketch-toolbar .rotate-label{display:none}}
+
+/* Colour swatches for walls and roof: round chips over visually hidden radio inputs. */
+.sketch-swatches{border:0;margin:12px 0 0;padding:0;min-width:0}
+.sketch-swatches legend{font:600 .83rem/1.4 Arial,sans-serif;color:#193451;padding:0;margin-bottom:4px}
+.sketch-swatches div{display:flex;flex-wrap:wrap;gap:4px}
+.sketch-swatches label{position:relative;display:grid;place-items:center;width:38px;height:38px;cursor:pointer}
+.sketch-swatches input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.sketch-swatches .swatch{width:30px;height:30px;border-radius:50%;background:var(--swatch);border:3px solid #fff;box-shadow:0 0 0 1px #9bacba}
+.sketch-swatches input:checked+.swatch{box-shadow:0 0 0 2px #193451}
+.sketch-swatches input:focus-visible+.swatch{outline:2px solid #346ea7;outline-offset:2px}
+.sketch-swatches .swatch-name{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
+@media(pointer:coarse){.sketch-swatches label{width:44px;height:44px}}
