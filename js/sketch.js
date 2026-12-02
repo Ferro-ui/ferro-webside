@@ -54,7 +54,8 @@ ferroSketchLink.whenReady(linked => {
       // Older sketches marked automatic building-type suggestions with customOpenings:false; only manual openings are kept.
       state.openings=saved.customOpenings===false?[]:ferroOpenings.restore(saved,state);
       state.cold=saved.cold===true;
-      for(const kind of ['wall','roof']) if(ferroColors.valid(kind,saved[kind+'Color'])) state[kind+'Color']=saved[kind+'Color'];
+      // A roof colour is offered only for sandwich panel roofs.
+      for(const kind of ['wall','roof']) if(ferroColors.valid(kind,saved[kind+'Color']) && (kind==='wall' || state.cover==='sandwich')) state[kind+'Color']=saved[kind+'Color'];
       if (Array.isArray(saved.scope)) state.scope=scopeInputs.map(input=>input.value).filter(value=>saved.scope.includes(value));
       for (const name of noteFields) if (typeof saved[name]==='string') state[name]=saved[name].slice(0,500);
       if (Array.isArray(saved.zones) && saved.zones.length>=1 && saved.zones.length<=5 &&
@@ -491,6 +492,12 @@ ferroSketchLink.whenReady(linked => {
     find('[data-measurements]').hidden=layer!=='shell';
     find('[data-measurements]').setAttribute('aria-pressed',measurements);
     find('[data-figures]').hidden=!['shell','steel'].includes(layer);
+    // Only sandwich panel roofs come in a choice of colour; any other cover drops a picked roof colour.
+    find('[data-roof-colour]').hidden=state.cover!=='sandwich';
+    if(state.cover!=='sandwich' && state.roofColor) {
+      delete state.roofColor;
+      for(const input of root.querySelectorAll('[name=roofColor]')) input.checked=false;
+    }
     find('[data-figures]').setAttribute('aria-pressed',scaleFigures);
     find('[data-total]').textContent=fmt.format(ferroMassing.enclosedArea(state))+' m²';
     rows.forEach(({range,output,select},i)=>{
