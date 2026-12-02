@@ -231,6 +231,23 @@
     window.scrollTo({ top: 0, behavior: 'instant' });
   }
 
+  /* Back and forward return to where the visitor was on that screen.
+     Each history entry gets a key in history.state; an entry that already has one is being revisited. */
+  var savedScroll = {}, restoreY = null, entryKey = null, nextKey = Date.now();
+  if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+  function stampEntry() {
+    if (history.state && history.state.ferroKey) return false;
+    history.replaceState({ ferroKey: nextKey++ }, '');
+    return true;
+  }
+  function onHashChange() {
+    if (entryKey != null) savedScroll[entryKey] = window.scrollY;
+    var fresh = stampEntry();
+    entryKey = history.state.ferroKey;
+    restoreY = fresh ? null : (savedScroll[entryKey] != null ? savedScroll[entryKey] : null);
+    applyHash();
+  }
+
   const homeTitle = document.title;
   var routeInitialized = false;
   function setPage(page, detail) {
@@ -241,7 +258,9 @@
     document.title = page === 'home' ? homeTitle : (state.detail != null ? ferroProjects[state.detail].title : $('.screen.is-active').dataset.screenLabel) + ' | Ferro Stålentreprenør';
     if (routeInitialized) $('#innhold').focus({preventScroll:true});
     routeInitialized = true;
-    scrollTop();
+    var y = restoreY; restoreY = null;
+    if (y != null) window.scrollTo({ top: y, behavior: 'instant' });
+    else scrollTop();
   }
   function applyHash() {
     var hash = location.hash.slice(1).toLowerCase();
@@ -281,7 +300,7 @@
     $('#innhold').focus();
   });
   initLogoIntro();
-  window.addEventListener('hashchange', applyHash);
+  window.addEventListener('hashchange', onHashChange);
   // A link to the screen you are already on fires no hashchange; render it again so it opens at the top.
   document.addEventListener('click', function (event) {
     var link = event.target.closest('a[href^="#"]');
@@ -290,6 +309,7 @@
       applyHash();
     }
   });
+  stampEntry(); entryKey = history.state.ferroKey;
   applyHash();           // sets initial screen from the URL hash
 
 })();
