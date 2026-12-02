@@ -168,12 +168,22 @@
   .h26-gallery:is([data-count="2"], [data-count="4"]) .h26-gallery-item { aspect-ratio: 4 / 3; }
 }
 
-.h26-team { display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(28px, 3vw, 48px) clamp(17px, 2vw, 32px); }
+.h26-team { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(28px, 3vw, 48px) clamp(17px, 2vw, 32px); }
 .h26-person { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
 .h26-person img { width: 100%; height: auto; aspect-ratio: 4 / 5; object-fit: cover; object-position: center top; background: var(--paper); }
+/* The portraits differ in colour and crop; greyscale makes them read as one set. */
+.h26-person img { filter: grayscale(1) contrast(1.05); }
 .h26-person h3 { font-size: var(--fs-title); margin: 14px 0 2px; }
 .h26-person p { color: var(--muted); margin-bottom: 4px; }
 .h26-person .h26-text-link { min-height: 36px; overflow-wrap: anywhere; }
+@media (min-width: 761px) and (max-width: 979px) { .h26-team { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* Phones: a compact contact row per person instead of a full-width face. */
+@media (max-width: 490px) {
+  .h26-person { display: grid; grid-template-columns: 112px 1fr; column-gap: var(--space-4); align-items: start; align-content: start; }
+  .h26-person img { grid-row: 1 / span 4; }
+  .h26-person > :not(img) { grid-column: 2; }
+  .h26-person h3 { margin-top: 0; }
+}
 .h26-team-join { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 24px; margin-top: 40px; padding-top: 18px; border-top: 1px solid var(--surface-rule); }
 
 .h26-contact-page { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(24px, 7vw, 100px); align-items: start; }
