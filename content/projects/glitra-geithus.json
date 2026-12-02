@@ -7,13 +7,18 @@
   "sted": "Geithus",
   "lead": "Elementbygg kledd med trepanel.",
   "headline": "",
-  "hero": "",
-  "heroAlt": "",
+  "hero": "assets/photos/prosjekter/glitra-geithus/vaskehall.webp",
+  "heroAlt": "Vaskehallen for Glitra på Geithus, kledd med trepanel og med rosa porter",
   "body": [],
   "specs": [],
   "client": "",
   "byggetid": "",
-  "facts": [],
+  "facts": [
+    {
+      "label": "Ferdig",
+      "value": "2026"
+    }
+  ],
   "gallery": [],
   "quote": {
     "text": "",

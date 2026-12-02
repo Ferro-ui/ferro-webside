@@ -7,14 +7,25 @@
   "sted": "Herøya",
   "lead": "Vaskehall i Hydrovegen 55.",
   "headline": "",
-  "hero": "assets/photos/2024/09/image5.webp",
-  "heroAlt": "Vaskehall for Alltidrenbil i Herøya",
-  "body": [],
+  "hero": "assets/photos/prosjekter/hydrovegen-55/vaskehall.webp",
+  "heroAlt": "Vaskehallen i Hydrovegen 55 på Herøya med grå sandwichelementer og oransje felt",
+  "body": [
+    "Alltidrenbil Norge AS fikk en ny vaskehall i Hydrovegen 55 på Herøya. Vi leverte vaskehallen som totalentreprise og bygde fra november 2021 til januar 2022."
+  ],
   "specs": [],
-  "client": "",
-  "byggetid": "",
-  "facts": [],
-  "gallery": [],
+  "client": "Alltidrenbil Norge AS",
+  "byggetid": "November 2021 – januar 2022",
+  "facts": [
+    {
+      "label": "Entreprise",
+      "value": "Totalentreprise"
+    }
+  ],
+  "gallery": [
+    "assets/photos/prosjekter/hydrovegen-55/vaskehall-apning.webp",
+    "assets/photos/prosjekter/hydrovegen-55/fasade-skilt.webp",
+    "assets/photos/2024/09/image5.webp"
+  ],
   "quote": {
     "text": "",
     "name": "",
