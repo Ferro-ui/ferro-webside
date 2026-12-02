@@ -355,3 +355,5 @@
 .sketch-linked-note{margin:0 0 12px;padding:8px 12px;border:1px solid #9cc3a6;background:#f1f7f2;color:#1c3352;font-size:.9rem}
 [data-theme=dark] .sketch-linked-note{background:#1d2a22;color:#e6efe8;border-color:#4d7a5a}
 [data-sent-note]{margin-top:8px}
+/* Primary buttons and the buttons in step 3 use the site's button type; the toolbar keeps the condensed face of the drawing sheet. */
+.sketch .step-next,.sketch .sketch-actions .send-button,.sketch .sketch-start button,.sketch .review-send .sketch-actions :is(a,button){font:600 .875rem/1 "Helvetica Neue",Helvetica,Arial,sans-serif;letter-spacing:0;min-height:48px;padding:10px 17px}
