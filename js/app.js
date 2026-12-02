@@ -128,14 +128,23 @@
       '<h3>'+esc(project.title)+'</h3><p>'+esc(project.lead)+'</p></a>';
   }
 
+  function row(project) {
+    return '<a class="h26-project-row" href="#prosjekt/'+project.slug+'"><span class="h26-row-title">'+esc(project.title)+'</span>'+
+      '<span class="h26-row-meta">'+esc(project.sted)+' · '+esc(projectCategories[project.category])+'</span><span class="h26-row-lead">'+esc(project.lead)+'</span></a>';
+  }
+
   function renderGrid() {
     const terms=$('#project-search').value.trim().toLocaleLowerCase('nb').split(/\s+/);
     const projects=ferroProjects.filter(p=>{
       const text=[p.title,p.sted,p.client,p.lead,projectCategories[p.category],p.slug.replaceAll('-',' ')].join(' ').toLocaleLowerCase('nb');
       return (!category || p.category===category) && terms.every(term=>text.includes(term));
     });
-    $('[data-proj-grid]').innerHTML=projects.map(card).join('');
-    $('[data-result-count]').textContent=projects.length ? projects.length+(projects.length===1?' prosjekt':' prosjekter') : 'Ingen treff. Prøv en annen kategori eller et annet søk.';
+    // Projects with a photo fill the card grid; the rest follow as one list below it, so no row is ragged.
+    const withPhoto=projects.filter(p=>p.hero), without=projects.filter(p=>!p.hero);
+    const rows=without.length ? '<div class="h26-project-rows">'+(withPhoto.length?'<h3 class="h26-rows-title">Flere prosjekter</h3>':'')+without.map(row).join('')+'</div>' : '';
+    $('[data-proj-grid]').innerHTML=projects.length ? withPhoto.map(card).join('')+rows
+      : '<p class="h26-empty">Ingen prosjekter passer til søket. <a href="#prosjekter" data-reset-search>Vis alle prosjekter</a></p>';
+    $('[data-result-count]').textContent=projects.length+(projects.length===1?' prosjekt':' prosjekter');
     $all('[data-category]').forEach(link=>link.setAttribute('aria-current',link.dataset.category===category?'true':'false'));
   }
 
@@ -183,6 +192,13 @@
 
   let category='';
   $('#project-search').addEventListener('input',renderGrid);
+  $('[data-proj-grid]').addEventListener('click',e=>{
+    if(!e.target.closest('[data-reset-search]')) return;
+    e.preventDefault();
+    $('#project-search').value='';
+    if(location.hash!=='#prosjekter') location.hash='#prosjekter';
+    else {category='';renderGrid();}
+  });
   const nav=$('#ferro-menu'),menuToggle=$('[data-menu-toggle]');
   function setMenuLabel(open){menuToggle.textContent=open?'Lukk ✕':'Meny ☰';}
   function closeMenu(){nav.classList.remove('menu-open');menuToggle.setAttribute('aria-expanded','false');setMenuLabel(false);}

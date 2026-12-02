@@ -120,6 +120,18 @@
 .h26-project-list .h26-project h3 { font-size: var(--fs-title); }
 .h26-project-link:hover h3, .h26-project-link:focus-visible h3 { text-decoration: underline; }
 .h26-project-link:hover img, .h26-project-link:focus-visible img { opacity: .9; }
+/* Projects without a photo: a list under the cards. */
+.h26-project-rows { grid-column: 1 / -1; border-top: 2px solid var(--ink); }
+.h26-rows-title { font-size: var(--fs-meta); font-weight: 600; padding-block: var(--space-3); letter-spacing: 0; }
+.h26-project-row { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr) minmax(0, 1.6fr); gap: var(--space-2) var(--grid-gap); align-items: baseline; min-height: 56px; padding-block: var(--space-3); border-bottom: 1px solid var(--rule); text-decoration: none; }
+.h26-rows-title + .h26-project-row { border-top: 1px solid var(--rule); }
+.h26-row-title { font-weight: 600; font-size: var(--fs-title); letter-spacing: -.02em; }
+.h26-row-meta { font-size: var(--fs-meta); font-weight: 600; }
+.h26-row-lead { color: var(--muted); }
+.h26-project-row:hover .h26-row-title, .h26-project-row:focus-visible .h26-row-title { text-decoration: underline; }
+.h26-empty { grid-column: 1 / -1; padding-block: var(--space-7); }
+.h26-empty a { font-weight: 600; }
+@media (max-width: 760px) { .h26-project-row { grid-template-columns: 1fr; } }
 
 .h26-detail-top { padding-top: 20px; }
 .h26-detail-hero { width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; margin-top: clamp(20px, 3vw, 40px); background: var(--surface); }
