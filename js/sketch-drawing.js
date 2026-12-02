@@ -2,12 +2,26 @@
 function drawFerroSketch(drawing, model, view, angle, interactive=false) {
   const {length, width, height, roof, elevationWall, placed, zones} = model;
   const studio=view==='volume';
-  const outlineView=view==='facade' || (studio && ['drawing','shell'].includes(model.layer));
-  const dimensioned=studio && outlineView && (model.layer==='drawing' || model.measurements);
-  const moduleWidth=1.1; // Sketch spacing of the sandwich panel seams.
-  const prefix=interactive?'ferro-live':'ferro-sheet-'+model.level;
-  const finish={gable:'#e6edf6',side:'#f7f9fc',glass:'#d6ebf8',shutter:'#e4e8eb','roof-lit':'#fafbfd','roof-shade':'#e9eef4',seam:'#93a7ba'};
   const {layer,level,wall,cover,tilt}=model;
+  // The outside of the 3D model is shaded like a rendering; facades and the drawing sheet stay line drawings.
+  const rendered=studio && layer==='shell', scene=rendered && model.scene===true;
+  const outlineView=view==='facade' || (studio && layer==='drawing');
+  const dimensioned=studio && (layer==='drawing' || (layer==='shell' && model.measurements));
+  const moduleWidth=1.1; // Sketch spacing of the sandwich panel seams.
+  const prefix=interactive?'ferro-live':model.framePreview?'ferro-preview':'ferro-sheet-'+model.level;
+  const finish={gable:'#e6edf6',side:'#f7f9fc',glass:'#d6ebf8',shutter:'#e4e8eb','roof-lit':'#fafbfd','roof-shade':'#e9eef4',seam:'#93a7ba'};
+  const wallHex=ferroColors.hex('wall',model.wallColor), roofHex=ferroColors.hex('roof',model.roofColor);
+  function tone(hex,k) {
+    const n=parseInt(hex.slice(1),16),f=v=>Math.max(0,Math.min(255,Math.round(v*k)));
+    return 'rgb('+f(n>>16)+','+f(n>>8&255)+','+f(n&255)+')';
+  }
+  // The light is fixed to the camera (upper left, slightly in front), so every angle reads the same way.
+  const LV=[-.42,.52,.74];
+  function lit(nx,ny,nz) {
+    const c=Math.cos(angle),s=Math.sin(angle);
+    return .64+.42*Math.max(0,(nx*c-ny*s)*LV[0]+(nx*s+ny*c)*LV[1]+nz*LV[2]);
+  }
+  const wallLight={front:lit(-1,0,0),back:lit(1,0,0),sideA:lit(0,1,0),sideB:lit(0,-1,0)};
   const plan = view === 'plan', elevation = view === 'facade';
   const nearX = Math.sin(angle) >= 0 ? length : 0;
   const nearY = Math.cos(angle) >= 0 ? width : 0;
@@ -29,7 +43,7 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
       stroke=weight>=1.5?'#20395d':'#8996a6';
       weight=weight>=1.5?weight*.73:weight*.62;
     }
-    element('line', {x1:a[0], y1:a[1], x2:b[0], y2:b[1], stroke, 'stroke-width':weight, 'stroke-dasharray':dash});
+    return element('line', {x1:a[0], y1:a[1], x2:b[0], y2:b[1], stroke, 'stroke-width':weight, 'stroke-dasharray':dash});
   }
   function face(points, fill, stroke = '#b9cbd1', weight = 1) {
     if(outlineView && stroke!=='none') stroke='#354457';
@@ -61,8 +75,40 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
     return [ox+u*scale,oy+v*scale];
   }
   const defs=element('defs',{});
+  function define(tag,attrs,children=[]) {
+    const node=element(tag,attrs);
+    for(const [childTag,childAttrs] of children) node.append(element(childTag,childAttrs));
+    defs.append(node);
+  }
+  if(scene) {
+    define('filter',{id:prefix+'-blur',x:'-30%',y:'-30%',width:'160%',height:'160%'},[['feGaussianBlur',{stdDeviation:7}]]);
+    define('linearGradient',{id:prefix+'-sky',x1:0,y1:0,x2:0,y2:1},[['stop',{offset:0,'stop-color':'#dfecf9'}],['stop',{offset:.6,'stop-color':'#f6f9fd'}],['stop',{offset:1,'stop-color':'#fff'}]]);
+    define('radialGradient',{id:prefix+'-ground'},[['stop',{offset:0,'stop-color':'#d5dde6'}],['stop',{offset:.72,'stop-color':'#e4e9ef'}],['stop',{offset:1,'stop-color':'#e4e9ef','stop-opacity':0}]]);
+  }
   // Paint the sheet inside the SVG so the editor and PDF share the white ground.
-  element('rect',{width:720,height:440,fill:'#fff'});
+  element('rect',{width:720,height:440,fill:scene?'url(#'+prefix+'-sky)':'#fff'});
+  function hull(points) {
+    points=points.slice().sort((a,b)=>a[0]-b[0] || a[1]-b[1]);
+    const cross=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]),lower=[],upper=[];
+    for(const q of points){while(lower.length>1 && cross(lower[lower.length-2],lower[lower.length-1],q)<=0) lower.pop();lower.push(q);}
+    for(const q of points.reverse()){while(upper.length>1 && cross(upper[upper.length-2],upper[upper.length-1],q)<=0) upper.pop();upper.push(q);}
+    return lower.slice(0,-1).concat(upper.slice(0,-1));
+  }
+  // Soft shadow on the ground: it falls to the right and away from the camera, away from the light.
+  function groundShadow(boxes,opacity) {
+    const c=Math.cos(angle),s=Math.sin(angle),sx=.62*c-.5*s,sy=-.62*s-.5*c,points=[];
+    for(const [x,y,h] of boxes) points.push(p(x,y),p(x+sx*h,y+sy*h));
+    const shade=face(hull(points),'#1d3250','none',0);
+    shade.setAttribute('opacity',opacity);shade.setAttribute('filter','url(#'+prefix+'-blur)');shade.setAttribute('pointer-events','none');
+  }
+  if(scene) {
+    const [cx,cy]=p(length/2,width/2);
+    element('ellipse',{cx,cy:cy+18,rx:352,ry:298*tilt,fill:'url(#'+prefix+'-ground)','pointer-events':'none'});
+    const points=[];
+    for(const x of [0,length]) for(const y of folds) points.push([x,y,top(y)],[x,y,0]);
+    for(const b of parts) if(b.type==='wing') for(const x of [b.x,b.x+b.w]) for(const y of [b.y,b.y+b.d]) points.push([x,y,b.top]);
+    groundShadow(points,.2);
+  }
   const {boxes,dividers}=model.zoneGeometry;
   function wallPoint(wall,t,z=0,out=0) {
     if(wall==='front' || wall==='back') return p(wall==='front'?-out:length+out,t,z);
@@ -130,14 +176,28 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
         if(key) hitArea([q(a,0),q(b,0)],key,name,{front:[-1,0],back:[1,0],sideA:[0,1],sideB:[0,-1]}[wall]);
         continue;
       }
-      const fill={window:finish.glass,door:'#263e5b',gate:finish.shutter}[type];
+      const k=wallLight[wall];
+      const fill=rendered?{window:tone('#8fb3d0',k+.12),door:tone('#3a4c64',k+.08),gate:tone('#c6cdd5',k)}[type]:{window:finish.glass,door:'#263e5b',gate:finish.shutter}[type];
       const inset=Math.min((b-a)*.065,(top-bottom)*.07,2.4/scale);
-      face([q(a,bottom),q(b,bottom),q(b,top),q(a,top)],'#1e3249','#adc0cf',1.1).dataset.opening=type;
+      face([q(a,bottom),q(b,bottom),q(b,top),q(a,top)],rendered?'#2b3a4f':'#1e3249',rendered?'#2b3a4f':'#adc0cf',1.1).dataset.opening=type;
       const l=a+inset,r=b-inset,sill=bottom+inset,head=top-inset;
       face([q(a,top),q(b,top),q(r,head),q(l,head)],'#233c57','none');
-      face([q(a,bottom),q(l,sill),q(l,head),q(a,top)],'#8095aa','none');
+      face([q(a,bottom),q(l,sill),q(l,head),q(a,top)],rendered?tone('#8095aa',k):'#8095aa','none');
       face([q(l,sill),q(r,sill),q(r,head),q(l,head)],fill,'none');
-      if(type==='gate') {
+      if(rendered && type==='gate') {
+        for(let i=1;i<8;i++) {const z=sill+(head-sill)*i/8;line(q(l,z),q(r,z),tone('#c6cdd5',k*.8),.9);}
+        // Tall gates get a row of small panes, as industrial sectional doors usually have.
+        if(top-bottom>=3) for(let j=0;j<3;j++) {
+          const u=l+(r-l)*(.12+j*.27),v=u+(r-l)*.22,lo=bottom+(top-bottom)*.62,hi=bottom+(top-bottom)*.77;
+          face([q(u,lo),q(v,lo),q(v,hi),q(u,hi)],tone('#8fb3d0',k+.1),'#2f3f55',.6);
+        }
+      } else if(rendered && type==='window') {
+        if((b-a)*scale>35) line(q((l+r)/2,sill),q((l+r)/2,head),'#2b3a4f',1.6);
+        const glint=face([q(l,head),q(l+(r-l)*.6,head),q(l,sill+(head-sill)*.2)],'#fff','none');
+        glint.setAttribute('opacity',.3);glint.setAttribute('pointer-events','none');
+      } else if(rendered) {
+        line(q(a+(b-a)*.66,top*.48),q(a+(b-a)*.85,top*.48),tone('#c6cdd5',k),2);
+      } else if(type==='gate') {
         for(let i=1;i<8;i++) {
           const z=sill+(head-sill)*i/8;
           line(q(l,z),q(r,z),'#657e94',.9);
@@ -206,7 +266,7 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
     const span=end?width:length;
     const profile=end?folds:[0,span];
     const head=end?top:()=>top(side==='sideA'?width:0);
-    const q=(t,z)=>wallPoint(side,t,z);
+    const q=(t,z)=>wallPoint(side,t,z),k=wallLight[side];
     // Clip the joints to the actual roof slope.
     const outline=[q(0,0),q(span,0),...profile.slice().reverse().map(t=>q(t,head(t)))];
     const id=prefix+'-cladding-'+side;
@@ -221,15 +281,25 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
       const t=i*increment;
       const point=(u,offset)=>horizontal?q(u,t+offset):q(t+offset,u);
       const lo=0,hi=horizontal?span:head(t);
-      const joint=face([point(lo,-bevel),point(hi,-bevel),point(hi,0),point(lo,0)],'#8497a6',finish.seam,.65);
+      const joint=rendered?face([point(lo,-bevel),point(hi,-bevel),point(hi,0),point(lo,0)],tone(wallHex,k*.8),tone(wallHex,k*.86),.65):
+        face([point(lo,-bevel),point(hi,-bevel),point(hi,0),point(lo,0)],'#8497a6',finish.seam,.65);
       joint.dataset.station=String(Math.round(t*1000));
       joints.append(joint);
     }
+    // Lying panels on a long wall meet at the frame lines, from the plinth up to the eave.
+    if(rendered && horizontal && !end) for(const t of stations.slice(1,-1)) line(q(t,plinth),q(t,head(t)),tone(wallHex,k*.78),1.1);
   }
+  // A grey plinth band at the foot of a wall; painted before the openings so gates and doors cut through it.
+  function plinthBand(side) {
+    const span=side.startsWith('side')?length:width,q=(t,z)=>wallPoint(side,t,z);
+    face([q(0,0),q(span,0),q(span,plinth),q(0,plinth)],tone('#8f98a3',wallLight[side]),'none');
+  }
+  const plinth=Math.min(.35,height*.08);
   function gable(x) {
-    face([p(x,0),p(x,width),...folds.slice().reverse().map(y=>p(x,y,top(y)))],finish.gable);
-    const side=x===0?'front':'back';
-    drawCladding(side);facadeBase(side);openings(side);
+    const side=x===0?'front':'back',k=wallLight[side];
+    const outline=[p(x,0),p(x,width),...folds.slice().reverse().map(y=>p(x,y,top(y)))];
+    if(rendered) face(outline,tone(wallHex,k),tone(wallHex,k*.7),.9); else face(outline,finish.gable);
+    drawCladding(side);if(rendered) plinthBand(side);facadeBase(side);openings(side);
   }
   const formatArea=new Intl.NumberFormat('nb-NO',{maximumFractionDigits:1});
   let roomOutline=null;
@@ -325,9 +395,10 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
     return [{...edge,end:Math.min(edge.end,lo)},{...edge,start:Math.max(edge.start,hi)}].filter(e=>e.end-e.start>1e-7);
   }
   function longWall(y) {
-    face([p(0,y),p(length,y),p(length,y,top(y)),p(0,y,top(y))],finish.side);
-    const sideWall=y===width?'sideA':'sideB';
-    drawCladding(sideWall);
+    const sideWall=y===width?'sideA':'sideB',k=wallLight[sideWall];
+    const outline=[p(0,y),p(length,y),p(length,y,top(y)),p(0,y,top(y))];
+    if(rendered) face(outline,tone(wallHex,k),tone(wallHex,k*.7),.9); else face(outline,finish.side);
+    drawCladding(sideWall);if(rendered) plinthBand(sideWall);
     facadeBase(sideWall);openings(sideWall);
   }
   function drawFigures(floor,z) {
@@ -399,19 +470,20 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
     if(wing){
       face(floor,'#c1d0d8',palette.edge);
       for(const i of visible){
-        const j=(i+1)%4;
-        const pane=face([floor[i],floor[j],cap[j],cap[i]],i%2?palette.wall:'#eef3f7',palette.edge);
+        const j=(i+1)%4, k=lit(...[[0,-1],[1,0],[0,1],[-1,0]][i],0);
+        const pane=face([floor[i],floor[j],cap[j],cap[i]],rendered?tone(wallHex,k):i%2?palette.wall:'#eef3f7',rendered?tone(wallHex,k*.7):palette.edge);
         if(open){pane.setAttribute('fill-opacity','.23');continue;}
-        if(wall==='horizontal') for(let z=moduleWidth;z<b.top;z+=moduleWidth) line(p(...ring[i],z),p(...ring[j],z),'#8ea1b3',.85);
+        const seam=rendered?tone(wallHex,k*.86):'#8ea1b3';
+        if(wall==='horizontal') for(let z=moduleWidth;z<b.top;z+=moduleWidth) line(p(...ring[i],z),p(...ring[j],z),seam,.85);
         if(wall==='vertical' || wall==='sheet'){
           const distance=Math.hypot(ring[j][0]-ring[i][0],ring[j][1]-ring[i][1]);
           for(let t=wall==='vertical'?moduleWidth:.45;t<distance;t+=wall==='vertical'?moduleWidth:.45){
             const x=ring[i][0]+(ring[j][0]-ring[i][0])*t/distance,y=ring[i][1]+(ring[j][1]-ring[i][1])*t/distance;
-            line(p(x,y,0),p(x,y,b.top),'#8ea1b3',.8);
+            line(p(x,y,0),p(x,y,b.top),seam,.8);
           }
         }
       }
-      if(!open) face(cap,'#d1dde7',palette.edge,1.6).dataset.part=b.type;
+      if(!open) face(cap,rendered?tone(roofHex,lit(0,0,1)):'#d1dde7',rendered?tone(roofHex,.55):palette.edge,1.6).dataset.part=b.type;
     } else {
       const slab=face(floor,palette.wood,'#666b69',1.7);slab.dataset.part=b.type;
       for(let i=1;i<Math.min(32,Math.ceil(b.w/.2));i++){
@@ -650,19 +722,33 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
     const outerX=nearX===0?-trim:length+trim;
     for(let i=1;i<folds.length;i++) {
       const a=folds[i-1], b=folds[i];
-      face([p(outerX,a,top(a)),p(outerX,b,top(b)),p(outerX,b,top(b)-trim),p(outerX,a,top(a)-trim)],'#5a7591','#8fa7bb',.65);
-      face([p(nearX,a,top(a)),p(nearX,b,top(b)),p(outerX,b,top(b)),p(outerX,a,top(a))],'#d5e0e9','none');
+      face([p(outerX,a,top(a)),p(outerX,b,top(b)),p(outerX,b,top(b)-trim),p(outerX,a,top(a)-trim)],rendered?tone(roofHex,.6):'#5a7591','#8fa7bb',.65);
+      face([p(nearX,a,top(a)),p(nearX,b,top(b)),p(outerX,b,top(b)),p(outerX,a,top(a))],rendered?tone(roofHex,.8):'#d5e0e9','none');
     }
     // Folded corner flashing and the plinth follow the visible wall edges.
-    for(const x of [0,length]) line(p(x,nearY),p(x,nearY,top(nearY)),'#9bb1c6',2);
-    line(p(nearX,0),p(nearX,width),'#687f93',2.4);
-    line(p(0,nearY),p(length,nearY),'#879bab',2.4);
+    for(const x of [0,length]) line(p(x,nearY),p(x,nearY,top(nearY)),rendered?tone(wallHex,.62):'#9bb1c6',rendered?1.4:2);
+    if(!rendered) {
+      line(p(nearX,0),p(nearX,width),'#687f93',2.4);
+      line(p(0,nearY),p(length,nearY),'#879bab',2.4);
+    }
     // The far roof plane is painted first, so rotating across the ridge preserves occlusion.
     const roofPlanes=folds.slice(1).map((y,i)=>[folds[i],y]);
     if (nearY===0) roofPlanes.reverse();
+    const pitch=Math.atan2(rise,roof==='gable'?width/2:width);
     roofPlanes.forEach(([a,b])=>{
-      face([p(0,a,top(a)),p(length,a,top(a)),p(length,b,top(b)),p(0,b,top(b))],a===0?finish['roof-shade']:finish['roof-lit'],'#acc0d1',1.1);
+      const plane=[p(0,a,top(a)),p(length,a,top(a)),p(length,b,top(b)),p(0,b,top(b))];
       const seams={membrane:5,trp:38,sandwich:14,other:1}[cover];
+      if(rendered) {
+        // The plane faces away from its high edge: the sideB half of a gable roof and a mono roof lean towards sideB.
+        const k=roof==='flat'?lit(0,0,1):lit(0,(roof==='gable' && a>0?1:-1)*Math.sin(pitch),Math.cos(pitch));
+        face(plane,tone(roofHex,k),tone(roofHex,k*.7),1.1);
+        for(let i=1;i<seams;i++) {
+          const x=length*i/seams;
+          line(p(x,a,top(a)),p(x,b,top(b)),'#fff',.7).setAttribute('opacity',cover==='membrane'?.08:.12);
+        }
+        return;
+      }
+      face(plane,a===0?finish['roof-shade']:finish['roof-lit'],'#acc0d1',1.1);
       for(let i=1;i<seams;i++) {
         const x=length*i/seams;
         line(p(x,a,top(a)),p(x,b,top(b)),cover==='membrane'?'#91a5b6':'#7e94a7',.9);
@@ -672,9 +758,14 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
       for(const x of [0,length]) line(p(x,a,top(a)),p(x,b,top(b)),'#d6e0e9',1.6);
     });
     const eave=top(nearY);
-    line(p(0,nearY,eave),p(length,nearY,eave),'#354e67',3.6);
-    line(p(0,nearY,eave),p(length,nearY,eave),'#b7c9d7',1.2);
-    if(roof==='gable') line(p(0,width/2,top(width/2)),p(length,width/2,top(width/2)),'#dce6ef',2);
+    if(rendered) {
+      line(p(0,nearY,eave),p(length,nearY,eave),tone(roofHex,.55),2.4);
+      if(roof==='gable') line(p(0,width/2,top(width/2)),p(length,width/2,top(width/2)),tone(roofHex,.5),2.4);
+    } else {
+      line(p(0,nearY,eave),p(length,nearY,eave),'#354e67',3.6);
+      line(p(0,nearY,eave),p(length,nearY,eave),'#b7c9d7',1.2);
+      if(roof==='gable') line(p(0,width/2,top(width/2)),p(length,width/2,top(width/2)),'#dce6ef',2);
+    }
 
   }
   if(!plan) parts.filter(inFront).forEach(drawPart);

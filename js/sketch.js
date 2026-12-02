@@ -455,7 +455,7 @@ ferroSketchLink.whenReady(linked => {
     const geometry=JSON.stringify([model.length,model.width,model.height,model.roof,model.ridgeRise,model.bays,model.parts]);
     if(geometry===lastFrame) return;
     lastFrame=geometry;
-    drawFerroSketch(framePreview,{...model,layer:'shell',framePreview:true,tilt:.38},'volume',-.64);
+    drawFerroSketch(framePreview,{...model,layer:'shell',framePreview:true,scene:true,tilt:.38},'volume',-.64);
   }
   function render() {
     const zones=state.zones;
@@ -548,7 +548,7 @@ ferroSketchLink.whenReady(linked => {
     const focusKey=drawing.contains(document.activeElement)?document.activeElement.dataset.key:'';
     drawingModel={...state,figureDraft:preview,activeFigure,measurements,showAxes,zoneGeometry,roomPath,section,layer,level,tilt,selected,placed:openingLayout.placed,elevationWall:field('elevation').value,zones:zones.map((z,i)=>({...z,color:colors[i]}))};
     drawnInset=levelInset();
-    projection=drawFerroSketch(drawing,{...drawingModel,rightInset:drawnInset,selection:sel,hit:hitSize(),dragging:drag?.kind==='opening' && drag.moved?drag.wall:''},view,angle,true);
+    projection=drawFerroSketch(drawing,{...drawingModel,scene:true,rightInset:drawnInset,selection:sel,hit:hitSize(),dragging:drag?.kind==='opening' && drag.moved?drag.wall:''},view,angle,true);
     drawing.classList.toggle('placing',!!placing);
     if(focusKey) drawing.querySelector('[data-key="'+focusKey+'"]')?.focus({preventScroll:true});
     fillInspector();
