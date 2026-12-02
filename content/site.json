@@ -151,6 +151,19 @@
     "teamIntro": "Ta gjerne kontakt direkte med en av oss.",
     "people": [
       {
+        "name": "Ingar Kaasa",
+        "role": "Prosjektleder",
+        "email": "ingar@ferrostal.no",
+        "phone": "950 78 729",
+        "photo": "assets/photos/2025/02/ingar-kaasa.webp"
+      },
+      {
+        "name": "Eli Landsdal",
+        "role": "Administrativ leder",
+        "email": "post@ferrostal.no",
+        "phone": "906 74 266"
+      },
+      {
         "name": "Gjermund T. Kittilsen",
         "role": "Daglig leder",
         "email": "gjermund@ferrostal.no",
@@ -164,11 +177,10 @@
         "photo": "assets/photos/2024/09/Vegard-ferro.webp"
       },
       {
-        "name": "Ingar Kaasa",
-        "role": "Prosjektleder",
-        "email": "ingar@ferrostal.no",
-        "phone": "950 78 729",
-        "photo": "assets/photos/2025/02/ingar-kaasa.webp"
+        "name": "Nicolai Stavsholt",
+        "role": "Anleggsleder",
+        "email": "nicolai@ferrostal.no",
+        "phone": "452 83 955"
       },
       {
         "name": "Aleksander Dahle Madsen",
@@ -178,22 +190,10 @@
         "photo": "assets/photos/2025/02/aleksander.webp"
       },
       {
-        "name": "Nicolai Stavsholt",
-        "role": "Anleggsleder",
-        "email": "nicolai@ferrostal.no",
-        "phone": "452 83 955"
-      },
-      {
         "name": "Marian Mychko",
         "role": "Kalkulatør",
         "email": "marian@ferrostal.no",
         "phone": "919 23 626"
-      },
-      {
-        "name": "Eli Landsdal",
-        "role": "Administrativ leder",
-        "email": "post@ferrostal.no",
-        "phone": "906 74 266"
       }
     ],
     "joinTitle": "Vi vokser.",
