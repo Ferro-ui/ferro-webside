@@ -285,15 +285,13 @@
               <div data-send-fields>
                 <h3>Hvem skal vi svare?</h3>
                 <div class="send-grid">
-                  <label class="sketch-field">Navn<input name="contactName" autocomplete="name" maxlength="100" required aria-describedby="send-name-error"></label>
-                  <label class="sketch-field">E-post<input name="contactEmail" type="email" autocomplete="email" maxlength="254" required aria-describedby="send-email-error"></label>
+                  <label class="sketch-field">Navn<input name="contactName" autocomplete="name" maxlength="100" required aria-describedby="send-name-error"><span class="send-error" id="send-name-error" data-error-for="contactName" hidden></span></label>
+                  <label class="sketch-field">E-post<input name="contactEmail" type="email" autocomplete="email" maxlength="254" required aria-describedby="send-email-error"><span class="send-error" id="send-email-error" data-error-for="contactEmail" hidden></span></label>
                   <label class="sketch-field">Telefon (valgfritt)<input name="contactPhone" type="tel" autocomplete="tel" maxlength="32"></label>
                   <label class="sketch-field">Firma (valgfritt)<input name="contactCompany" autocomplete="organization" maxlength="120"></label>
                   <label class="sketch-field send-wide">Hvor skal det bygges? (valgfritt)<input name="contactPlace" maxlength="160" placeholder="Kommune eller adresse"></label>
                   <label class="sketch-field send-wide">Kommentar (valgfritt)<textarea name="contactComment" maxlength="3000" rows="3" placeholder="F.eks. ønsket oppstart eller spørsmål til Ferro"></textarea></label>
                 </div>
-                <p class="send-error" id="send-name-error" data-error-for="contactName" hidden></p>
-                <p class="send-error" id="send-email-error" data-error-for="contactEmail" hidden></p>
                 <label class="send-honey" aria-hidden="true">Ikke fyll ut dette feltet<input name="_honey" tabindex="-1" autocomplete="off"></label>
                 <p class="send-privacy">Skissen og kontaktopplysningene går via en e-posttjeneste til Ferros e-post. Vi bruker dem bare til å svare deg. <a href="https://app.adminkit.com/legal/privacy/no/01ca9bcb-9bf4-4863-b597-9ea8efa0b419" data-contact="privacy">Les personvernerklæringen.</a></p>
               </div>

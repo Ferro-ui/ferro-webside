@@ -194,12 +194,12 @@
 .h26-facts dd { margin: 4px 0 0; font-size: clamp(1.05rem, 1.8vw, 1.4rem); font-weight: 550; overflow-wrap: anywhere; }
 .h26-facts a { text-decoration: none; }
 .h26-facts a:hover { text-decoration: underline; }
-:where(.home26) .h26-form-title { font-size: clamp(1.6rem, 3vw, 2.6rem); margin-bottom: 20px; }
+:where(.home26) .h26-form-title { font-size: var(--fs-display-3); margin-bottom: 20px; }
 .h26-form [data-form-sent] h3 { font-size: clamp(1.6rem, 3vw, 2.6rem); margin-bottom: 12px; }
 .h26-form [data-form-sent] p { color: var(--muted); }
 .h26-field { display: block; margin-bottom: 14px; }
 .h26-field span { display: block; font-size: var(--fs-meta); font-weight: 600; margin-bottom: 6px; }
-.h26-field input, .h26-field textarea { display: block; width: 100%; min-height: 48px; padding: 12px 14px; border: 1px solid var(--surface-rule); border-radius: 0; background: #fff; color: var(--ink); font: inherit; }
+.h26-field input, .h26-field textarea { display: block; width: 100%; min-height: 48px; padding: 12px 14px; border: 1px solid var(--field-rule); border-radius: 0; background: #fff; color: var(--ink); font: inherit; }
 .h26-field textarea { resize: vertical; }
 .h26-field input:focus-visible, .h26-field textarea:focus-visible { outline-offset: 2px; border-color: var(--focus); }
 .h26-form .h26-button { margin-top: 6px; }

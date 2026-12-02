@@ -21,7 +21,7 @@ const inquiryDrawings = (() => {
     }
   }
   for(const picker of pickers) {
-    picker.innerHTML='<label><strong>Legg ved tegninger</strong><input type="file" class="drawing-input" multiple></label><p class="drawing-help">PDF, DWG, DXF, IFC eller bilder (JPG, PNG, WebP). Inntil 15 MiB totalt. Filene sendes med som vedlegg til Ferro (inne i skisse-PDF-en når du sender skissen). Ved ny innlasting må de velges på nytt.</p><div class="drawing-list"></div><p role="status"></p>';
+    picker.innerHTML='<label><strong>Legg ved tegninger</strong><input type="file" class="drawing-input" multiple></label><p class="drawing-help">PDF, DWG, DXF, IFC eller bilder. Inntil 15 MB til sammen.</p><div class="drawing-list"></div><p role="status"></p>';
     const input=picker.querySelector('input');input.accept=extensions.map(ext=>'.'+ext).join(',');
     input.onchange=()=>{
       let size=files.reduce((n,file)=>n+file.size,0);

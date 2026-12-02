@@ -98,6 +98,7 @@
 .sketch-files{border-top:1px solid #ccd5db;margin:16px 0;padding:10px 0;}
 .sketch-files summary{cursor:pointer;font-weight:600;padding:4px 0;}
 .drawing-input{display:block;max-width:100%;margin:8px 0;}
+.drawing-input::file-selector-button{font:600 .875rem "Helvetica Neue",Arial,sans-serif;min-height:44px;padding:0 14px;margin-right:12px;border:1px solid var(--field-rule,#8195ac);border-radius:0;background:#fff;color:#21395d;cursor:pointer;}
 .drawing-file{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 0;}
 .drawing-file span{overflow-wrap:anywhere;}
 [data-drawing-picker]{min-width:0;}
@@ -333,7 +334,8 @@
 .send-grid textarea{resize:vertical}
 .send-grid [aria-invalid=true]{border-color:#b4472f;outline:1px solid #b4472f;outline-offset:-2px}
 .send-wide{grid-column:1/-1}
-.send-error{margin:8px 0 0;color:#8a2c17;font-weight:600;font-size:.9rem}
+.send-error{display:block;margin:2px 0 0;color:#8a2c17;font-weight:600;font-size:.9rem}
+.send-error[hidden]{display:none}
 .send-error::before{content:"! ";}
 .send-honey{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
 .send-privacy{margin-top:14px !important;color:#415976}
