@@ -7,11 +7,12 @@
   "sted": "Ulefoss",
   "lead": "Totalrenovert kontorbygg. Vårt eget kontorfellesskap.",
   "headline": "",
-  "hero": "assets/photos/reportasje/ferrobygget.webp",
-  "heroAlt": "Ferrobygget, Ringsevja 3 i Ulefoss",
+  "hero": "assets/photos/prosjekter/ferrobygget/moterom.webp",
+  "heroAlt": "Møterom i Ferrobygget, Ringsevja 3 på Ulefoss",
   "body": [
     "Ferrobygget i Ringsevja 3 på Ulefoss er vårt eget kontorbygg. Vi kjøpte bygget i august 2025 og begynte ombyggingen i januar 2026.",
-    "I dag har bygget 21 kontorer, og alle er leid ut. Her holder vi til sammen med blant andre Kanalen, Kasland Trafikkskole og Therma Industri."
+    "I dag har bygget 21 kontorer, og alle er leid ut. Her holder vi til sammen med blant andre Kanalen, Kasland Trafikkskole og Therma Industri.",
+    "Bygget er totalrehabilitert, med nye overflater, etterisolert fasade og tak, nye vinduer, nytt elanlegg og nye rør. Utenfor står en offentlig elbillader."
   ],
   "specs": [],
   "client": "",
@@ -23,7 +24,9 @@
     }
   ],
   "gallery": [
-    "assets/photos/prosjekter/ferrobygget/fellesareal.webp"
+    "assets/photos/prosjekter/ferrobygget/fellesareal.webp",
+    "assets/photos/prosjekter/ferrobygget/sittegruppe.webp",
+    "assets/photos/prosjekter/ferrobygget/kontor.webp"
   ],
   "quote": {
     "text": "",

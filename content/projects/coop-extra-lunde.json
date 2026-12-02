@@ -9,10 +9,14 @@
   "headline": "",
   "hero": "assets/flight/lunde.webp",
   "heroAlt": "Coop Extra Lunde i Lunde",
-  "body": [],
+  "body": [
+    "Vi var totalentreprenør for den nye Coop Extra-butikken i Lunde, som har fått navnet Extra Telemarkskanalen. Byggherre var Lunde Boligutvikling.",
+    "Stålkonstruksjonen var nesten ferdig etter én uke. Fasaden har buede spesialelementer, laget for dette bygget.",
+    "Bygget ble overlevert til avtalt tid og innenfor budsjett. Butikken åpnet 25. februar 2026."
+  ],
   "specs": [],
-  "client": "",
-  "byggetid": "",
+  "client": "Lunde Boligutvikling",
+  "byggetid": "Høsten 2025 – februar 2026",
   "facts": [
     {
       "label": "Entreprise",
@@ -24,7 +28,13 @@
     }
   ],
   "gallery": [
-    "assets/photos/prosjekter/coop-extra-lunde/inngang.webp"
+    "assets/photos/prosjekter/coop-extra-lunde/inngang.webp",
+    "assets/photos/prosjekter/coop-extra-lunde/fasade-buet.webp",
+    "assets/photos/prosjekter/coop-extra-lunde/fasade-front.webp",
+    "assets/photos/prosjekter/coop-extra-lunde/butikkfront.webp",
+    "assets/photos/prosjekter/coop-extra-lunde/fasade-side.webp",
+    "assets/photos/prosjekter/coop-extra-lunde/kjoledisker.webp",
+    "assets/photos/prosjekter/coop-extra-lunde/butikklokale.webp"
   ],
   "quote": {
     "text": "",

@@ -1,0 +1,40 @@
+{
+  "slug": "glitra-oslo",
+  "published": true,
+  "order": 116,
+  "category": "vask",
+  "title": "Vaskehall for Glitra",
+  "sted": "Oslo",
+  "lead": "Dobbel vaskehall i Ekebergveien.",
+  "headline": "",
+  "hero": "assets/photos/prosjekter/glitra-oslo/vaskehall.webp",
+  "heroAlt": "Vaskehallen for Glitra i Ekebergveien i Oslo under bygging",
+  "body": [
+    "På Kastellet i Ekebergveien i Oslo bygger vi en dobbel vaskehall for Glitra.",
+    "Betongplaten ble støpt i november 2026. Innen to uker var stål, tak og vegger oppe.",
+    "Under bakken ligger en oljeutskiller. Den skiller såpe, sand og olje fra vaskevannet før det renner videre til det kommunale avløpsnettet."
+  ],
+  "specs": [],
+  "client": "Glitra",
+  "byggetid": "Høsten 2026",
+  "facts": [
+    {
+      "label": "Type",
+      "value": "Dobbel vaskehall"
+    },
+    {
+      "label": "Status",
+      "value": "Under bygging"
+    }
+  ],
+  "gallery": [
+    "assets/photos/prosjekter/glitra-oslo/vaskebane.webp",
+    "assets/photos/prosjekter/glitra-oslo/armering.webp",
+    "assets/photos/prosjekter/glitra-oslo/oljeutskiller.webp"
+  ],
+  "quote": {
+    "text": "",
+    "name": "",
+    "org": ""
+  }
+}

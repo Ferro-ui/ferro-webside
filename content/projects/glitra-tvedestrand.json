@@ -1,0 +1,39 @@
+{
+  "slug": "glitra-tvedestrand",
+  "published": true,
+  "order": 114,
+  "category": "vask",
+  "title": "Vaskehall for Glitra",
+  "sted": "Tvedestrand",
+  "lead": "Enkel vaskehall kledd med trepanel.",
+  "headline": "",
+  "hero": "assets/photos/prosjekter/glitra-tvedestrand/vaskehall.webp",
+  "heroAlt": "Vaskehallen for Glitra i Tvedestrand, kledd med trepanel",
+  "body": [
+    "I Tvedestrand bygger vi en enkel vaskehall for Glitra.",
+    "Betongplaten ble støpt 14. oktober 2026. Fem uker senere var profileringen på plass, og bare småting gjensto."
+  ],
+  "specs": [],
+  "client": "Glitra",
+  "byggetid": "Høsten 2026",
+  "facts": [
+    {
+      "label": "Type",
+      "value": "Enkel vaskehall"
+    },
+    {
+      "label": "Status",
+      "value": "Under ferdigstilling"
+    }
+  ],
+  "gallery": [
+    "assets/photos/prosjekter/glitra-tvedestrand/trepanel.webp",
+    "assets/photos/prosjekter/glitra-tvedestrand/sandwichelementer.webp",
+    "assets/photos/prosjekter/glitra-tvedestrand/armering.webp"
+  ],
+  "quote": {
+    "text": "",
+    "name": "",
+    "org": ""
+  }
+}

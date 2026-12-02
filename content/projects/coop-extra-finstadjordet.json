@@ -1,0 +1,34 @@
+{
+  "slug": "coop-extra-finstadjordet",
+  "published": true,
+  "order": 45,
+  "category": "handel",
+  "title": "Coop Extra Finstadjordet",
+  "sted": "Finstadjordet",
+  "lead": "Utbygging av eksisterende butikk.",
+  "headline": "",
+  "hero": "assets/photos/prosjekter/coop-extra-finstadjordet/stalkonstruksjon.webp",
+  "heroAlt": "Stålkonstruksjonen til utbyggingen av Coop Extra Finstadjordet",
+  "body": [
+    "På Finstadjordet, like ved Lillestrøm, er vi med på å bygge ut Coop Extra. Butikken får en mer oversiktlig butikkdel, bedre pauserom og ny kontordel.",
+    "Stålet for byggetrinn 1 ble reist høsten 2026. Deretter kommer sandwichelementene på plass."
+  ],
+  "specs": [],
+  "client": "",
+  "byggetid": "Fra høsten 2026",
+  "facts": [
+    {
+      "label": "Status",
+      "value": "Under bygging"
+    }
+  ],
+  "gallery": [
+    "assets/photos/prosjekter/coop-extra-finstadjordet/stalrammer.webp",
+    "assets/photos/prosjekter/coop-extra-finstadjordet/stalbjelker.webp"
+  ],
+  "quote": {
+    "text": "",
+    "name": "",
+    "org": ""
+  }
+}

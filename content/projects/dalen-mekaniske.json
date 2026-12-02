@@ -1,0 +1,44 @@
+{
+  "slug": "dalen-mekaniske",
+  "published": true,
+  "order": 55,
+  "category": "industri",
+  "title": "Dalen Mekaniske Produksjon",
+  "sted": "Dalen",
+  "lead": "Nytt produksjonsbygg på ca. 2 100 m².",
+  "headline": "",
+  "hero": "assets/photos/prosjekter/dalen-mekaniske/produksjonsbygg.webp",
+  "heroAlt": "Det nye produksjonsbygget til Dalen Mekaniske Produksjon på Dalen",
+  "body": [
+    "Våren 2023 leverte vi et tilbygg til Dalen Mekaniske Produksjon. Året etter fikk vi oppdraget som totalentreprenør for et nytt bygg på ca. 2 100 m².",
+    "Bygget har betongbrystning, sandwichelementer og epoxygulv som tåler tøff bruk. Over 300 m³ betong ble støpt på to dager.",
+    "Inne i hallen er det operasjonskontor, sprinkleranlegg og plass til et nytt overflatebehandlingsanlegg."
+  ],
+  "specs": [],
+  "client": "Dalen Mekaniske Produksjon AS",
+  "byggetid": "2024 – 2025",
+  "facts": [
+    {
+      "label": "Areal",
+      "value": "Ca. 2 100 m²"
+    },
+    {
+      "label": "Entreprise",
+      "value": "Totalentreprise"
+    },
+    {
+      "label": "Ferdig",
+      "value": "2025"
+    }
+  ],
+  "gallery": [
+    "assets/photos/prosjekter/dalen-mekaniske/epoxygulv.webp",
+    "assets/photos/prosjekter/dalen-mekaniske/hall-innvendig.webp",
+    "assets/photos/prosjekter/dalen-mekaniske/hall-under-bygging.webp"
+  ],
+  "quote": {
+    "text": "",
+    "name": "",
+    "org": ""
+  }
+}

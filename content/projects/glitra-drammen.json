@@ -1,0 +1,46 @@
+{
+  "slug": "glitra-drammen",
+  "published": true,
+  "order": 112,
+  "category": "vask",
+  "title": "Vaskehall for Glitra",
+  "sted": "Drammen",
+  "lead": "Dobbel vaskehall kledd med Møre Royal.",
+  "headline": "",
+  "hero": "assets/photos/prosjekter/glitra-drammen/vaskehall.webp",
+  "heroAlt": "Vaskehallen for Glitra i Drammen, kledd med Møre Royal",
+  "body": [
+    "Glitra fikk en ny dobbel vaskehall i Nybruveien 5 i Drammen. Hallen åpnet rett før jul 2025.",
+    "Kunden ønsket et annet uttrykk enn den vanlige industristilen. Derfor kombinerte vi sandwichelementer med kledning i Møre Royal.",
+    "Mye regn utsatte støpen, men vi holdt fremdriften. Stål, TRP-tak og sandwichelementer kom på plass i løpet av få uker."
+  ],
+  "specs": [],
+  "client": "Glitra",
+  "byggetid": "Høsten 2025",
+  "facts": [
+    {
+      "label": "Type",
+      "value": "Dobbel vaskehall"
+    },
+    {
+      "label": "Kledning",
+      "value": "Sandwich og Møre Royal"
+    },
+    {
+      "label": "Ferdig",
+      "value": "Desember 2025"
+    }
+  ],
+  "gallery": [
+    "assets/photos/prosjekter/glitra-drammen/vaskehall-fasade.webp",
+    "assets/photos/prosjekter/glitra-drammen/vaskehall-kveld.webp",
+    "assets/photos/prosjekter/glitra-drammen/porter.webp",
+    "assets/photos/prosjekter/glitra-drammen/sandwichelementer.webp",
+    "assets/photos/prosjekter/glitra-drammen/stalkonstruksjon.webp"
+  ],
+  "quote": {
+    "text": "",
+    "name": "",
+    "org": ""
+  }
+}

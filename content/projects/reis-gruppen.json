@@ -1,0 +1,35 @@
+{
+  "slug": "reis-gruppen",
+  "published": true,
+  "order": 145,
+  "category": "kontor",
+  "title": "Reis Gruppen",
+  "sted": "Larvik",
+  "lead": "Lagerbygg bygget om til kontorer.",
+  "headline": "",
+  "hero": "assets/photos/prosjekter/reis-gruppen/fasade.webp",
+  "heroAlt": "Bygget til Reis Gruppen i Larvik med ny fasade",
+  "body": [
+    "Reis Gruppen samler alle avdelingene sine i et bygg sentralt i Larvik. Vi bygde det om fra lagerbygg til kontorlokaler, med kontorer i 2. etasje og lager i 1. etasje.",
+    "Vi forsterket fundamentene der det trengtes, supplerte stålkonstruksjonen og monterte hulldekker som nytt etasjeskille.",
+    "Bygget fikk nye sandwichelementer, nytt tak med TRP-plater, isolasjon og tekking, og nye vinduer, dører og porter."
+  ],
+  "specs": [],
+  "client": "Reis Gruppen",
+  "byggetid": "2025",
+  "facts": [
+    {
+      "label": "Type",
+      "value": "Ombygging"
+    }
+  ],
+  "gallery": [
+    "assets/photos/prosjekter/reis-gruppen/stalkonstruksjon.webp",
+    "assets/photos/prosjekter/reis-gruppen/andre-etasje.webp"
+  ],
+  "quote": {
+    "text": "",
+    "name": "",
+    "org": ""
+  }
+}
