@@ -9,12 +9,22 @@
   "headline": "",
   "hero": "assets/photos/reportasje/ferrobygget.webp",
   "heroAlt": "Ferrobygget, Ringsevja 3 i Ulefoss",
-  "body": [],
+  "body": [
+    "Ferrobygget i Ringsevja 3 på Ulefoss er vårt eget kontorbygg. Vi kjøpte bygget i august 2025 og begynte ombyggingen i januar 2026.",
+    "I dag har bygget 21 kontorer, og alle er leid ut. Her holder vi til sammen med blant andre Kanalen, Kasland Trafikkskole og Therma Industri."
+  ],
   "specs": [],
   "client": "",
   "byggetid": "",
-  "facts": [],
-  "gallery": [],
+  "facts": [
+    {
+      "label": "Kontorer",
+      "value": "21, alle utleid"
+    }
+  ],
+  "gallery": [
+    "assets/photos/prosjekter/ferrobygget/fellesareal.webp"
+  ],
   "quote": {
     "text": "",
     "name": "",

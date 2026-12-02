@@ -13,8 +13,19 @@
   "specs": [],
   "client": "",
   "byggetid": "",
-  "facts": [],
-  "gallery": [],
+  "facts": [
+    {
+      "label": "Entreprise",
+      "value": "Totalentreprise"
+    },
+    {
+      "label": "Ferdig",
+      "value": "2026"
+    }
+  ],
+  "gallery": [
+    "assets/photos/prosjekter/coop-extra-lunde/inngang.webp"
+  ],
   "quote": {
     "text": "",
     "name": "",

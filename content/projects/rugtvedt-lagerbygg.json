@@ -13,7 +13,20 @@
   "specs": [],
   "client": "",
   "byggetid": "",
-  "facts": [],
+  "facts": [
+    {
+      "label": "Areal",
+      "value": "Ca. 1 400 m²"
+    },
+    {
+      "label": "Seksjoner",
+      "value": "16"
+    },
+    {
+      "label": "Ferdig",
+      "value": "2026"
+    }
+  ],
   "gallery": [],
   "quote": {
     "text": "",
