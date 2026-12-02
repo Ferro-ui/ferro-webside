@@ -9,7 +9,10 @@
   "headline": "",
   "hero": "assets/flight/bo.webp",
   "heroAlt": "Coop Extra, Folkestadvegen 3 i Bø i Telemark",
-  "body": [],
+  "body": [
+    "Coop Extra i Bø har butikk, kontorer og parkeringskjeller. Bygget har et areal på 3 000 m². Byggherre var Forberg Eiendomsselskap AS.",
+    "Vi monterte stålkonstruksjonen, skallveggene og taket, og la 2 000 m² hulldekker. Vi bygde fra juni til november 2022."
+  ],
   "specs": [
     "2000 m² hulldekker for et stabilt og varig bygg",
     "1000 m² parkeringskjeller for god tilgjengelighet",
@@ -17,13 +20,24 @@
     "800 m² kontorlokaler i 2. etasje"
   ],
   "client": "Forberg Eiendomsselskap AS",
-  "byggetid": "",
-  "facts": [],
+  "byggetid": "Juni – november 2022",
+  "facts": [
+    {
+      "label": "Bruk",
+      "value": "Butikk, kontor og parkeringskjeller"
+    },
+    {
+      "label": "Areal",
+      "value": "3 000 m²"
+    }
+  ],
   "gallery": [
     "assets/photos/2024/09/image11.webp",
+    "assets/photos/prosjekter/folkestadvegen-3/flyfoto-vinter.webp",
+    "assets/photos/prosjekter/folkestadvegen-3/stalkonstruksjon-kran.webp",
+    "assets/photos/prosjekter/folkestadvegen-3/stalkonstruksjon-banner.webp",
     "assets/photos/2024/09/image12.webp",
-    "assets/photos/2024/09/image10.webp",
-    "assets/photos/2024/09/image8.webp"
+    "assets/photos/2024/09/image10.webp"
   ],
   "quote": {
     "text": "Vi er også svært godt fornøyd med det arbeidet som denne entreprenøren utførte for oss og i tillegg var prisene meget konkurransedyktige.",

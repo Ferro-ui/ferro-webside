@@ -7,17 +7,38 @@
   "sted": "Brenna i Bø",
   "lead": "Næringsbygg for Eika Eigedom AS.",
   "headline": "",
-  "hero": "assets/photos/2024/09/image9.webp",
-  "heroAlt": "Eika Maskinsalg, Torshølvegen 5 i Brenna i Bø",
-  "body": [],
-  "specs": [],
+  "hero": "assets/photos/prosjekter/torsholvegen-5/flyfoto-sommer.webp",
+  "heroAlt": "Eika Maskinsalg i Torshølvegen 5 sett fra lufta, med rød inngang og to porter",
+  "body": [
+    "Eika Maskinsalg fikk et nytt bygg for lager, verksted og kontor i Torshølvegen 5. Vi leverte et komplett stålbygg med fundamenter.",
+    "Bygget har 360 m² og en mesanin på 100 m². I deler av bygget bærer hulldekker mesaninen. Vi bygde fra desember 2021 til april 2022."
+  ],
+  "specs": [
+    "Komplett stålbygg med fundamenter",
+    "Hulldekker til mesanin i deler av bygget"
+  ],
   "client": "Eika Eigedom AS",
-  "byggetid": "",
-  "facts": [],
-  "gallery": [],
+  "byggetid": "Desember 2021 – april 2022",
+  "facts": [
+    {
+      "label": "Bruk",
+      "value": "Lager, verksted og kontor"
+    },
+    {
+      "label": "Areal",
+      "value": "360 m² + 100 m² mesanin"
+    }
+  ],
+  "gallery": [
+    "assets/photos/prosjekter/torsholvegen-5/flyfoto-bakside.webp",
+    "assets/photos/2024/09/image9.webp",
+    "assets/photos/prosjekter/torsholvegen-5/fasade-porter.webp",
+    "assets/photos/prosjekter/torsholvegen-5/stalkonstruksjon.webp",
+    "assets/photos/prosjekter/torsholvegen-5/stalkonstruksjon-banner.webp"
+  ],
   "quote": {
-    "text": "",
-    "name": "",
-    "org": ""
+    "text": "Me blei veldig imponert over fremdriftsplanen og hvordan dette blei gjennomført i praksis. Erfaringene er utelukkende gode med Ferro Stålentreprenør AS og vi kan anbefale de til andre som skal bygge.",
+    "name": "Halvor og Johannes Eika",
+    "org": "Eika Eigedom AS"
   }
 }

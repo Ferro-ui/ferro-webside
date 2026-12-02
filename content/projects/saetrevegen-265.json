@@ -5,16 +5,34 @@
   "category": "industri",
   "title": "Bård Langkaas Transport AS",
   "sted": "Gvarv",
-  "lead": "Næringsbygg med fire porter i Sætrevegen 265.",
+  "lead": "Verkstedtilbygg med fire porter i Sætrevegen 265.",
   "headline": "",
-  "hero": "assets/photos/2024/09/DJI_0031.webp",
-  "heroAlt": "Bård Langkaas Transport AS i Gvarv",
-  "body": [],
-  "specs": [],
-  "client": "",
-  "byggetid": "",
-  "facts": [],
-  "gallery": [],
+  "hero": "assets/photos/prosjekter/saetrevegen-265/flyfoto-vinter.webp",
+  "heroAlt": "Verkstedtilbygget i Sætrevegen 265 med fire porter, sett fra lufta om vinteren",
+  "body": [
+    "Bård Langkaas Transport AS trengte mer verkstedplass i Sætrevegen 265. Vi bygde et tilbygg i stål med sandwichelementer.",
+    "Tilbygget har et areal på 550 m². På mesaninen la vi 165 m² hulldekker. Vi bygde fra august til desember 2023."
+  ],
+  "specs": [
+    "Stålkonstruksjon med sandwichelementer",
+    "165 m² hulldekker på mesanin"
+  ],
+  "client": "Bård Langkaas Transport AS",
+  "byggetid": "August – desember 2023",
+  "facts": [
+    {
+      "label": "Bruk",
+      "value": "Verkstedtilbygg"
+    },
+    {
+      "label": "Areal",
+      "value": "550 m²"
+    }
+  ],
+  "gallery": [
+    "assets/photos/prosjekter/saetrevegen-265/fasade-porter.webp",
+    "assets/photos/prosjekter/saetrevegen-265/stalbjelker.webp"
+  ],
   "quote": {
     "text": "",
     "name": "",

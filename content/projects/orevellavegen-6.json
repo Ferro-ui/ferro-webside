@@ -14,7 +14,9 @@
   "client": "",
   "byggetid": "",
   "facts": [],
-  "gallery": [],
+  "gallery": [
+    "assets/photos/prosjekter/orevellavegen-6/stalkonstruksjon-vinter.webp"
+  ],
   "quote": {
     "text": "",
     "name": "",

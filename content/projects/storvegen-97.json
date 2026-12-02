@@ -14,7 +14,11 @@
   "client": "G7 Eiendom",
   "byggetid": "",
   "facts": [],
-  "gallery": [],
+  "gallery": [
+    "assets/photos/prosjekter/storvegen-97/grunnarbeid.webp",
+    "assets/photos/prosjekter/storvegen-97/stalkonstruksjon.webp",
+    "assets/photos/prosjekter/storvegen-97/stalkonstruksjon-kran.webp"
+  ],
   "quote": {
     "text": "",
     "name": "",

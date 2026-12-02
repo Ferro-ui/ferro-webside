@@ -9,7 +9,10 @@
   "headline": "",
   "hero": "assets/photos/2024/09/IMG_8290.webp",
   "heroAlt": "Tokke Teknologipark i Dalen",
-  "body": [],
+  "body": [
+    "Dalen Mekaniske AS trengte mer plass i Tokke Teknologipark i Dalen. Vi bygde et tilbygg på 540 m² som totalentreprenør.",
+    "Tilbygget har 270 m² grunnflate fordelt på to etasjer. Det er en stålkonstruksjon med sandwichelementer og hulldekker i etasjeskillet. Vi bygde fra oktober 2022 til april 2023."
+  ],
   "specs": [
     "270 m² grunnflate fordelt på to etasjer",
     "Stålkonstruksjon med sandwichelementer",
@@ -18,6 +21,10 @@
   "client": "Dalen Mekaniske AS",
   "byggetid": "Oktober 2022 – april 2023",
   "facts": [
+    {
+      "label": "Adresse",
+      "value": "Storvegen 42"
+    },
     {
       "label": "Entreprise",
       "value": "Totalentreprise"
@@ -28,6 +35,7 @@
     }
   ],
   "gallery": [
+    "assets/flight/tokke.webp",
     "assets/photos/2024/09/image13.webp"
   ],
   "quote": {
