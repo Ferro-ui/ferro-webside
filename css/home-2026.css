@@ -337,7 +337,7 @@ html:has(.lightbox[open]) { overflow:hidden; }
 .h26-build-layout .h26-build-list a { padding: var(--space-2) 0; transition: color .15s ease-out; }
 .h26-build-layout .h26-build-list a:hover, .h26-build-layout .h26-build-list a:focus-visible { background: none; color: #24568a; }
 .h26-build-layout .h26-build-list a span { transition: transform .2s cubic-bezier(.22,.7,.28,1); }
-.h26-build-layout .h26-build-list a:hover span { transform: translate(2px, -2px); }
+.h26-build-layout .h26-build-list a:hover span { transform: translateX(3px); }
 .h26-build-layout .h26-build-list li:not(:has(a)) { padding: var(--space-3) 0; line-height: 1.3; }
 .h26-section-head h2, .h26-page-head h1, .h26-contact-layout h2 { text-wrap: balance; }
 .h26-section-head p, .h26-page-head > p, .h26-build-layout p, .h26-contact-layout p { font-size: var(--fs-lede); max-width: 40ch; }

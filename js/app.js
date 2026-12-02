@@ -160,7 +160,7 @@
       (d.gallery?'<section class="h26-shell h26-detail-gallery" aria-label="Bildegalleri"><h2>Bildegalleri</h2><div class="h26-gallery" data-count="'+d.gallery.length+'">'+d.gallery.map((u,i)=>'<button type="button" class="h26-gallery-item" data-gallery-img data-src="'+esc(u)+'" aria-label="Vis bilde '+(i+1)+' fra '+esc(d.title)+'"><img '+picAttrs(u,SIZES.card)+' alt="" loading="lazy" decoding="async"></button>').join('')+'</div></section>':'')+
       (d.quote?'<figure class="h26-shell detail-quote"><blockquote>«'+esc(d.quote.text)+'»</blockquote><figcaption>'+esc(d.quote.name)+' · '+esc(d.quote.org)+'</figcaption></figure>':'')+
       '<section class="h26-section h26-shell"><div class="h26-section-head"><h2>Flere prosjekter</h2><a class="archive-link" href="#prosjekter">Se alle prosjekter →</a></div><div class="h26-project-list">'+related.map(card).join('')+'</div></section>'+
-      '<section class="h26-contact"><div class="h26-section h26-shell h26-contact-layout"><h2>Har du et lignende prosjekt?</h2><div class="h26-contact-links"><a class="h26-button h26-button-light" href="#byggskisse">Skisser ditt bygg ↗</a><a class="h26-button h26-button-quiet" href="tel:+4795837123" data-contact="phone" data-prefix="Ring ">Ring 958 37 123</a></div></div></section>';
+      '<section class="h26-contact"><div class="h26-section h26-shell h26-contact-layout"><h2>Har du et lignende prosjekt?</h2><div class="h26-contact-links"><a class="h26-button h26-button-light" href="#byggskisse">Skisser ditt bygg →</a><a class="h26-button h26-button-quiet" href="tel:+4795837123" data-contact="phone" data-prefix="Ring ">Ring 958 37 123</a></div></div></section>';
   }
 
   function renderDetail(i) {
