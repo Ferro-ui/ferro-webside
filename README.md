@@ -1,43 +1,51 @@
-# Ferro Stålentreprenør — nettside
+# Ferro Stålentreprenør – nettside
 
-Statisk nettside for **Ferro Stålentreprenør AS**, en totalentreprenør for stålbygg.
-Ren HTML/CSS/JS uten rammeverk. Innholdet ligger i `content/` og redigeres i admin på `/admin/`.
-`index.html` er malen; `node scripts/build.mjs` fyller den med innholdet og legger nettstedet i `_site/`.
-GitHub Actions bygger og publiserer ved hver endring i `main`. Se [docs/admin.md](docs/admin.md).
+Nettstedet til Ferro Stålentreprenør AS, en totalentreprenør for stålbygg til næring og landbruk.
+Siden er ren HTML, CSS og JavaScript uten rammeverk og uten avhengigheter. Du trenger bare Node 22 eller nyere.
 
-## Innhold
+Publisert side: https://ferro-ui.github.io/ferro-webside/
 
-| Fil | Beskrivelse |
-|-----|-------------|
-| `index.html` | All markup for de seks skjermene (Hjem, Skisser ditt bygg, Prosjekter, Prosjekt-detalj, Om oss, Kontakt) + nav, footer og lightbox |
-| `css/styles.css` | Globale stiler, keyframes og responsive regler |
-| `js/app.js` | Liten, avhengighetsfri runtime: hash-ruting, prosjektgrid + detaljvisning, prosjektsøk og lightbox |
-| `css/home-2026.css` | Stiler for alle skjermene og den felles toppmenyen (2026-designet), avgrenset til `.home26` med `h26-`-klasser |
-| `js/home-2026.js` | Forsidens dronefilm (bildetekster, pause/spill av) og rullelenker |
-| `assets/video/hero-drone-v4-*.mp4` | Hero-video i 1080p, 720p og 480p |
-| `js/inquiry.js` | Kontaktskjemaet: sender via `js/inquiry-send.js`. Med vedlagte tegninger, eller hvis sendingen feiler, lager det et e-postutkast. |
-| `js/inquiry-send.js` | Bygger meldingen (emne, svaradresse, felt) og sender den. Først via Ferros egen sendetjeneste (`contact.inquiryEndpoint`, se `worker/`), ellers via FormSubmit til `contact.inquiryEmail`. Brukes av skissen (steg 3) og kontaktskjemaet. |
-| `worker/` | Cloudflare Worker som sender forespørsler med vedlegg via Resend på sekunder. Se `worker/README.md`. |
-| `assets/photos/`, `assets/flight/` | Fotoene. Et foto `navn.webp` kan ha mindre kopier `navn-1280.webp` og `navn-640.webp` ved siden av seg, som opplastinger fra admin. |
-| `scripts/image-manifest.mjs` | Skriver `lib/asset-images.mjs` (pikselstørrelse og mindre kopier). Kjør den etter at du har lagt til eller byttet et foto; da får bildet `srcset`, `sizes`, `width` og `height`. |
-| `server.js` | Enkel statisk server for lokal forhåndsvisning (ikke nødvendig i produksjon) |
+## Slik henger det sammen
+
+- Innholdet ligger i `content/`. `content/site.json` har innstillinger, meny, forside, Om oss og Kontakt. Hvert prosjekt har sin egen fil i `content/projects/`.
+- `index.html` er malen. `node scripts/build.mjs` fyller malen med innholdet og legger det ferdige nettstedet i `_site/`.
+- GitHub Actions kjører testene, bygger og publiserer til GitHub Pages ved hver endring i `main` (`.github/workflows/pages.yml`).
+- I admin på `/admin/` endrer du tekster, bilder og prosjekter. Endringene lagres rett i `content/` på GitHub. Se [docs/admin.md](docs/admin.md).
 
 ## Kjøre lokalt
 
 ```bash
-node server.js
-# åpne http://127.0.0.1:8011
+npm run build
+npm run serve
 ```
 
-Eller hvilken som helst statisk filserver — siden trenger ingen backend.
+Åpne http://127.0.0.1:8030/ferro-webside/. Serveren viser `_site/` på samme adresse som GitHub Pages. Bygg på nytt etter hver endring.
 
-## Teknisk
+## Tester
 
-- **Skjermer** byttes via hash-ruting (`#hjem`, `#prosjekter`, `#prosjekt/<slug>`, `#omoss`, `#kontakt`).
-- **Prosjektliste og detaljvisning** genereres fra dataene i `js/app.js`.
-- Inline-stiler normaliseres ved oppstart slik at de responsive `[style*=…]`-reglene treffer.
-- Prosjektbilder og portretter ligger lokalt som WebP i `assets/photos/`.
+```bash
+npm test
+cd worker && node --test
+```
 
-## Deploy
+## Skjermer
 
-Publisert via GitHub Pages fra `main`-grenen.
+Siden bytter skjerm med adressen etter `#`: `#hjem`, `#byggskisse`, `#prosjekter`, `#prosjekter/<kategori>`, `#prosjekt/<adresse>`, `#omoss` og `#kontakt`.
+
+## Filer
+
+| Fil | Hva den gjør |
+|-----|--------------|
+| `index.html` | Malen: alle skjermene, toppmenyen, bunnteksten og lysboksen for bilder. |
+| `lib/render.mjs`, `lib/views/` | Fyller malen med innholdet og skriver prosjektdataene til `_site/js/projects.js`. |
+| `css/home-2026.css` | Stilene for alle skjermene (`h26-`-klasser). `css/styles.css` har grunnstilene, `css/flight.css` dronefilmen og `css/sketch.css` skisseverktøyet. |
+| `js/app.js` | Bytter skjerm og viser prosjektlisten, søket, prosjektsidene og lysboksen. |
+| `js/home-2026.js` | Dronefilmen på forsiden: kapitler, pause og spill av. |
+| `js/sketch*.js`, `js/room-plan.js`, `js/zone-plan.js`, `js/openings.js`, `js/drawings.js` | Skisseverktøyet: 3D, plan og fasade, rom, åpninger, etasjer, PDF og delingslenke (`?skisse=`). PDF-en lages med pdf-lib i `js/vendor/`. |
+| `js/inquiry.js`, `js/inquiry-send.js` | Kontaktskjemaet og steg 3 i skissen. Meldingen går først via Ferros egen sendetjeneste (`contact.inquiryEndpoint`), ellers via FormSubmit til `contact.inquiryEmail`. Feiler sendingen, lager skjemaet et e-postutkast. |
+| `worker/` | Cloudflare Worker som sender forespørsler med vedlegg via Resend. Se [worker/README.md](worker/README.md). |
+| `admin/` | Admin for innholdet. |
+| `assets/` | Skrift, logo, dronefilmen i 1080p, 720p og 480p, og fotoene. Et foto `navn.webp` kan ha mindre kopier `navn-1280.webp` og `navn-640.webp` ved siden av seg. |
+| `scripts/image-manifest.mjs` | Skriver `lib/asset-images.mjs` med størrelsen og de mindre kopiene til hvert foto. Kjør den når du legger til eller bytter et foto. Da får bildet `srcset`, `sizes`, `width` og `height`. |
+| `demo/` | En egen kopi av siden med `noindex`. Den publiseres uendret på `/demo/`. |
+| `server.js` | Eldre server som viser malen uten bygg, på port 8011. Bruk heller `npm run serve`. |
