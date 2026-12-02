@@ -125,8 +125,9 @@ function renderImage(def, obj, ctx, path, id) {
 }
 
 function renderList(def, obj, ctx, path) {
-  obj[def.key] ??= []
-  const rows = obj[def.key]
+  // A missing list stays missing until a row is added, so drawing the form never changes the document.
+  const had = Array.isArray(obj[def.key])
+  const rows = had ? obj[def.key] : []
   const isObject = Array.isArray(def.of)
   const listEl = h('ol', {class: 'rows' + (isObject ? ' rows-objects' : '')})
   const move = (from, to) => {
@@ -141,7 +142,7 @@ function renderList(def, obj, ctx, path) {
       def.sortable ? h('span', {class: 'drag', title: 'Dra for å flytte', 'aria-hidden': 'true'}, '⋮⋮') : '',
       def.sortable ? h('button', {type: 'button', class: 'icon', 'aria-label': `Flytt ${label} opp`, disabled: i === 0, onclick: () => move(i, i - 1)}, '↑') : '',
       def.sortable ? h('button', {type: 'button', class: 'icon', 'aria-label': `Flytt ${label} ned`, disabled: i === rows.length - 1, onclick: () => move(i, i + 1)}, '↓') : '',
-      h('button', {type: 'button', class: 'icon icon-danger', 'aria-label': `Fjern ${label}`, onclick: () => { rows.splice(i, 1); ctx.changed(true) }}, '✕'))
+      h('button', {type: 'button', class: 'icon icon-danger', 'aria-label': `Fjern ${label}`, onclick: () => { rows.splice(i, 1); if (!rows.length && !had) delete obj[def.key]; ctx.changed(true) }}, '✕'))
     let item
     if (isObject) {
       const open = ctx.openRows?.has(rowPath.join('.'))
@@ -163,6 +164,7 @@ function renderList(def, obj, ctx, path) {
   })
   const add = h('button', {type: 'button', class: 'btn btn-small', disabled: def.max && rows.length >= def.max, onclick: () => {
     const fresh = isObject ? Object.fromEntries(def.of.map(f => [f.key, f.type === 'list' ? [] : f.type === 'number' ? (rows.length ? Number(rows.at(-1)?.start ?? 0) + 3 : 0) : ''])) : ''
+    obj[def.key] = rows
     rows.push(fresh)
     ctx.openRows?.add([...path, rows.length - 1].join('.'))
     ctx.changed(true, {focus: `${path.join('.')}.${rows.length - 1}`})
