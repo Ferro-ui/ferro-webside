@@ -7,14 +7,26 @@
   "sted": "Moss",
   "lead": "Komplett vaskehall med profilering.",
   "headline": "",
-  "hero": "",
-  "heroAlt": "",
-  "body": [],
+  "hero": "assets/photos/prosjekter/glitra-moss/vaskehall.webp",
+  "heroAlt": "Vaskehallen for Glitra i Moss, kledd med trepanel",
+  "body": [
+    "Glitra fikk en ny vaskehall i Varnaveien i Moss. Bygget er satt opp med stål og sandwichelementer og kledd med trepanel.",
+    "Det gikk fire uker fra tomten var tom 20. august til bygget så ferdig ut utenfra 17. september. Deretter kom beslag, asfalt og profilering på plass, og hallen åpnet i oktober 2026."
+  ],
   "specs": [],
-  "client": "",
-  "byggetid": "",
-  "facts": [],
-  "gallery": [],
+  "client": "Glitra",
+  "byggetid": "August – oktober 2026",
+  "facts": [
+    {
+      "label": "Ferdig",
+      "value": "Oktober 2026"
+    }
+  ],
+  "gallery": [
+    "assets/photos/prosjekter/glitra-moss/trepanel.webp",
+    "assets/photos/prosjekter/glitra-moss/sandwichelementer.webp",
+    "assets/photos/prosjekter/glitra-moss/fundament.webp"
+  ],
   "quote": {
     "text": "",
     "name": "",

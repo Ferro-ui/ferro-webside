@@ -7,9 +7,13 @@
   "sted": "Bamble",
   "lead": "16 selveierseksjoner med kort vei til E18.",
   "headline": "",
-  "hero": "",
-  "heroAlt": "",
-  "body": [],
+  "hero": "assets/photos/prosjekter/rugtvedt-lagerbygg/lagerbygg.webp",
+  "heroAlt": "Rugtvedt Lagerbygg i Bamble med porter til lagerseksjonene",
+  "body": [
+    "Rugtvedt Lagerbygg ligger i Bamble, med kort vei til E18. Bygget har 16 lagerseksjoner på 84 m² hver.",
+    "Hver seksjon har opptil 6 meter takhøyde, mesanin, oljeutskiller og sluk. Det gir rom for mange typer bruk.",
+    "Vi leverte fundamenter, stål, sandwichelementer, TRP-tak, porter og dører."
+  ],
   "specs": [],
   "client": "",
   "byggetid": "",
@@ -23,11 +27,24 @@
       "value": "16"
     },
     {
+      "label": "Seksjon",
+      "value": "84 m²"
+    },
+    {
+      "label": "Takhøyde",
+      "value": "Opptil 6 m"
+    },
+    {
       "label": "Ferdig",
       "value": "2026"
     }
   ],
-  "gallery": [],
+  "gallery": [
+    "assets/photos/prosjekter/rugtvedt-lagerbygg/porter.webp",
+    "assets/photos/prosjekter/rugtvedt-lagerbygg/lagerseksjon.webp",
+    "assets/photos/prosjekter/rugtvedt-lagerbygg/stalkonstruksjon.webp",
+    "assets/photos/prosjekter/rugtvedt-lagerbygg/trp-tak.webp"
+  ],
   "quote": {
     "text": "",
     "name": "",

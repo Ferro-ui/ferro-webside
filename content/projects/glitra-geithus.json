@@ -9,9 +9,12 @@
   "headline": "",
   "hero": "assets/photos/prosjekter/glitra-geithus/vaskehall.webp",
   "heroAlt": "Vaskehallen for Glitra på Geithus, kledd med trepanel og med rosa porter",
-  "body": [],
+  "body": [
+    "Glitra fikk en ny vaskehall på Geithus i Modum. Det gikk sju uker fra betongarbeidet startet til bare siste finpuss gjensto før åpning.",
+    "Bygget er satt opp med stål og sandwichelementer. Utenpå er det lektet ut og kledd med trepanel, så hallen glir inn i omgivelsene."
+  ],
   "specs": [],
-  "client": "",
+  "client": "Glitra",
   "byggetid": "",
   "facts": [
     {
@@ -19,7 +22,12 @@
       "value": "2026"
     }
   ],
-  "gallery": [],
+  "gallery": [
+    "assets/photos/prosjekter/glitra-geithus/vaskehall-front.webp",
+    "assets/photos/prosjekter/glitra-geithus/lekting.webp",
+    "assets/photos/prosjekter/glitra-geithus/sandwichelementer.webp",
+    "assets/photos/prosjekter/glitra-geithus/grunnarbeid.webp"
+  ],
   "quote": {
     "text": "",
     "name": "",

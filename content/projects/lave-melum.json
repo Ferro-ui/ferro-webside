@@ -7,14 +7,48 @@
   "sted": "Melum",
   "lead": "Korntørke og verksted med traverskran.",
   "headline": "",
-  "hero": "",
-  "heroAlt": "",
-  "body": [],
+  "hero": "assets/photos/prosjekter/lave-melum/driftsbygning.webp",
+  "heroAlt": "Rød driftsbygning i Melum med tre store porter",
+  "body": [
+    "På en gård i Melum satte vi opp en driftsbygning på 25 x 30 meter med 7 meter gesimshøyde. Bygget har korntørke og en verksteddel med traverskran.",
+    "Traverskranen fra ABUS løfter inntil 10 tonn og har 16 meters spenn. Den ble testet med full last etter installasjonen.",
+    "Vegger og tak har 120 mm PIR-sandwichpaneler, så bygget er godt isolert. De lengste takelementene er nesten 14 meter lange."
+  ],
   "specs": [],
   "client": "",
-  "byggetid": "",
-  "facts": [],
-  "gallery": [],
+  "byggetid": "Høsten 2026",
+  "facts": [
+    {
+      "label": "Mål",
+      "value": "25 × 30 m"
+    },
+    {
+      "label": "Gesimshøyde",
+      "value": "7 m"
+    },
+    {
+      "label": "Traverskran",
+      "value": "10 tonn, 16 m spenn"
+    },
+    {
+      "label": "Porter",
+      "value": "Tre på 5 × 5 m og to på 6 × 5 m"
+    },
+    {
+      "label": "Vegg og tak",
+      "value": "120 mm PIR-sandwich"
+    },
+    {
+      "label": "Ferdig",
+      "value": "2026"
+    }
+  ],
+  "gallery": [
+    "assets/photos/prosjekter/lave-melum/fasade-gavl.webp",
+    "assets/photos/prosjekter/lave-melum/traverskran-last.webp",
+    "assets/photos/prosjekter/lave-melum/traverskran.webp",
+    "assets/photos/prosjekter/lave-melum/stalramme.webp"
+  ],
   "quote": {
     "text": "",
     "name": "",
