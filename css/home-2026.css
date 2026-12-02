@@ -301,6 +301,8 @@ html:has(.lightbox[open]) { overflow:hidden; }
 .news-list h3 {font-size:var(--fs-title)}
 .news-list p {margin-top:10px}
 .detail-quote {padding-block:32px;border-block:1px solid var(--rule)}
+.detail-quote blockquote {max-width:30em}
+@media (max-width:900px) { .voice-grid, .news-list { grid-template-columns:1fr; } }
 .h26-project-link:not(:has(img)){border-top:2px solid var(--ink);padding-top:14px}
 .process-story {display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(22px,4vw,54px);align-items:stretch}
 .process-story img {width:100%;height:auto;aspect-ratio:4/5;object-fit:cover;object-position:50% 60%}
