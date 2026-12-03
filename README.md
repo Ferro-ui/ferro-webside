@@ -9,6 +9,7 @@ Publisert side: https://ferro-ui.github.io/ferro-webside/
 
 - Innholdet ligger i `content/`. `content/site.json` har innstillinger, meny, forside, Om oss og Kontakt. Hvert prosjekt har sin egen fil i `content/projects/`.
 - `index.html` er malen. `node scripts/build.mjs` fyller malen med innholdet og skriver én HTML-fil per side i `_site/`.
+- Byggingen lager også `sitemap.xml` med datoen for siste endring i innholdet, `llms.txt`, `404.html` og strukturerte data (JSON-LD) om firmaet og prosjektene. Alt kommer fra `content/`.
 - GitHub Actions kjører testene, bygger og publiserer til GitHub Pages ved hver endring i `main` (`.github/workflows/pages.yml`).
 - I admin på `/admin/` endrer du tekster, bilder og prosjekter. Endringene lagres rett i `content/` på GitHub. Se [docs/admin.md](docs/admin.md).
 

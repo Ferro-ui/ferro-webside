@@ -209,3 +209,67 @@ test('the build has a noindex sent.html that reports back to the form on the sam
   assert.match(SENT_PAGE, /<meta name="robots" content="noindex/)
   assert.match(SENT_PAGE, /parent\.postMessage\(\{ferroSent: true\}, location\.origin\)/)
 })
+
+const jsonLd = html => [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map(m => JSON.parse(m[1]))
+
+test('the home page describes the company and the site as structured data, from content', () => {
+  const [data] = jsonLd(home)
+  const [org, site] = data['@graph']
+  assert.equal(org['@type'], 'GeneralContractor')
+  assert.equal(org.legalName, 'Ferro Stålentreprenør AS')
+  assert.equal(org.telephone, '+4795837123')
+  assert.equal(org.email, seed.site.contact.email)
+  assert.deepEqual(org.address, {'@type': 'PostalAddress', streetAddress: 'Ringsevja 3', postalCode: '3830', addressLocality: 'Ulefoss', addressCountry: 'NO'})
+  assert.deepEqual(org.identifier, {'@type': 'PropertyValue', propertyID: 'Organisasjonsnummer', value: '926542680'})
+  assert.deepEqual(org.sameAs, [seed.site.contact.facebookUrl])
+  assert.equal(site['@type'], 'WebSite')
+  assert.equal(site.publisher['@id'], org['@id'])
+  assert.ok(!('geo' in org) && !('openingHours' in org) && !('aggregateRating' in org))
+})
+
+test('project and category pages get breadcrumbs, projects a description of the work', () => {
+  const [data] = jsonLd(render({type: 'project', slug: 'skiensvegen-740'}))
+  const [crumbs, work] = data['@graph']
+  assert.deepEqual(crumbs.itemListElement.map(i => i.item), ['https://ferro-ui.github.io/ferro-webside/', 'https://ferro-ui.github.io/ferro-webside/prosjekter/', 'https://ferro-ui.github.io/ferro-webside/prosjekter/skiensvegen-740/'])
+  assert.equal(work['@type'], 'CreativeWork')
+  assert.equal(work.contentLocation.name, 'Nome')
+  assert.equal(work.image, 'https://ferro-ui.github.io/ferro-webside/assets/photos/reportasje/ntt-flyfoto.webp')
+  const [cat] = jsonLd(render({type: 'category', key: 'vask'}))
+  assert.equal(cat['@type'], 'BreadcrumbList')
+  assert.equal(cat.itemListElement[2].name, 'Vaskehaller')
+  assert.equal(jsonLd(render({type: 'about'})).length, 0)
+})
+
+test('structured data cannot close its script element', () => {
+  const projects = seed.projects.map(p => p.slug === 'lave-melum' ? {...p, title: 'Hall </script><script>alert(1)</script>'} : p)
+  const html = render({type: 'project', slug: 'lave-melum'}, {...seed, projects})
+  assert.equal((html.match(/<\/script>/g) || []).length, (html.match(/<script\b/g) || []).length)
+  assert.equal(jsonLd(html)[0]['@graph'][1].name, 'Hall </script><script>alert(1)</script>')
+})
+
+test('the not-found page has no index, the shared header and links with the base path', () => {
+  const html = render({type: 'notfound'})
+  assert.match(html, /<meta name="robots" content="noindex">/)
+  assert.doesNotMatch(html, /rel="canonical"/)
+  assert.match(html, /<h1>Fant ikke siden<\/h1>/)
+  for (const href of ['/ferro-webside/', '/ferro-webside/prosjekter/', '/ferro-webside/kontakt/']) assert.match(html, new RegExp(`<a href="${href}">`))
+  assert.match(html, /<header class="h26-header/)
+  assert.match(html, /<footer class="site-footer">/)
+})
+
+test('sitemap.xml lists every page with the date its content last changed', async () => {
+  const {sitemap} = await import('../scripts/build.mjs')
+  const pages = allPages
+  const xml = sitemap(pages, live, seed.site.settings.siteUrl, files => files.includes('content/projects/lave-melum.json') ? '2026-11-01' : '2026-10-01')
+  assert.equal((xml.match(/<url>/g) || []).length, pages.length)
+  assert.match(xml, /<loc>https:\/\/ferro-ui\.github\.io\/ferro-webside\/prosjekter\/lave-melum\/<\/loc><lastmod>2026-11-01<\/lastmod>/)
+  assert.match(xml, /<loc>https:\/\/ferro-ui\.github\.io\/ferro-webside\/om-oss\/<\/loc><lastmod>2026-10-01<\/lastmod>/)
+})
+
+test('llms.txt names the company, the contact facts and every project page', async () => {
+  const {llmsText} = await import('../scripts/build.mjs')
+  const text = llmsText(seed.site, live, template)
+  assert.match(text, /^# Ferro Stålentreprenør\n/)
+  assert.match(text, /- Telefon: 958 37 123/)
+  for (const p of live) assert.match(text, new RegExp(`\\(https://ferro-ui\\.github\\.io/ferro-webside/prosjekter/${p.slug}/\\)`))
+})

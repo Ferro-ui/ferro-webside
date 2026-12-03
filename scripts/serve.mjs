@@ -9,7 +9,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', pr
 const prefix = '/ferro-webside/'
 const MIME = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.webp': 'image/webp',
-  '.jpg': 'image/jpeg', '.png': 'image/png', '.mp4': 'video/mp4', '.xml': 'application/xml', '.txt': 'text/plain; charset=utf-8', '.ttf': 'font/ttf'}
+  '.jpg': 'image/jpeg', '.png': 'image/png', '.mp4': 'video/mp4', '.xml': 'application/xml', '.txt': 'text/plain; charset=utf-8', '.ttf': 'font/ttf', '.woff2': 'font/woff2', '.ico': 'image/x-icon'}
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x')
@@ -21,7 +21,12 @@ const server = http.createServer((req, res) => {
     if (!url.pathname.endsWith('/')) { res.writeHead(301, {Location: url.pathname + '/'}); return res.end() }
     file = path.join(file, 'index.html')
   }
-  if (!fs.existsSync(file)) { res.writeHead(404); return res.end('Not found') }
+  // Like GitHub Pages: unknown addresses get 404.html.
+  if (!fs.existsSync(file)) {
+    const page = path.join(root, '404.html')
+    res.writeHead(404, {'Content-Type': MIME['.html']})
+    return res.end(fs.existsSync(page) ? fs.readFileSync(page) : 'Not found')
+  }
   const size = fs.statSync(file).size
   const headers = {'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache', 'Accept-Ranges': 'bytes'}
   const range = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '')

@@ -3,12 +3,13 @@
 // GitHub Actions sets GITHUB_REPOSITORY and GITHUB_REF_NAME; locally the defaults are used.
 
 import fs from 'node:fs'
+import {execFileSync} from 'node:child_process'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
-import {renderPage, usedCategories} from '../lib/render.mjs'
+import {renderPage, usedCategories, pageMeta, projectTitle} from '../lib/render.mjs'
 import {sitePages, pagePath} from '../lib/pages.mjs'
 import {validateSite, validateProject, formatPath} from '../lib/schema.mjs'
-import {SITE_PATH, PROJECT_DIR, publishedProjects, imagePaths, slugFromPath} from '../lib/content.mjs'
+import {SITE_PATH, PROJECT_DIR, publishedProjects, imagePaths, slugFromPath, projectPath} from '../lib/content.mjs'
 import {uploadFamily} from '../lib/views/images.mjs'
 import {escape} from '../lib/util.mjs'
 
@@ -51,6 +52,56 @@ export const SENT_PAGE = `<!DOCTYPE html>
 <body><p>Takk! Meldingen er sendt til Ferro.</p></body>
 </html>
 `
+
+// The day a file last changed: its last commit, or the file time outside git.
+function changed(file) {
+  try {
+    const day = execFileSync('git', ['log', '-1', '--format=%cs', '--', file], {cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore']}).trim()
+    if (day) return day
+  } catch {}
+  return fs.statSync(abs(file)).mtime.toISOString().slice(0, 10)
+}
+
+// The content files a page is made from; the newest of them dates the page in sitemap.xml.
+function sourcesOf(page, live) {
+  if (page.type === 'project') return [projectPath(page.slug)]
+  if (page.type === 'list') return [SITE_PATH, ...live.map(p => projectPath(p.slug))]
+  if (page.type === 'category') return [SITE_PATH, ...live.filter(p => p.category === page.key).map(p => projectPath(p.slug))]
+  return [SITE_PATH]
+}
+
+export function sitemap(pages, live, siteUrl, lastmod) {
+  const urls = pages.map(page => `  <url><loc>${escape(new URL(pagePath(page), siteUrl).href)}</loc><lastmod>${lastmod(sourcesOf(page, live))}</lastmod></url>`)
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`
+}
+
+// A plain text summary for language models (llms.txt). Only facts from content/.
+export function llmsText(site, live, template) {
+  const url = page => new URL(pagePath(page), site.settings.siteUrl).href
+  const c = site.contact || {}
+  const meta = page => pageMeta(page, {site, projects: live}, template).description
+  const cats = usedCategories(site.categories, live)
+  return [
+    '# Ferro Stålentreprenør', '',
+    `> ${site.settings.description}`, '',
+    site.home.intro, '',
+    '## Hva vi bygger', '',
+    ...Object.entries(cats).map(([key, label]) => `- [${label}](${url({type: 'category', key})}): ${meta({type: 'category', key})}`), '',
+    '## Kontakt', '',
+    `- Firma: Ferro Stålentreprenør AS${c.orgNr ? ', org.nr. ' + c.orgNr : ''}`,
+    ...(c.phone ? [`- Telefon: ${c.phone}`] : []),
+    ...(c.email ? [`- E-post: ${c.email}`] : []),
+    ...(c.address ? [`- Adresse: ${c.address}`] : []),
+    `- [Kontaktside](${url({type: 'contact'})}): ${meta({type: 'contact'})}`, '',
+    '## Sider', '',
+    `- [Forside](${url({type: 'home'})}): ${meta({type: 'home'})}`,
+    `- [Prosjekter](${url({type: 'list'})}): ${meta({type: 'list'})}`,
+    `- [Om oss](${url({type: 'about'})}): ${meta({type: 'about'})}`,
+    `- [Skisser ditt bygg](${url({type: 'sketch'})}): ${meta({type: 'sketch'})}`, '',
+    '## Prosjekter', '',
+    ...live.map(p => `- [${projectTitle(p)}](${url({type: 'project', slug: p.slug})}): ${p.lead}`), '',
+  ].join('\n')
+}
 
 function copy(from, to) {
   fs.cpSync(abs(from), path.join(out, to ?? from), {recursive: true, filter: src => !/(^|\/)(\.DS_Store|node_modules)$/.test(src)})
@@ -106,17 +157,17 @@ function build() {
   // Admin: plain modules, the shared lib/ and the template for the live preview.
   copy('admin')
   copy('lib')
-  fs.copyFileSync(abs('index.html'), path.join(out, 'admin/template.html'))
+  // The template is a page of its own on the site; search engines should leave it alone.
+  fs.writeFileSync(path.join(out, 'admin/template.html'), template.replace('<meta charset="utf-8">', '<meta charset="utf-8">\n<meta name="robots" content="noindex, nofollow">'))
   fs.writeFileSync(path.join(out, 'admin/config.js'),
     `// Written by scripts/build.mjs.\nexport default ${JSON.stringify({repo, branch, siteUrl: site.settings.siteUrl}, null, 2)}\n`)
 
   const siteUrl = site.settings.siteUrl
-  const today = new Date().toISOString().slice(0, 10)
-  fs.writeFileSync(path.join(out, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>${escape(siteUrl)}</loc><lastmod>${today}</lastmod></url>
-</urlset>
-`)
+  fs.writeFileSync(path.join(out, 'sitemap.xml'), sitemap(pages, live, siteUrl, files => files.map(changed).sort().at(-1)))
+  fs.writeFileSync(path.join(out, 'llms.txt'), llmsText(site, live, template))
+  // GitHub Pages shows 404.html for every unknown address.
+  fs.writeFileSync(path.join(out, '404.html'), renderPage(template, {site, projects}, {type: 'notfound'}))
+  fs.copyFileSync(abs('assets/img/favicon.ico'), path.join(out, 'favicon.ico'))
   // Search engines only read robots.txt at the root of a domain, so on a
   // project site this file is a stub that starts working with an own domain.
   fs.writeFileSync(path.join(out, 'robots.txt'), `User-agent: *\nAllow: /\nDisallow: ${new URL('admin/', siteUrl).pathname}\nSitemap: ${new URL('sitemap.xml', siteUrl).href}\n`)
