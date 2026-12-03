@@ -66,22 +66,75 @@ const ferroRooms=(()=>{
     const n=(model.rooms || []).some(r=>r.level==='third')?3:2;
     return model.height*storeys.indexOf(level)/n;
   }
-  // The room's own ceiling height above its floor, as drawn: what the visitor set, else up to the next storey or the wall top.
+  // A floor above a room takes 0,4 m of build-up (beams, deck and flooring) under its surface.
+  const BUILDUP=.4, CLEAR=2.2, LOFT_HEAD=1.9;
+  // The lowest floor above a room that lies over it: an upper storey or a mezzanine overlapping it. Infinity when none.
+  function floorAbove(model,item) {
+    const z=floorHeight(model,item.level,item), rooms=model.rooms || [];
+    let best=Infinity;
+    for(const r of rooms) {
+      if(r.id===item.id || r.level==='loft' || !overlaps(r,item)) continue;
+      const zr=floorHeight(model,r.level,r);
+      if(zr>z+EPS) best=Math.min(best,zr);
+    }
+    // A whole storey above counts where it has rooms over this one; the wall top is the limit otherwise.
+    return best;
+  }
+  // The highest clear height a room may have: up to the floor above it less its build-up, else up to the wall top.
+  function heightLimit(model,item) {
+    const z=floorHeight(model,item.level,item), above=floorAbove(model,item);
+    return round(Number.isFinite(above)?above-BUILDUP-z:model.height-z);
+  }
+  // The room's own ceiling height above its floor, as drawn: what the visitor set (never above the floor over it),
+  // else about the clear height up to the floor above or the wall top.
   function roomHeight(model,item) {
     if(item.level==='deck' || item.level==='loft') return null;
-    const z=floorHeight(model,item.level);
-    if(Number.isFinite(item.height)) return item.height;
-    const next=storeys.slice(storeys.indexOf(item.level)+1).find(l=>(model.rooms || []).some(r=>r.level===l));
-    // A room under a mezzanine reaches up to the deck.
-    const decks=item.level==='ground'?(model.rooms || []).filter(r=>r.level==='deck' && overlaps(r,item)).map(r=>floorHeight(model,'deck',r)):[];
-    return round(Math.min(next?floorHeight(model,next):model.height,...decks)-z);
+    const max=heightLimit(model,item);
+    return Number.isFinite(item.height)?Math.min(item.height,max):max;
+  }
+  // A mezzanine and a room on an upper storey that lie over each other need 2,2 m between their floors.
+  function clash(model,a,b) {
+    if(a.level===b.level || !overlaps(a,b)) return false;
+    const deck=[a,b].find(r=>r.level==='deck'), room=[a,b].find(r=>storeys.includes(r.level) && r.level!=='ground');
+    if(!deck || !room) return false;
+    return Math.abs(floorHeight(model,'deck',deck)-floorHeight(model,room.level,room))<CLEAR-EPS;
+  }
+  // The headroom under a gable roof y metres from Langside B, measured from the wall tops (the loft floor).
+  const roofAt=(model,y)=>ridgeRise(model)*(1-Math.abs(2*y/model.width-1));
+  // The band across the part where a loft has 1,9 m of headroom: [y0, y1], or null when the roof is too low for it.
+  function loftBand(model) {
+    if(model.roof!=='gable') return null;
+    const rise=ridgeRise(model);
+    if(rise<LOFT_HEAD+EPS) return null;
+    const half=model.width/2*(1-LOFT_HEAD/rise);
+    return [round(model.width/2-half),round(model.width/2+half)];
+  }
+  // A loft is offered only when that band is at least 2 m wide.
+  const loftUseful=model=>{const b=loftBand(model);return !!b && b[1]-b[0]>=2-EPS;};
+  // The floor of a loft that counts: only where it has 1,9 m of headroom.
+  function loftArea(model,r) {
+    const b=loftBand(model);
+    if(!b) return 0;
+    return round(r.w*Math.max(0,Math.min(r.y+r.d,b[1])-Math.max(r.y,b[0])));
   }
   const inside=(r,L,W)=>r.x>=-EPS && r.y>=-EPS && r.x+r.w<=L+EPS && r.y+r.d<=W+EPS;
   const overlaps=(a,b)=>Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x)>EPS && Math.min(a.y+a.d,b.y+b.d)-Math.max(a.y,b.y)>EPS;
   const onLevel=(rooms,level,except)=>rooms.filter(r=>r.level===level && (except===undefined || r.id!==except));
   // True when item stands inside the part and clear of every other room on its level.
   function fits(model,rooms,item) {
-    return inside(item,model.length,model.width) && !onLevel(rooms,item.level,item.id).some(r=>overlaps(r,item));
+    if(!inside(item,model.length,model.width) || onLevel(rooms,item.level,item.id).some(r=>overlaps(r,item))) return false;
+    // A mezzanine may not lie closer than 2,2 m above or below a room of an upper storey.
+    const all={...model,rooms:[...rooms.filter(r=>r.id!==item.id),item]};
+    return !rooms.some(r=>r.id!==item.id && clash(all,r,item));
+  }
+  // Rooms that do not fit where they are: outside the part, over an earlier room of their level, or too close to a floor
+  // above or below. They are kept, drawn in red and left out of the areas until the visitor moves them or makes them smaller.
+  function misfits(model,rooms=model.rooms || []) {
+    const out=new Set(), ok=[];
+    for(const r of rooms) {
+      if(fits({...model,rooms},ok,r)) ok.push(r); else out.add(r.id);
+    }
+    return out;
   }
   // Lines a moving room is drawn to: the outer walls, the edges of every other room of the part and its centre lines.
   function targets(model,rooms,id,axis) {
@@ -125,6 +178,8 @@ const ferroRooms=(()=>{
     const x=round(clamp(snapPosition(want.x,it.w,targets(model,rooms,id,'x')),0,Math.max(0,L-it.w)));
     const y=round(clamp(snapPosition(want.y,it.d,targets(model,rooms,id,'y')),0,Math.max(0,W-it.d)));
     const at=(u,v)=>fits(model,rooms,{...it,x:u,y:v});
+    // A room that does not fit where it stands (after the part got smaller) is not held back: it goes where it is dragged.
+    if(!at(it.x,it.y)) return {x,y,blocked:!at(x,y)};
     // Along x first, then y, and the other way round: the one that gets closer wins, so a room slides along another.
     const a=reach(it.x,x,u=>at(u,it.y)), b=reach(it.y,y,v=>at(a,v));
     const c=reach(it.y,y,v=>at(it.x,v)), d=reach(it.x,x,u=>at(u,c));
@@ -138,7 +193,7 @@ const ferroRooms=(()=>{
     if(!it) return null;
     const L=model.length, W=model.width;
     let r={x:it.x,y:it.y,w:it.w,d:it.d}, blocked=false;
-    const ok=q=>fits(model,rooms,{...it,...q});
+    const stuck=!fits(model,rooms,it), ok=q=>stuck || fits(model,rooms,{...it,...q});
     const lines=axis=>targets(model,rooms,id,axis);
     if(Number.isFinite(edges.x1)) {
       const want=clamp(snapEdge(edges.x1,lines('x')),r.x+MIN,L), got=reach(r.x+r.w,want,v=>ok({...r,w:round(v-r.x)}));
@@ -169,7 +224,7 @@ const ferroRooms=(()=>{
       let best=null;
       for(const x of xs) for(const y of ys) {
         const q={id:-1,level,x,y,w:sw,d:sd};
-        if(!fits(model,same,q)) continue;
+        if(!fits(model,rooms,q)) continue;
         const dx=Math.max(x-near[0],0,near[0]-x-sw), dy=Math.max(y-near[1],0,near[1]-y-sd), dist=Math.hypot(dx,dy);
         if(!best || dist<best.dist-EPS || (Math.abs(dist-best.dist)<EPS && (y<best.y-EPS || (Math.abs(y-best.y)<EPS && x<best.x)))) best={x,y,w:sw,d:sd,dist};
       }
@@ -242,22 +297,21 @@ const ferroRooms=(()=>{
     for(const r of out) if(!r.id) {r.id=nextId(out);}
     return out;
   }
-  // After the part changes size: every room is kept inside it, moved first, made smaller if it must,
-  // and moved to the nearest free place when it now runs into another room. Rooms that find no place go; their names are returned.
+  // After the part changes size: every room keeps its size. It is moved back inside the part, and to the nearest free
+  // place when it now runs into another room. A room that finds no place stays where it was moved to and does not fit
+  // (misfits); the names of those rooms are returned. Nothing is deleted or made smaller.
   function fitInside(model,rooms) {
-    const L=model.length, W=model.width, kept=[], gone=[];
+    const L=model.length, W=model.width, kept=[], stuck=[];
     for(const r of rooms) {
-      const w=round(Math.min(r.w,L)), d=round(Math.min(r.d,W));
-      let q={...r,w,d,x:round(clamp(r.x,0,L-w)),y:round(clamp(r.y,0,W-d))};
+      let q={...r,x:round(clamp(r.x,0,Math.max(0,L-r.w))),y:round(clamp(r.y,0,Math.max(0,W-r.d)))};
       if(!fits(model,kept,q)) {
         const spot=freeSpot(model,kept,q.level,q.w,q.d,[q.x,q.y],false);
-        if(!spot) {gone.push(label(r));continue;}
-        q={...q,...spot};
+        if(spot) q={...q,...spot}; else stuck.push(label(r));
       }
       kept.push(q);
     }
     rooms.splice(0,rooms.length,...kept);
-    return gone;
+    return stuck;
   }
   // Inner doors. A room on a storey has one door, 0,9 m wide, in one of its four walls ('x0' the wall at its own x, 'x1' the
   // opposite one, 'y0' and 'y1' likewise), t metres from the wall's start (its lower x or y end). Never in an outer wall.
@@ -397,6 +451,6 @@ const ferroRooms=(()=>{
     if(max>=3 && h>=size*lineH) return {size,lines:[name.slice(0,max-1)+'…']};
     return {size,lines:[]};
   }
-  return {titles,order,smallUses,useFor,DOOR,doorOf,placeDoor,dragDoor,doorLine,reachable,wallRuns,onOuter,labelLines,storeys,uses,insulations,STOREY,MIN,STEP,SNAP,MAX,ridgeRise,color,label,names,allowed,storeyNeed,deckDefault,floorHeight,roomHeight,
+  return {BUILDUP,CLEAR,LOFT_HEAD,floorAbove,heightLimit,clash,misfits,roofAt,loftBand,loftUseful,loftArea,titles,order,smallUses,useFor,DOOR,doorOf,placeDoor,dragDoor,doorLine,reachable,wallRuns,onOuter,labelLines,storeys,uses,insulations,STOREY,MIN,STEP,SNAP,MAX,ridgeRise,color,label,names,allowed,storeyNeed,deckDefault,floorHeight,roomHeight,
     inside,overlaps,fits,targets,snapPosition,snapEdge,reach,move,resize,freeSpot,largestFree,hall,levels,below,nextId,restore,fitInside,area};
 })();

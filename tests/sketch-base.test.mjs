@@ -54,10 +54,10 @@ test('a saved or linked sketch keeps the setting as it was, and an old one witho
   assert.ok(moved.bodies.every(b => openings.hasBase(b)), 'a side wing of an older sketch becomes a part with the base wall')
 })
 
-test('a new window sits on top of the base wall; without it, half way up as before', () => {
+test('a new window sits 0,9 m above the floor, on top of the base wall when there is one', () => {
   const window = {type: 'window', count: 1, width: 1.2, height: 2.5, wall: 'sideA'}
   assert.equal(openings.sill({height: 4}, window), .9)
-  assert.equal(openings.sill({height: 4, base: false}, window), .75)
+  assert.equal(openings.sill({height: 4, base: false}, window), .9)
   assert.equal(openings.sill({height: 3, base: true}, window), .5, 'never pushed through the wall head')
   assert.equal(openings.sill({height: 4}, {...window, sill: .4}), .4, 'a chosen sill is kept')
   assert.equal(openings.sill({height: 4}, {type: 'door', height: 2.1}), 0, 'doors and gates stand on the floor')

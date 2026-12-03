@@ -114,3 +114,58 @@ test('a stair has a step for every 18 cm it climbs and a 25 cm tread between the
   assert.equal(stairs.risers(.36), 2)
   assert.equal(stairs.run(.5), 1.2)
 })
+
+test('heights: a room reaches the floor over it less 0,4 m of build-up; a mezzanine keeps 2,2 m from a storey over or under it', () => {
+  const upper = room(2, 0, 0, 7, 4, {level: 'second'}), office = room(1, 0, 0, 5, 4)
+  const m = hall({height: 6, rooms: [office, upper]})
+  assert.equal(rooms.heightLimit(m, office), 2.6)
+  assert.equal(rooms.roomHeight(m, {...office, height: 5}), 2.6, 'a set height never reaches into the floor above')
+  // A mezzanine at +3,0 over the same place as 2. etasje (+3,0) does not fit; moved clear of it, it does.
+  const deck = room(3, 0, 0, 6, 4, {level: 'deck', height: 3})
+  assert.equal(rooms.fits(m, m.rooms, deck), false)
+  assert.equal(rooms.fits(m, m.rooms, {...deck, x: 10}), true)
+  assert.equal(rooms.fits({...m, height: 9}, m.rooms, {...deck, height: 3.5}), false, '0,5 m apart is too close too')
+  // The room under a mezzanine reaches up to the deck less its build-up.
+  const low = hall({height: 6, rooms: [room(4, 10, 0, 4, 4), {...deck, x: 10}]})
+  assert.equal(rooms.roomHeight(low, low.rooms[0]), 2.6)
+})
+
+test('a room that no longer fits after the part got smaller is kept, flagged and left out of the areas', () => {
+  const list = [room(1, 0, 0, 8, 10, {name: 'Lager'}), room(2, 10, 0, 8, 10, {name: 'Spiserom'})]
+  const m = hall({length: 12, rooms: list})
+  rooms.fitInside(m, list)
+  assert.equal(list.length, 2)
+  assert.deepEqual([...rooms.misfits(m)], [2])
+  const o = checks.overview(m)
+  assert.equal(o.levels[0].rooms.length, 1, 'only the room that fits is summed')
+  assert.ok(checks.run(m).some(h => h.id === 'misfit-2' && h.level === 'viktig' && /får ikke plass/.test(h.text)))
+  // Dragged, it is not held back where it stands.
+  assert.deepEqual(plain(rooms.move(m, list, 2, {x: 3, y: 0})), {x: 3, y: 0, blocked: true})
+})
+
+test('a loft is offered only with 1,9 m of headroom over 2 m, and only that floor is counted', () => {
+  const low = hall({width: 10, height: 4, ridgeRise: 1.4})
+  assert.equal(rooms.loftBand(low), null)
+  assert.equal(rooms.loftUseful(low), false)
+  const steep = hall({width: 10, height: 4, ridgeRise: 4})
+  assert.deepEqual(plain(rooms.loftBand(steep)), [2.375, 7.625])
+  assert.equal(rooms.loftUseful(steep), true)
+  assert.equal(rooms.loftArea(steep, {x: 0, y: 0, w: 20, d: 10}), 105)
+  const m = {...steep, rooms: [room(1, 0, 2.5, 20, 5, {level: 'loft'})]}
+  const [s] = plain(stairs.place(m))
+  assert.ok(!s.missing && s.inside && s.y <= 5 && s.y + s.d >= 5, 'the stair comes up under the ridge: ' + JSON.stringify(s))
+})
+
+test('a stair goes inside the platform along a free edge when there is no floor beside it, and never in front of a door', () => {
+  const deck = room(1, 8.7, 0, 8.8, 10, {level: 'deck', height: 3})
+  const m = hall({length: 17.5, height: 6, rooms: [room(2, 0, 0, 4.6, 10), room(3, 4.6, 0, 4.1, 10), deck]})
+  const [s] = plain(stairs.place(m))
+  assert.ok(!s.missing && s.inside, JSON.stringify(s))
+  // A door in Fremre gavl right beside where the first stair stood: the stair takes another place.
+  const open = hall({rooms: [room(1, 0, 0, 6, 4, {level: 'deck', height: 2})]})
+  const first = plain(stairs.place(open))[0]
+  assert.deepEqual([first.x, first.y], [.1, 4])
+  const moved = plain(stairs.place({...open, openings: [{type: 'door', count: 1, width: 1.2, height: 2.1, wall: 'front', x: 4}]}))[0]
+  assert.ok(moved.x >= 1.2 - 1e-6 || moved.y + moved.d <= 4 + 1e-6 || moved.y >= 5.2 - 1e-6, 'clear of the door: ' + JSON.stringify(moved))
+  assert.notDeepEqual([moved.x, moved.y], [first.x, first.y])
+})

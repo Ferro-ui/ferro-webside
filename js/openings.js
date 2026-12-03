@@ -195,12 +195,12 @@ const ferroOpenings = (() => {
   // Every new building part has it unless the visitor takes it away (model.base===false); one that stands there already has none.
   const base={top:.9,below:.3,text:'Betongbrystning 1200 mm (300 + 900)'};
   const hasBase=model=>model.base!==false && model.existing!==true;
-  // A window without a chosen sill sits halfway up the wall, and over the base wall when there is one, as far as the wall allows.
+  // A window without a chosen sill sits 0,9 m above the floor (on the base wall when there is one), as far as the wall allows.
+  const SILL=.9;
   const sill=(model,g)=>{
     if(Number.isFinite(g.sill)) return g.sill;
     if(g.type!=='window') return 0;
-    const middle=Math.max(0,(model.height-g.height)*.5);
-    return hasBase(model)?Math.max(middle,Math.min(base.top,Math.max(0,model.height-g.height))):middle;
+    return Math.max(0,Math.min(SILL,model.height-g.height));
   };
   const round3=n=>Math.round(n*1000)/1000;
   // Free stretch of wall for a hand-placed opening: 0.3 m from each corner and from the openings on either side.
@@ -267,5 +267,5 @@ const ferroOpenings = (() => {
     }
     return {placed,issues};
   }
-  return {base,hasBase,walls,types,restore,tidy,layout,clearCovered,onCovered,example,rise,wallTop,clearance,positions,limits,pinned,fromLeft,snap,pin,placeAt,freeSpot,duplicate,sill,spanOf,corner,room,moveTo,sillMax,lift,sizeLimits,resize};
+  return {SILL,base,hasBase,walls,types,restore,tidy,layout,clearCovered,onCovered,example,rise,wallTop,clearance,positions,limits,pinned,fromLeft,snap,pin,placeAt,freeSpot,duplicate,sill,spanOf,corner,room,moveTo,sillMax,lift,sizeLimits,resize};
 })();

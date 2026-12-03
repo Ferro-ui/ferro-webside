@@ -72,7 +72,8 @@ test('a storey needs 2.5 m of wall per storey, a loft a gable roof', () => {
   const two = hall({height: 6, rooms: [room(1, 0, 0, 4, 3, {level: 'second'})]})
   assert.equal(rooms.floorHeight(two, 'second'), 3)
   assert.equal(rooms.floorHeight(two, 'deck', {height: 2.4}), 2.4)
-  assert.equal(rooms.roomHeight(two, room(2, 0, 0, 1, 1)), 3, 'a ground room reaches the floor above')
+  assert.equal(rooms.roomHeight(two, room(2, 0, 0, 1, 1)), 2.6, 'a ground room reaches the floor above, less its 0,4 m build-up')
+  assert.equal(rooms.roomHeight(two, room(2, 10, 5, 1, 1)), 6, 'a room with no floor over it reaches the wall top')
 })
 
 test('rooms from a link are checked: unknown levels go, rooms are kept inside, overlaps on one level go', () => {
@@ -81,12 +82,15 @@ test('rooms from a link are checked: unknown levels go, rooms are kept inside, o
   assert.deepEqual(plain(rooms.restore('x', hall())), [])
 })
 
-test('a part that gets smaller keeps its rooms inside, moved to a free place, or names those that went', () => {
+test('a part that gets smaller keeps its rooms inside, moved to a free place, or keeps them where they do not fit and names them', () => {
   const list = [room(1, 0, 0, 4, 3, {name: 'A'}), room(2, 14, 0, 6, 10, {name: 'B'})]
   const gone = rooms.fitInside(hall({length: 12}), list)
   assert.deepEqual(plain(list.map(box)), [[0, 0, 4, 3], [6, 0, 6, 10]], 'B moves in from the back gable')
   assert.deepEqual(plain(gone), [])
   assert.deepEqual(plain(rooms.fitInside(hall({length: 5}), list)), ['B'])
+  assert.equal(list.length, 2, 'nothing is deleted')
+  assert.deepEqual(plain(list.map(box)), [[0, 0, 4, 3], [0, 0, 6, 10]], 'nor made smaller')
+  assert.deepEqual([...rooms.misfits(hall({length: 5}), list)], [2])
 })
 
 test('a stair stands at the edge of a mezzanine, on free floor, climbing towards it', () => {
@@ -137,7 +141,9 @@ test('an old mezzanine and loft open as platforms at their places, with the deck
   assert.deepEqual(list.map(rect), [['deck', 2, 0, 5, 4, 'Arkiv', 'Produksjon'], ['deck', 7, 0, 5, 4, '', 'Produksjon'], ['loft', 0, 2.5, 20, 5, 'Loftlager', 'Produksjon']])
   assert.deepEqual(list.map(r => r.height ?? r.insulation), [3, 3, 'Isolert'])
   const o = checks.overview({...oldDeck, rooms: list, openings: [], parts: {}})
-  assert.equal(o.floorArea, 200 + 40 + 100)
+  // The loft stays, but under a ridge 1,4 m above the eaves none of it has 1,9 m of headroom: it adds no floor area.
+  assert.equal(o.floorArea, 200 + 40)
+  assert.ok(checks.run({...oldDeck, rooms: list, openings: [], parts: {}}).some(h => h.id === 'loft-low'))
 })
 
 test('an old sketch with two storeys keeps the upper floor as rooms on 2. etasje', () => {

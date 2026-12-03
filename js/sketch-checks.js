@@ -6,11 +6,14 @@ const ferroChecks=(()=>{
   const m=n=>fmt.format(n)+' m', m2=n=>fmt.format(n)+' m²', low=t=>t.charAt(0).toLowerCase()+t.slice(1);
   const span=(model,wall)=>wall.startsWith('side')?model.length:model.width;
   // Areas per level and room. Rooms on a loft only count under a gable roof, as only there they are drawn.
+  // A room that does not fit (after the part got smaller) is left out of every area until it is moved or made smaller.
+  // A loft counts only where it has 1,9 m of headroom.
   function overview(model) {
-    const rooms=(model.rooms || []).filter(r=>r.level!=='loft' || model.roof==='gable'), footprint=model.length*model.width;
+    const stuck=ferroRooms.misfits(model);
+    const rooms=(model.rooms || []).filter(r=>(r.level!=='loft' || model.roof==='gable') && !stuck.has(r.id)), footprint=model.length*model.width;
     const shown=ferroRooms.names(model.rooms || []);
     const levels=ferroRooms.levels(model,rooms).map(level=>{
-      const items=rooms.filter(r=>r.level===level).map(r=>({id:r.id,name:shown(r),named:!!r.name?.trim(),use:r.use,area:r.w*r.d,w:r.w,d:r.d}));
+      const items=rooms.filter(r=>r.level===level).map(r=>({id:r.id,name:shown(r),named:!!r.name?.trim(),use:r.use,area:level==='loft'?ferroRooms.loftArea(model,r):r.w*r.d,w:r.w,d:r.d}));
       return {level,title:ferroRooms.titles[level],area:level==='ground'?footprint:items.reduce((n,r)=>n+r.area,0),rooms:items};
     });
     const counts={window:0,door:0,gate:0};
@@ -93,6 +96,10 @@ const ferroChecks=(()=>{
     }
     const loft=rooms.find(r=>r.level==='loft');
     if(loft && model.roof!=='gable') hints.push({id:'loft-roof',level:'tips',target:{tab:'roof'},text:'Loftet vises bare under saltak. Velg saltak, eller slett loftet.'});
+    else if(loft && !ferroRooms.loftUseful(model)) hints.push({id:'loft-low',level:'viktig',target:{tab:'roof'},
+      text:'Loftet får under '+m(ferroRooms.LOFT_HEAD)+' takhøyde. Gjør taket brattere med en høyere møne, eller slett loftet.'});
+    for(const id of ferroRooms.misfits(model)) hints.push({id:'misfit-'+id,level:'viktig',target:{tab:'rooms',room:id},
+      text:name(id)+' får ikke plass. Flytt rommet eller gjør det mindre. Det er ikke regnet med i arealene.'});
     for(const r of rooms.filter(q=>q.level==='deck')) {
       const z=ferroRooms.floorHeight(model,'deck',r);
       if(z>=model.height-eps) hints.push({id:'deck-high-'+r.id,level:'viktig',target:{tab:'rooms',room:r.id},text:name(r)+' ligger på '+m(z)+', like høyt som veggene. Senk dekket.'});

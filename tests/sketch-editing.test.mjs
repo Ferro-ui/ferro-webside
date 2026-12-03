@@ -40,6 +40,17 @@ test('rooms of one part that share a name are numbered in the order they were ma
   assert.equal(name(3), 'Kontor 2', 'by id too')
 })
 
+test('an older link keeps its windows where they were; a new sketch places them 0,9 m above the floor', () => {
+  const old = {height: 6, base: false, openings: [{type: 'window', count: 1, width: 1.2, height: 1.2, wall: 'sideA'}, {type: 'door', count: 1, width: 1, height: 2.1, wall: 'front'}],
+    bodies: [{id: 2, height: 4, openings: [{type: 'window', count: 1, width: 1, height: 1, wall: 'sideA'}, {type: 'window', count: 1, width: 1, height: 1, wall: 'back', sill: .3}]}]}
+  const out = S.migrate(old)
+  assert.equal(out.openings[0].sill, 2.4, 'half way up the 6 m wall, as before')
+  assert.equal(out.openings[1].sill, undefined, 'doors are untouched')
+  assert.equal(out.bodies[0].openings[0].sill, 1.5)
+  assert.equal(out.bodies[0].openings[1].sill, .3, 'a chosen sill is kept')
+  assert.equal(S.migrate({...old, sketchVersion: S.VERSION}).openings[0].sill, undefined, 'a sketch saved today is left as it is')
+})
+
 test('undo puts every part back as it was, in the same list', () => {
   const bodies = [{id: 1, rooms: [{id: 1, x: 2}], openings: []}]
   const snap = S.snapshot(bodies)

@@ -127,7 +127,7 @@ test('moveTo keeps a hand-placed opening on a 0.1 m grid, 0.3 m from the corners
 
 test('lift keeps the height above the floor between the floor and the roof line', () => {
   const m = hall([{type: 'window', count: 1, width: 1.2, height: 1.2, wall: 'sideA', x: 2}, {type: 'gate', count: 1, width: 3, height: 3, wall: 'sideB', x: 2}])
-  assert.equal(openings.sill(m, m.openings[0]), 1.4, 'a window starts mid-wall: (4 − 1.2) / 2')
+  assert.equal(openings.sill(m, m.openings[0]), .9, 'a window starts 0,9 m above the floor')
   assert.equal(openings.sill(m, m.openings[1]), 0, 'a gate starts on the floor')
   assert.equal(openings.lift(m, 0, 2.04), 2)
   assert.equal(openings.lift(m, 0, -1), 0)

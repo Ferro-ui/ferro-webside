@@ -34,8 +34,25 @@ const ferroSketchState=(()=>{
   }
   // Pure: what an older sketch means today. Unknown or removed fields are dropped; nothing throws.
   // A roof colour from an older sketch is dropped: the roof is always drawn dark.
+  // Sketches saved before windows sat 0,9 m above the floor by default: a window without a chosen sill keeps the place
+  // it had then (half way up the wall, on the base wall at least), so an old link opens unchanged.
+  const VERSION=3;
+  function oldSills(part,fallback={}) {
+    const h=Number.isFinite(part?.height)?part.height:fallback.height;
+    const base=(part?.base ?? fallback.base)!==false && part?.existing!==true;
+    if(!Array.isArray(part?.openings) || !(h>0)) return;
+    part.openings=part.openings.map(g=>{
+      if(!g || g.type!=='window' || Number.isFinite(g.sill) || !(g.height>0)) return g;
+      const middle=Math.max(0,(h-g.height)*.5);
+      return {...g,sill:Math.round((base?Math.max(middle,Math.min(.9,Math.max(0,h-g.height))):middle)*1000)/1000};
+    });
+  }
   function migrate(saved) {
     const out={...(saved && typeof saved==='object'?saved:{})};
+    if(out.sketchVersion!==VERSION) {
+      oldSills(out);
+      if(Array.isArray(out.bodies)) out.bodies=out.bodies.map(b=>{const c={...b};oldSills(c,out);return c;});
+    }
     for(const name of [...oldNotes,'cold','roofColor']) delete out[name];
     Object.assign(out,envelope);
     out.cover=cover(saved);
@@ -51,5 +68,5 @@ const ferroSketchState=(()=>{
     return bodies;
   }
   const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
-  return {envelope,covers,coverDefault,cover,comment,migrate,LIMIT,snapshot,restore,same};
+  return {VERSION,envelope,covers,coverDefault,cover,comment,migrate,LIMIT,snapshot,restore,same};
 })();

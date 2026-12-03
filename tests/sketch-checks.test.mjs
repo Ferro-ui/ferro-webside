@@ -108,8 +108,9 @@ test('a second storey needs 5 m of wall: lower walls are important, and the tip 
 test('a loft without a gable roof, a low mezzanine and a stair without a place are named', () => {
   assert.equal(hint(sketch({roof: 'flat', rooms: [room(1, 'loft', 0, 2, 10, 4)]}), 'loft-roof').target.tab, 'roof')
   assert.match(hint(sketch({rooms: [room(1, 'deck', 0, 0, 4, 3, {height: 1.6})]}), 'deck-low-1').text, /Under mesanin blir det bare 1,6 m/)
-  // A platform that fills the hall leaves no floor for a stair beside it.
-  assert.match(hint(sketch({rooms: [room(1, 'deck', 0, 0, 10, 8, {height: 2})]}), 'stair-1').text, /ikke plass til trapp/)
+  // A platform that fills the hall gets its stair through its own floor; with a room under all of it there is no place.
+  assert.ok(!ids(sketch({rooms: [room(1, 'deck', 0, 0, 10, 8, {height: 2})]})).includes('stair-1'))
+  assert.match(hint(sketch({rooms: [room(1, 'deck', 0, 0, 10, 8, {height: 2}), room(2, 'ground', 0, 0, 10, 8)]}), 'stair-1').text, /ikke plass til trapp/)
   assert.ok(!ids(sketch({rooms: [room(1, 'deck', 0, 0, 5, 3, {height: 2.2})]})).some(id => id.startsWith('stair-')))
 })
 

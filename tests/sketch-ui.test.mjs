@@ -65,7 +65,7 @@ test('the roof popover offers the roof form and two roof build-ups, and no colou
 
 test('the opening popover has size, place on the wall, height above the floor, duplicate and delete', () => {
   const op = region(html, /<div data-inspect="opening"[\s\S]*?<div data-inspect="room"/)
-  for (const name of ['opWidth', 'opHeight', 'opLeft', 'opSill']) assert.match(op, new RegExp(`name="${name}" type="number"[^>]*step="0.1"`), name)
+  for (const name of ['opWidth', 'opHeight', 'opLeft', 'opSill']) assert.match(op, new RegExp(`name="${name}" type="number"[^>]*step="any"`), name) // any typed value is taken and kept inside the limits in code
   assert.match(op, /Bredde \(m\)/)
   assert.match(op, /Høyde \(m\)/)
   assert.match(op, /Fra venstre hjørne \(m\)/)

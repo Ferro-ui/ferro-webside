@@ -561,6 +561,8 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
   const levelModel={...model,rooms};
   const zOf=(lv,item)=>ferroRooms.floorHeight(levelModel,lv,item);
   const roomName=ferroRooms.names(rooms);
+  // Rooms that do not fit where they are (the part got smaller): drawn with a red edge and «får ikke plass».
+  const stuck=interactive?ferroRooms.misfits(levelModel):new Set();
   const chosenRoom=interactive && (plan || roomPick) && selection?.kind==='room'?rooms.find(r=>r.id===selection.id):null;
   // A room's floor. ghost: a room of the level below, drawn faintly under the plan of an upper level.
   function roomSlab(r,{interior=false,ghost=false}={}) {
@@ -577,6 +579,7 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
     }
     const slab=face(corners,ink?'#eceff2':ferroRooms.color(r),'#374f59',ink?1.1:plan?1.8:1.4);
     use('room');
+    if(stuck.has(r.id)) {slab.setAttribute('stroke','#c0392b');slab.setAttribute('stroke-width',2.4);slab.setAttribute('stroke-dasharray','6 3');slab.setAttribute('fill-opacity',.6);slab.dataset.misfit='';}
     slab.dataset.floor=r.level;
     if(interactive && (plan || roomPick)) {
       for(const [k,v] of Object.entries({tabindex:0,role:'button','aria-label':roomName(r)+', '+ferroRooms.titles[r.level].toLowerCase()+', '+formatArea.format(r.w*r.d)+' m²','data-key':'r:'+r.id})) slab.setAttribute(k,v);
@@ -593,13 +596,13 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
   function roomLabel(r) {
     const a=p(r.x,r.y), b=p(r.x+r.w,r.y+r.d), [cx,cy]=p(r.x+r.w/2,r.y+r.d/2);
     const free=chosenRoom===r?Math.max(model.hit || 0,18):0, w=Math.abs(b[0]-a[0])-free-4, h=Math.abs(b[1]-a[1])-free-4;
-    const extra=[formatLength.format(r.w)+' × '+formatLength.format(r.d)+' m',formatArea.format(r.w*r.d)+' m²'];
+    const extra=[...(stuck.has(r.id)?['får ikke plass']:[]),formatLength.format(r.w)+' × '+formatLength.format(r.d)+' m',formatArea.format(r.w*r.d)+' m²'];
     const lay=ferroRooms.labelLines(roomName(r),extra,w,h,{sizes:[13,12,11,10,9,8].map(n=>n*textScale)});
     if(!lay.lines.length) return;
     const lineH=lay.size*1.25, names=lay.lines.length-extra.filter(e=>lay.lines.includes(e)).length;
     lay.lines.forEach((text,i)=>{
       const sub=i>=names, size=sub?lay.size*.85:lay.size;
-      const t=label(cx,cy-(lay.lines.length-1)*lineH/2+i*lineH+lay.size*.35,text,size,'middle',sub?'#364f5a':'#17303e');
+      const t=label(cx,cy-(lay.lines.length-1)*lineH/2+i*lineH+lay.size*.35,text,size,'middle',text==='får ikke plass'?'#b03024':sub?'#364f5a':'#17303e');
       t.setAttribute('pointer-events','none');halo(t);
     });
   }
@@ -609,7 +612,7 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
   function hallLabel() {
     if(existing) return;
     // Stairs standing in the hall are kept clear of the label too.
-    const ground=levelRooms('ground'), steps=stairs.filter(q=>q.from==='ground').map(q=>({...q,level:'ground'}));
+    const ground=levelRooms('ground').filter(r=>!stuck.has(r.id)), steps=stairs.filter(q=>q.from==='ground').map(q=>({...q,level:'ground'}));
     const free=ferroRooms.largestFree(levelModel,[...ground,...steps],'ground');
     if(!free) return;
     const a=p(free.x,free.y), b=p(free.x+free.w,free.y+free.d), [cx,cy]=p(free.x+free.w/2,free.y+free.d/2);
@@ -815,8 +818,9 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
     use('stair');
     const quad=(pts,color,weight=.85)=>{const n=face(pts,ink && color==='#8ea5af'?'#dfe4e8':color,edge,weight);n.dataset.stair='';n.setAttribute('pointer-events','none');return n;};
     if(plan) {
-      const box=quad([at(0,0),at(run,0),at(run,across),at(0,across)],arriving?'none':fill,arriving?1:1.1);
-      if(arriving) box.setAttribute('stroke-dasharray','4 3');
+      // A stair through the platform's own floor: on the upper plan its opening in the floor is left white.
+      const box=quad([at(0,0),at(run,0),at(run,across),at(0,across)],arriving?(s.inside?'#fff':'none'):fill,arriving?1:1.1);
+      if(arriving && !s.inside) box.setAttribute('stroke-dasharray','4 3');
       // One tread line per step: the stair climbs steps risers over steps − 1 treads.
       for(let j=1;j<steps;j++) {const t=run*j/steps, n=line(at(t,0),at(t,across),'#5d7f92',.8);n.setAttribute('pointer-events','none');if(arriving) n.setAttribute('stroke-dasharray','3 3');}
       // The arrow points up the stair on the floor it starts from, and down from the floor it reaches.
@@ -860,6 +864,18 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
     };
     tags(frameGrid.numbers,t=>p(t,y),t=>p(t,y+delta),t=>p(t,y+delta*reach(y?'sideA':'sideB')),tagRow.numbers);
     tags(frameGrid.letters,t=>p(x,t),t=>p(x+out,t),t=>p(x+out*reach(x?'back':'front'),t),tagRow.letters);
+  }
+  // Thin dashed lines across a facade at each floor above the ground: «+3,000 2. etasje», «+2,800 mesanin».
+  function facadeLevels() {
+    const at=new Map(), add=(z,text)=>{const k=Math.round(z*1000);at.set(k,[...(at.get(k) || []),text]);};
+    for(const lv of ['second','third']) if(levelRooms(lv).length) add(zOf(lv),ferroRooms.titles[lv]);
+    for(const r of levelRooms('deck')) if(!(at.get(Math.round(zOf('deck',r)*1000)) || []).includes('mesanin')) add(zOf('deck',r),'mesanin');
+    const span=isSide?length:width, ends=[wallPoint(elevationWall,0),wallPoint(elevationWall,span)], left=Math.min(ends[0][0],ends[1][0]);
+    for(const [k,texts] of at) {
+      const z=k/1000, a=wallPoint(elevationWall,0,z), b=wallPoint(elevationWall,span,z);
+      const n=element('line',{...seg(a,b),stroke:ink?'#5f6d7c':'#4f6a80','stroke-width':.9,'stroke-dasharray':'6 4','pointer-events':'none'});n.dataset.level=String(z);
+      halo(label(left-6,a[1]+4,levelMark(z)+' '+texts.join(' / '),11,'end','#20395d')).setAttribute('pointer-events','none');
+    }
   }
   // The gables by name, written along them just outside; the long walls are named by the caller of this helper.
   function wallNames(x,y,ex,ey) {
@@ -945,7 +961,7 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
     ridge();
     if(level==='ground' && !bare) hallLabel();
     // An upper level is open to the floor below where it has no room or platform.
-    if(level!=='ground' && !existing && !bare) {
+    if(level!=='ground' && !existing && !bare && shown.length) {
       const steps=stairs.filter(q=>q.level===level).map(q=>({...q,level}));
       const free=ferroRooms.largestFree(levelModel,[...shown,...steps],level);
       if(free) {
@@ -987,6 +1003,7 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
     }
     if(isSide) longWall(elevationWall==='sideA'?width:0);
     else gable(gableX);
+    if(!bare) facadeLevels();
     const span=isSide?length:width;
     const first=wallPoint(elevationWall,0), last=wallPoint(elevationWall,span);
     if(baseMarks) baseLevels(Math.min(first[0],last[0]),z=>wallPoint(elevationWall,0,z)[1]);
