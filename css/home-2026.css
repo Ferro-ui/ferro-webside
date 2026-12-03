@@ -35,7 +35,7 @@
   --fs-meta: .875rem;                              /* labels, card metadata */
   /* Edges of fields and outlined controls: at least 3:1 against both #fff and --surface. */
   --field-rule: #6f8499;
-  font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  font-family: var(--f-body);
   color: var(--ink);
   background: var(--paper);
   font-size: 16px;
