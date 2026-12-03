@@ -344,6 +344,7 @@ ferroSketchLink.whenReady(linked => {
     if(offset===undefined) {render();addFlag('Det er ikke plass til et tilbygg her. Velg en annen vegg.');return;}
     body.attach.offset=Math.round(offset*1000)/1000;
     bodies.push(body);activate(bodies.length-1);clearCovered();
+    if(!existing) lastWork={body:bodies.length-1,level:'ground',x:0,y:0};
     popReturn=addToggle;openPop('body');
   }
   function startAttaching(existing=false) {
@@ -359,6 +360,7 @@ ferroSketchLink.whenReady(linked => {
   // Selecting a part: the main building opens its roof, any other part its own popover.
   function selectBody(i) {
     activate(i);
+    if(!bodies[i].existing) lastWork={body:i,level:'ground',x:0,y:0};
     if(i) openPop('body'); else openPop('roof');
   }
   scopeInputs.forEach(input=>{
@@ -566,8 +568,8 @@ ferroSketchLink.whenReady(linked => {
   function duplicateRoom() {
     const r=selectedRoom();if(!r) return;
     if(state.rooms.length>=ferroRooms.MAX) {addFlag('Denne bygningsdelen har allerede '+ferroRooms.MAX+' rom.');return;}
-    const spot=ferroRooms.freeSpot(state,state.rooms,r.level,r.w,r.d,[r.x+r.w,r.y]);
-    if(!spot) {addFlag('Det er ikke plass til en kopi av rommet.');return;}
+    const spot=ferroRooms.freeSpot(state,state.rooms,r.level,r.w,r.d,[r.x+r.w,r.y],false);
+    if(!spot) {addFlag('Det er ikke plass til en kopi av rommet i samme størrelse.');return;}
     const copy={...r,...spot,id:ferroRooms.nextId(state.rooms)};
     state.rooms.push(copy);selectRoom(copy.id,false);
   }
@@ -894,7 +896,8 @@ ferroSketchLink.whenReady(linked => {
     const midY=Math.max(viewTop,Math.min(viewBottom-h,(a.top+a.bottom)/2-h/2));
     const midX=Math.max(box.left+4,Math.min(box.right-w-4,(a.left+a.right)/2-w/2));
     const tries=[[a.right+gap,midY],[a.left-gap-w,midY],[midX,a.bottom+gap],[midX,a.top-gap-h]];
-    let [x,y]=tries.find(([x,y])=>fitsX(x) && fitsY(y)) || [box.right-w-4,box.top+4];
+    // A box taller than the sheet still goes beside the anchor when there is room on that side.
+    let [x,y]=tries.find(([x,y])=>fitsX(x) && fitsY(y)) || tries.slice(0,2).find(([x])=>fitsX(x)) || [box.right-w-4,box.top+4];
     x=Math.max(box.left+4,Math.min(box.right-w-4,x));y=Math.max(box.top+4,Math.min(box.bottom-h-4,y));
     panelBox.style.left=(x-box.left)+'px';panelBox.style.top=(y-box.top)+'px';
   }
@@ -930,7 +933,8 @@ ferroSketchLink.whenReady(linked => {
   document.addEventListener('pointerdown',e=>{
     if(panelBox.hidden || step!==2) return;
     const path=e.composedPath();
-    if([panelBox,drawing,find('[data-add-tools]'),handleBar,dimBox,renameBox].some(el=>path.includes(el))) return;
+    // The view switch keeps the selection: a room stays selected from the plan to the open model and back.
+    if([panelBox,drawing,find('[data-add-tools]'),handleBar,dimBox,renameBox,...root.querySelectorAll('[data-view]')].some(el=>path.includes(el))) return;
     closePop(false);render();
   });
   function selectOpening(group,copy) {
@@ -967,7 +971,7 @@ ferroSketchLink.whenReady(linked => {
   function fillInspector() {
     const kind=popKind(), title=find('[data-inspector-title]');
     root.querySelectorAll('[data-inspect]').forEach(p=>{const off=p.dataset.inspect!==kind && p.dataset.also!==kind;if(p.hidden!==off) p.hidden=off;});
-    if(!kind) {panelBox.hidden=true;filledFor='';return;}
+    if(!kind || drag?.fresh) {panelBox.hidden=true;filledFor='';placedFor='';return;}
     // A further part is reached through its wall: that popover takes it away whole.
     const wholePart=partDeletable(kind);
     find('[data-body-delete]').parentElement.hidden=kind!=='body' && !wholePart;
@@ -1022,7 +1026,7 @@ ferroSketchLink.whenReady(linked => {
       }
       find('[data-loft-insulation]').hidden=r.level!=='loft';
       if(r.level==='loft') setValue(field('loftInsulation'),r.insulation || 'Avklares');
-      text(find('[data-room-note]'),'Areal '+fmt.format(Math.round(r.w*r.d*10)/10)+' m². Målt fra '+lower(wallName('front'))+' (venstre i planen) og '+lower(wallName('sideB'))+' (bakre i planen).');
+      text(find('[data-room-note]'),'Areal '+fmt.format(Math.round(r.w*r.d*10)/10)+' m². Venstre vegg er '+lower(wallName('front'))+', bakre vegg er '+lower(wallName('sideB'))+'.');
       text(find('[data-room-delete]'),{deck:'Slett mesaninen',loft:'Slett loftet'}[r.level] || 'Slett rommet');
     } else if(kind==='roof') text(title,'Tak');
     else if(kind==='wall') text(title,(bodies.length>1?bodyLabel(active)+' · ':'')+'Vegg · '+wallName(pop.wall));
@@ -1764,7 +1768,8 @@ ferroSketchLink.whenReady(linked => {
       Object.assign(r,{x:result.x,y:result.y,...(result.w?{w:result.w,d:result.d}:{})});
       roomBlocked=result.blocked?r.id:null;
       // The room being dragged is the selected one; its popover opens when the finger lifts.
-      if(sel?.kind!=='room' || sel.id!==r.id) {if(sel?.kind!=='room') popReturn=drawing;sel={kind:'room',id:r.id};pop=null;level=r.level;}
+      // A room that was not selected yet: the popover waits until the room is let go, and opens beside it there.
+      if(sel?.kind!=='room' || sel.id!==r.id) {if(sel?.kind!=='room') popReturn=drawing;sel={kind:'room',id:r.id};pop=null;level=r.level;drag.fresh=true;}
       render();
       return;
     }

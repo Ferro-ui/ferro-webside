@@ -421,7 +421,7 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
     if(!free) return;
     const a=p(free.x,free.y), b=p(free.x+free.w,free.y+free.d), [cx,cy]=p(free.x+free.w/2,free.y+free.d/2);
     const w=Math.abs(b[0]-a[0]), h=Math.abs(b[1]-a[1]);
-    if(w<hallName.length*7.5 || h<16) return;
+    if(w<hallName.length*9+12 || h<22) return;
     const showArea=h>=38;
     label(cx,cy+(showArea?-3:5),hallName,14,'middle','#33506a').setAttribute('pointer-events','none');
     if(showArea) label(cx,cy+15,formatArea.format(ferroRooms.hall(levelModel,ground))+' m²',11,'middle','#4d677d').setAttribute('pointer-events','none');
@@ -649,7 +649,7 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
     const shown=levelRooms(level), full=[p(0,0),p(length,0),p(length,width),p(0,width)];
     if(level==='ground') face(full,hallFill,'#879bad',1.2).dataset.hall='';
     else {
-      face(full,'#f2f5f8','#879bad');
+      face(full,'#f2f5f8','#879bad').dataset.plate='';
       for(const r of levelRooms(ferroRooms.below(levelModel,level,rooms))) roomSlab(r,{ghost:true});
       for(const s of stairs.filter(q=>q.level===level)) drawStair(s,true);
     }

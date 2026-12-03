@@ -32,13 +32,19 @@ const ferroStairs = (() => {
     const ox=Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x), oy=Math.min(a.y+a.d,b.y+b.d)-Math.max(a.y,b.y);
     return (ox>=-1e-6 && oy>1e-6) || (oy>=-1e-6 && ox>1e-6);
   }
-  // Places along each edge, outside the platform, square to the edge; up: the way the stair climbs.
+  // Places along each edge, outside the platform; up: the way the stair climbs. First square to the edge, climbing
+  // straight onto it; then along the edge, ending beside a corner of the platform, for a platform too near a wall for that.
   function candidates(r,length) {
     const out=[], at=(lo,hi)=>[lo+.1,(lo+hi)/2-WIDTH/2,hi-WIDTH-.1].filter(v=>v>=lo-1e-6 && v+WIDTH<=hi+1e-6);
     for(const edge of ['y1','x1','y0','x0']) for(const t of edge[0]==='y'?at(r.x,r.x+r.w):at(r.y,r.y+r.d)) {
       const s=edge==='y1'?{x:t,y:r.y+r.d,w:WIDTH,d:length,up:'y-'}:edge==='y0'?{x:t,y:r.y-length,w:WIDTH,d:length,up:'y+'}:
         edge==='x1'?{x:r.x+r.w,y:t,w:length,d:WIDTH,up:'x-'}:{x:r.x-length,y:t,w:length,d:WIDTH,up:'x+'};
       out.push({...s,edge});
+    }
+    for(const edge of ['y1','y0','x1','x0']) {
+      const band=edge==='y1'?r.y+r.d:edge==='y0'?r.y-WIDTH:edge==='x1'?r.x+r.w:r.x-WIDTH;
+      if(edge[0]==='y') out.push({x:r.x,y:band,w:length,d:WIDTH,up:'x-',edge},{x:r.x+r.w-length,y:band,w:length,d:WIDTH,up:'x+',edge});
+      else out.push({x:band,y:r.y,w:WIDTH,d:length,up:'y-',edge},{x:band,y:r.y+r.d-length,w:WIDTH,d:length,up:'y+',edge});
     }
     return out.map(s=>({...s,x:Math.round(s.x*1000)/1000,y:Math.round(s.y*1000)/1000}));
   }
