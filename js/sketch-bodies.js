@@ -172,6 +172,32 @@ const ferroBodies=(()=>{
     }
     return out;
   }
-  return {MAX,TOUCH,sides,globalSide,localWall,extent,span,start,along,out,against,layout,origin,toGlobal,toLocal,overlaps,touch,onSide,
+  // One axis grid for the whole building. Each new part brings its frame lines (frame: js/sketch-frame.js); lines less than
+  // 0.1 m apart are one axis. Numbers run along x from Fremre gavl, letters along y from Langside A, over all parts.
+  // An existing building brings no lines. Each axis lists the parts it runs through.
+  function grid(bodies,rects,frame) {
+    const xs=[], ys=[];
+    bodies.forEach((b,i)=>{
+      const r=rects[i];
+      if(!r || b.existing) return;
+      const g=frame.grid(b), odd=(b.turn || 0)%2===1;
+      for(const t of g.frames) {const [x,y]=toGlobal(r,b.turn || 0,[t,0]);(odd?ys:xs).push({at:odd?y:x,body:i});}
+      for(const t of g.columns) {const [x,y]=toGlobal(r,b.turn || 0,[0,t]);(odd?xs:ys).push({at:odd?x:y,body:i});}
+    });
+    const merge=list=>{
+      list.sort((a,b)=>a.at-b.at);
+      const out=[];
+      for(const q of list) {
+        const last=out.at(-1);
+        if(last && q.at-last.first<=.1+EPS) {last.items.push(q.at);if(!last.bodies.includes(q.body)) last.bodies.push(q.body);}
+        else out.push({first:q.at,items:[q.at],bodies:[q.body]});
+      }
+      return out.map(a=>({at:round(a.items.reduce((n,v)=>n+v,0)/a.items.length),bodies:a.bodies}));
+    };
+    const numbers=merge(xs).map((a,i)=>({...a,label:String(i+1)}));
+    const letters=merge(ys).reverse().map((a,i)=>({...a,label:frame.letter(i)}));
+    return {numbers,letters};
+  }
+  return {MAX,TOUCH,sides,grid,globalSide,localWall,extent,span,start,along,out,against,layout,origin,toGlobal,toLocal,overlaps,touch,onSide,
     covered,junctions,outline,bounds,range,snap,problems,valid,turnFor,wayOf,restore};
 })();

@@ -438,6 +438,15 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
       const mid=(w.start+w.end)/2;
       return w.axis==='x'?mid*Math.sin(angle)+w.at*Math.cos(angle):w.at*Math.sin(angle)+mid*Math.cos(angle);
     };
+    // A stretch of outer wall that another building part covers is no outer wall: no pane there.
+    const pieces=[];
+    for(const w of walls) {
+      const alongX=w.axis==='x', name=alongX?(Math.abs(w.at)<epsilon?'sideB':Math.abs(w.at-width)<epsilon?'sideA':''):(Math.abs(w.at)<epsilon?'front':Math.abs(w.at-length)<epsilon?'back':'');
+      let parts=[[w.start,w.end]];
+      for(const [a,b] of (name && model.covered?.[name]) || []) parts=parts.flatMap(([u,v])=>[[u,Math.min(v,a)],[Math.max(u,b),v]]).filter(([u,v])=>v-u>epsilon);
+      for(const [u,v] of parts) pieces.push({...w,start:u,end:v});
+    }
+    walls.splice(0,walls.length,...pieces);
     walls.sort((a,b)=>depth(a)-depth(b));
     for(const w of walls) {
       const alongX=w.axis==='x', far=alongX?nearY!==w.at:nearX!==w.at;
@@ -738,6 +747,14 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
       const values=[xs[1]-xs[0],xs[2]-xs[1],xs[3]-xs[2]].map(v=>v/scale);
       for(let k=0;k<3;k++) if(xs[k+1]-xs[k]>2) dimension([xs[k],y],[xs[k+1],y],formatArea.format(Math.round(values[k]*100)/100)+' m');
     }
+  } else if(layer==='steel' && existing) {
+    // A building that stands there already gets no frame of ours: only its outline, dashed.
+    const ring=[[0,0],[length,0],[length,width],[0,width]];
+    face(ring.map(([x,y])=>p(x,y)),'#eef1f4','#b9c3ce',1);
+    const ghost=(a,b)=>line(a,b,'#9aa7b5',1.1,'5 4');
+    for(const [x,y] of ring) ghost(p(x,y),p(x,y,top(y)));
+    for(const x of [0,length]) for(let i=1;i<folds.length;i++) ghost(p(x,folds[i-1],top(folds[i-1])),p(x,folds[i],top(folds[i])));
+    for(const y of folds) ghost(p(0,y,top(y)),p(length,y,top(y)));
   } else if(layer==='steel') {
     // A principle sketch of the load-bearing frame: portal frames with trusses, gable frames with wind posts,
     // eave beams, one X-brace per long wall and a patch of roof deck. Painted back to front.
@@ -957,7 +974,8 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
     for(const node of [...art.childNodes].slice(first)) node.setAttribute('pointer-events','none');
   }
   if(dimensioned) drawingAnnotations();
-  if(steelView) axes(false);
+  // In a sheet of several parts the caller draws one axis grid for all of them.
+  if(steelView && model.axes!==false) axes(false);
   if(plan && model.showAxes) axes(true);
   let handles;
   if(interactive && studio) {
@@ -1062,7 +1080,7 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
       reach[ferroBodies.localWall(b.turn,sd)]=Math.max(0,...beyond);
     }
     const m=single?model:{...model,...b,...(own?{}:{selection:null,measurements:false,figureDraft:null,activeFigure:'',dragging:''}),
-      compose:true,reach,dims:own && !elevation,turn:b.turn,shift:shiftOf(b),idSuffix:'-b'+i,scaleFigures:model.scaleFigures && i===0,
+      compose:true,reach,dims:own && !elevation,axes:false,turn:b.turn,shift:shiftOf(b),idSuffix:'-b'+i,scaleFigures:model.scaleFigures && i===0,
       elevationWall:elevation?ferroBodies.localWall(b.turn,side):model.elevationWall};
     return {i,b,m,own,angle:studio?angle+b.turn*Math.PI/2:angle};
   });
@@ -1237,6 +1255,28 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
       line([foot[0],y],[foot[0]+dir*12,y],'#b4472f',2);
       label(foot[0]+dir*15,y+4,fmt.format(part.height)+' m',12,dir>0?'start':'end','#7a2f1d');
     }
+  }
+  // The steel frame of several parts: one axis grid, numbers along the near long side, letters along the near gable side,
+  // each tag outside the part its line runs through. Tags that would touch are set out in two rows.
+  if(!single && studio && model.layer==='steel') {
+    const grid=ferroBodies.grid(list,rects,ferroFrame), tagK=Math.max(1,Math.min(2,model.tagScale || 1)), r=8*tagK;
+    const tags=(axes,numbers)=>{
+      const placed=axes.map(a=>{
+        const near=numbers?c>=0:s>=0, keys=a.bodies.map(k=>rects[k]);
+        const edge=numbers?(near?Math.max(...keys.map(q=>q.y1)):Math.min(...keys.map(q=>q.y0))):(near?Math.max(...keys.map(q=>q.x1)):Math.min(...keys.map(q=>q.x0)));
+        const dir=near?1:-1, base=numbers?g(a.at,edge):g(edge,a.at), further=numbers?g(a.at,edge+dir):g(edge+dir,a.at);
+        const d=Math.hypot(further[0]-base[0],further[1]-base[1]) || 1;
+        return {a,base,u:[(further[0]-base[0])/d,(further[1]-base[1])/d]};
+      });
+      const tight=placed.some((q,k)=>k && Math.hypot(q.base[0]-placed[k-1].base[0],q.base[1]-placed[k-1].base[1])<2*r+3);
+      placed.forEach((q,k)=>{
+        const reachOut=22*tagK+(tight && k%2?2*r+4:0), cx=q.base[0]+q.u[0]*reachOut, cy=q.base[1]+q.u[1]*reachOut;
+        line(q.base,[cx,cy],'#7393aa',1,'4 2');
+        overlay.push(make('circle',{cx,cy,r,fill:'#eaf2fa',stroke:'#65849b','stroke-width':1,'data-axis-tag':q.a.label,'pointer-events':'none'}));
+        label(cx,cy+r*.46,q.a.label,Math.min(10*tagK,r*1.25),'middle','#20395d').setAttribute('stroke-width',0);
+      });
+    };
+    tags(grid.numbers,true);tags(grid.letters,false);
   }
   // A selected part (its popover open): a dashed outline of its footprint.
   if(interactive && model.selection?.kind==='body' && !single) {

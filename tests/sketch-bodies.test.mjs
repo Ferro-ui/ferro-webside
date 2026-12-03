@@ -92,3 +92,16 @@ test('the roof direction against a wall gives the turn, and reads back the same 
   // A lean-to on Langside A: its high side (own Langside A) faces the main building.
   assert.equal(B.globalSide(B.turnFor('mono', 'sideA', 'toward'), 'sideA'), 'sideB')
 })
+
+test('one axis grid runs over all new parts: shared lines are one axis, an existing building brings none', () => {
+  const frame = {grid: b => ({frames: [0, b.length / 2, b.length], columns: [0, b.width]}), letter: i => 'ABCDEFGH'[i]}
+  const list = [{...main, length: 12, width: 6}, part({length: 6, width: 4, attach: {to: 1, side: 'sideA', offset: 0}}),
+    part({id: 3, existing: true, length: 5, width: 5, attach: {to: 1, side: 'back', offset: 0}})]
+  const g = plain(B.grid(list, B.layout(list), frame))
+  assert.deepEqual(g.numbers.map(n => [n.label, n.at]), [['1', 0], ['2', 3], ['3', 6], ['4', 12]], 'the part shares the lines at 0 and 6 m')
+  assert.deepEqual(g.numbers.find(n => n.at === 0).bodies, [0, 1])
+  assert.deepEqual(g.letters.map(n => [n.label, n.at]), [['A', 10], ['B', 6], ['C', 0]], 'letters start at Langside A, the junction is one axis')
+  // Lines less than 0.1 m apart are one axis.
+  const near = [{...main, length: 12, width: 6}, part({length: 6.05, width: 4, attach: {to: 1, side: 'sideA', offset: 0}})]
+  assert.equal(plain(B.grid(near, B.layout(near), frame)).numbers.length, 4)
+})
