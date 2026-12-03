@@ -1524,10 +1524,12 @@ ferroSketchLink.whenReady(linked => {
     if (e.button!==0 || drag || figureDraft) return;
     const start=sheetPoint(e);
     const missed=()=>{placingNote.classList.remove('is-flagged');void placingNote.offsetWidth;placingNote.classList.add('is-flagged');};
+    // The new part is made when the finger lifts: its popover then appears under a finger that has already left the screen.
     if(attaching) {
       e.preventDefault();
       const hit=projection.pick(start.x,start.y,{walls:true});
-      if(hit) attachAt(hit.body,hit.wall,hit.t); else missed();
+      if(!hit) {missed();return;}
+      drag={id:e.pointerId,kind:'attach',hit,x:e.clientX,y:e.clientY};drawing.setPointerCapture(e.pointerId);
       return;
     }
     if(placing) {
@@ -1639,6 +1641,7 @@ ferroSketchLink.whenReady(linked => {
   }
   drawing.onpointermove=e=>{
     if (!drag || drag.id!==e.pointerId) return;
+    if(drag.kind==='attach') return;
     if(drag.kind==='body') {
       if(!drag.moved && Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<4) return;
       drag.moved=true;
@@ -1729,6 +1732,13 @@ ferroSketchLink.whenReady(linked => {
   };
   drawing.onpointerup=e=>{
     if(!drag || drag.id!==e.pointerId) return;
+    if(drag.kind==='attach') {
+      const {hit}=drag;drag=null;
+      try {drawing.releasePointerCapture(e.pointerId);} catch {}
+      // On a phone the sheet and the measurement chips move under the finger: the click that follows the tap must not land on them.
+      swallowUntil=performance.now()+450;
+      attachAt(hit.body,hit.wall,hit.t);return;
+    }
     if(drag.kind==='body') {
       const was=drag;drag=null;drawing.classList.remove('dragging');
       try {drawing.releasePointerCapture(e.pointerId);} catch {}
@@ -1782,6 +1792,8 @@ ferroSketchLink.whenReady(linked => {
     }
     drag=null;persist();selectRoom(selected,level,roomPath);
   };
+  let swallowUntil=0;
+  document.addEventListener('click',e=>{if(performance.now()<swallowUntil && !drawing.contains(e.target)) {e.preventDefault();e.stopPropagation();}},true);
   drawing.onlostpointercapture=()=>{
     drawing.querySelector('[data-dock-preview]')?.remove();drawing.querySelector('.room-drop')?.classList.remove('room-drop');
     const was=drag;drag=null;drawing.classList.remove('dragging');persist();
