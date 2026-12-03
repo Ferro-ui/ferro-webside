@@ -42,6 +42,7 @@ Hver side har sin egen adresse og sin egen HTML-fil. Adressene starter med stien
 | `/om-oss/` | Om oss. |
 | `/kontakt/` | Kontakt og skjemaet. |
 | `/skisser-ditt-bygg/` | Skisseverktøyet. En delingslenke er `/skisser-ditt-bygg/?skisse=…`. |
+| `/<adresse>/` | En egen side fra `content/pages/<adresse>.json`, laget av blokker i admin. |
 
 Gamle lenker med `#prosjekt/<adresse>`, `#prosjekter`, `#omoss`, `#kontakt` og `#byggskisse` (også med `?skisse=`) virker fortsatt. Et lite skript på forsiden sender dem videre til den nye adressen. `lib/pages.mjs` har adressene.
 

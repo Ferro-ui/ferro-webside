@@ -49,6 +49,7 @@ export function createPreview() {
   if (!DEVICES[device]) device = 'datamaskin'
   let override = null
   let focus = null      // slug of the project being edited; shown even when hidden
+  let focusOwn = null   // slug of the own page being edited; shown even when hidden
   let seq = 0
   let state = {path: '', y: 0, anchor: ''}
   let timer
@@ -93,6 +94,7 @@ export function createPreview() {
     const siteBase = new URL('../', location.href)
     let data = content(override)
     if (focus) data = {...data, projects: data.projects.map(p => p.slug === focus ? {...p, published: true} : p)}
+    if (focusOwn) data = {...data, pages: data.pages.map(p => p.slug === focusOwn ? {...p, published: true} : p)}
     const page = pageForPath(state.path) || {type: 'home'}
     const html = renderPage(template, data, page, {img, base: siteBase.pathname})
     const cfg = JSON.stringify({path: pagePath(page), base: siteBase.pathname, anchor: state.anchor, y: state.y, id: seq}).replace(/</g, '\\u003c')
@@ -152,6 +154,11 @@ export function createPreview() {
     focusProject(slug) {
       if (slug === focus) return
       focus = slug
+      render()
+    },
+    focusPage(slug) {
+      if (slug === focusOwn) return
+      focusOwn = slug
       render()
     },
     // hash: the old screen address of a part of the site, such as #om-oss or #prosjekt/<adresse>.

@@ -5,7 +5,7 @@ import {ConflictError} from './errors.js'
 import {createGithubBackend} from './backend-github.js'
 import {createMockBackend} from './backend-mock.js'
 import {store, loadAll, siteDoc, change, onChange, isDirty, hasDraft, differsFromPublished, errorsFor, docLabel,
-  saveDrafts, publish, removeProject, addProject} from './store.js'
+  saveDrafts, publish, removeDoc, addDoc, kindOf} from './store.js'
 import * as autosave from './autosave.js'
 import {createPreview} from './preview.js'
 import {createDeployStatus} from './deploy.js'
@@ -17,11 +17,15 @@ import {contactSection} from './forms/contact.js'
 import {settingsSection} from './forms/settings.js'
 import {categoriesSection} from './forms/categories.js'
 import {renderProjectList, renderProjectEdit, confirmDelete, badges} from './forms/projects.js'
+import {renderPageList, renderPageEdit, confirmDeletePage, pageBadges, pagesSection} from './forms/pages.js'
 import {toFileText} from '../lib/util.mjs'
-import {isProjectPath} from '../lib/content.mjs'
+import {isProjectPath, isPageFile} from '../lib/content.mjs'
 
 const SITE_SECTIONS = [homeSection, aboutSection, contactSection, categoriesSection, settingsSection]
-const NAV = [homeSection, {id: 'prosjekter', label: 'Prosjekter'}, categoriesSection, aboutSection, contactSection, settingsSection]
+const NAV = [homeSection, {id: 'prosjekter', label: 'Prosjekter'}, pagesSection, categoriesSection, aboutSection, contactSection, settingsSection]
+// Where a project or own page is edited, and the list it belongs to.
+const docHash = doc => (doc.kind === 'page' ? '#side/' : '#prosjekt/') + encodeURIComponent(doc.current.slug)
+const listOf = doc => doc.kind === 'page' ? 'sider' : 'prosjekter'
 const mock = new URLSearchParams(location.search).has('mock')
 const app = $('#app')
 
@@ -140,8 +144,9 @@ function renderNav() {
   const docs = [...store.docs.values()]
   const site = siteDoc()
   ui.nav.replaceChildren(h('ul', {}, NAV.map(s => {
-    const dirty = s.id === 'prosjekter' ? docs.some(d => d.kind === 'project' && differsFromPublished(d)) : differsFromSection(site, s)
-    const active = current.section?.id === s.id || (s.id === 'prosjekter' && current.doc)
+    const dirty = s.id === 'prosjekter' ? docs.some(d => d.kind === 'project' && differsFromPublished(d))
+      : s.id === 'sider' ? docs.some(d => d.kind === 'page' && differsFromPublished(d)) : differsFromSection(site, s)
+    const active = current.section?.id === s.id || (current.doc && listOf(current.doc) === s.id)
     return h('li', {}, h('a', {href: '#' + s.id, 'aria-current': active ? 'page' : null}, s.label, dirty ? h('span', {class: 'dot', title: 'Ikke publisert'}, h('span', {class: 'sr-only'}, ' (endret)')) : ''))
   })))
 }
@@ -169,23 +174,29 @@ function route() {
   if (hash.startsWith('prosjekt/')) {
     const slug = hash.slice('prosjekt/'.length)
     const doc = [...store.docs.values()].find(d => d.kind === 'project' && d.current.slug === slug)
-    if (doc) { current = {section: null, doc}; renderSection(); renderNav(); ui.preview.goto('#prosjekt/' + slug); ui.preview.focusProject(slug); return }
+    if (doc) { current = {section: null, doc}; renderSection(); renderNav(); ui.preview.goto('#prosjekt/' + slug); ui.preview.focusProject(slug); ui.preview.focusPage(null); return }
+  }
+  if (hash.startsWith('side/')) {
+    const slug = hash.slice('side/'.length)
+    const doc = [...store.docs.values()].find(d => d.kind === 'page' && d.current.slug === slug)
+    if (doc) { current = {section: null, doc}; renderSection(); renderNav(); ui.preview.focusPage(slug); ui.preview.focusProject(null); ui.preview.goto('#side/' + slug); return }
   }
   const section = SITE_SECTIONS.find(s => s.id === hash)
-  current = section ? {section, doc: null} : {section: {id: 'prosjekter', label: 'Prosjekter'}, doc: null}
-  if (!section && hash !== 'prosjekter') history.replaceState(null, '', '#forside'), current = {section: homeSection, doc: null}
+  current = section ? {section, doc: null} : hash === 'sider' ? {section: pagesSection, doc: null} : {section: {id: 'prosjekter', label: 'Prosjekter'}, doc: null}
+  if (!section && hash !== 'prosjekter' && hash !== 'sider') history.replaceState(null, '', '#forside'), current = {section: homeSection, doc: null}
   renderSection()
   renderNav()
   ui.preview.goto(current.section.hash || '#prosjekter')
   ui.preview.focusProject(null)
+  ui.preview.focusPage(null)
   ui.main.focus({preventScroll: true})
 }
 
-const openProject = doc => { location.hash = '#prosjekt/' + encodeURIComponent(doc.current.slug) }
+const openProject = doc => { location.hash = docHash(doc) }
 
 function editedDoc() {
   if (current.doc) return current.doc
-  return current.section?.id === 'prosjekter' ? null : siteDoc()
+  return current.section?.id === 'prosjekter' || current.section?.id === 'sider' ? null : siteDoc()
 }
 
 function renderSectionHead() {
@@ -195,17 +206,19 @@ function renderSectionHead() {
 
 function sectionHead() {
   const doc = editedDoc()
-  const title = current.doc ? (current.doc.current.title || 'Nytt prosjekt') : current.section.label
+  const title = current.doc ? (current.doc.current.title || (current.doc.kind === 'page' ? 'Ny side' : 'Nytt prosjekt')) : current.section.label
   const draftNote = doc && hasDraft(doc) ? h('p', {class: 'note note-draft'}, 'Denne delen har et lagret utkast som ikke er publisert. Repoet er offentlig, så utkast kan leses på GitHub.') : ''
   return h('div', {class: 'section-head'},
-    current.doc ? h('a', {href: '#prosjekter', class: 'back'}, '← Alle prosjekter') : '',
-    h('div', {class: 'section-title'}, h('h1', {}, title), doc && doc.kind === 'project' ? badges(doc) : doc ? siteBadges(doc) : ''),
+    current.doc ? h('a', {href: '#' + listOf(current.doc), class: 'back'}, current.doc.kind === 'page' ? '← Alle sider' : '← Alle prosjekter') : '',
+    h('div', {class: 'section-title'}, h('h1', {}, title), doc ? docBadges(doc) : ''),
     current.section?.intro ? h('p', {class: 'intro'}, current.section.intro) : '',
     draftNote,
     doc ? h('div', {class: 'section-tools'},
       doc.publishedText != null ? h('button', {type: 'button', class: 'btn btn-small', onclick: () => openHistory(doc, ui.preview, () => {})}, 'Historikk') : '',
-      current.doc ? h('button', {type: 'button', class: 'btn btn-small btn-danger', onclick: () => deleteProject(current.doc)}, 'Slett prosjektet') : '') : '')
+      current.doc ? h('button', {type: 'button', class: 'btn btn-small btn-danger', onclick: () => deleteDoc(current.doc)}, current.doc.kind === 'page' ? 'Slett siden' : 'Slett prosjektet') : '') : '')
 }
+
+const docBadges = doc => doc.kind === 'project' ? badges(doc) : doc.kind === 'page' ? pageBadges(doc) : siteBadges(doc)
 
 function siteBadges(doc) {
   return h('span', {class: 'badges'}, hasDraft(doc) ? h('span', {class: 'badge badge-draft'}, 'Utkast') : '', isDirty(doc) ? h('span', {class: 'badge badge-dirty'}, 'Ulagret') : '')
@@ -223,8 +236,9 @@ function renderSection(opts = {}) {
     },
   }
   let nodes
-  if (current.doc) nodes = renderProjectEdit(current.doc, ctx)
+  if (current.doc) nodes = current.doc.kind === 'page' ? renderPageEdit(current.doc, ctx) : renderProjectEdit(current.doc, ctx)
   else if (current.section.id === 'prosjekter') nodes = renderProjectList({open: openProject})
+  else if (current.section.id === 'sider') nodes = renderPageList({open: openProject, remove: deleteDoc})
   else nodes = current.section.render(ctx)
   form.append(...nodes)
   ui.main.replaceChildren(sectionHead(), form)
@@ -240,7 +254,7 @@ function renderSection(opts = {}) {
 function renderSectionHeadBadges() {
   const doc = editedDoc()
   const holder = ui.main.querySelector('.section-title .badges')
-  if (doc && holder) holder.replaceWith(doc.kind === 'project' ? badges(doc) : siteBadges(doc))
+  if (doc && holder) holder.replaceWith(docBadges(doc))
 }
 
 // ---------- Save, publish, delete ----------
@@ -261,7 +275,7 @@ async function publishDialog() {
     const errors = errorsFor(doc)
     const box = h('input', {type: 'checkbox', checked: !errors.length, disabled: !!errors.length})
     return {doc, box, errors, el: h('li', {}, h('label', {}, box, ' ', docLabel(doc)),
-      errors.length ? h('p', {class: 'field-error'}, `${errors.length} feil må rettes først: ${errors[0].message} `, h('a', {href: doc.kind === 'project' ? '#prosjekt/' + doc.current.slug : '#' + sectionFor(errors[0].path)}, 'Gå til feltet')) : '')}
+      errors.length ? h('p', {class: 'field-error'}, `${errors.length} feil må rettes først: ${errors[0].message} `, h('a', {href: doc.kind === 'site' ? '#' + sectionFor(errors[0].path) : docHash(doc)}, 'Gå til feltet')) : '')}
   })
   const body = h('div', {},
     h('p', {}, 'Dette blir publisert samlet, i én endring. Nettstedet er oppdatert omtrent ett minutt etterpå.'),
@@ -276,7 +290,7 @@ async function publishDialog() {
     const result = await publish(selected)
     toast(mock ? 'Publisert i demoen. Nettstedet endres ikke.' : 'Publisert. Nettstedet bygges nå.', 'ok')
     ui.deploy.watch(result.commit)
-    if (current.doc) history.replaceState(null, '', '#prosjekt/' + encodeURIComponent(current.doc.current.slug))
+    if (current.doc) history.replaceState(null, '', docHash(current.doc))
   })
 }
 
@@ -285,12 +299,14 @@ function sectionFor(path) {
   return map[path[0]] || 'forside'
 }
 
-async function deleteProject(doc) {
-  if (!(await confirmDelete(doc))) return
+async function deleteDoc(doc) {
+  const page = doc.kind === 'page'
+  if (!(await (page ? confirmDeletePage(doc) : confirmDelete(doc)))) return
   await run(null, '', async () => {
-    const {published} = await removeProject(doc)
-    location.hash = '#prosjekter'
-    toast(published ? 'Prosjektet er slettet. Nettstedet oppdateres om litt.' : 'Prosjektet er slettet.', 'ok')
+    const {published} = await removeDoc(doc)
+    if (location.hash === '#' + listOf(doc)) renderSection(); else location.hash = '#' + listOf(doc)
+    const what = page ? 'Siden' : 'Prosjektet'
+    toast(published ? `${what} er slettet. Nettstedet oppdateres om litt.` : `${what} er slettet.`, 'ok')
     if (published && store.head) ui.deploy.watch(store.head)
   })
 }
@@ -338,14 +354,14 @@ function logout() {
 function offerAutosave() {
   const entries = autosave.entries().filter(entry => {
     const doc = store.docs.get(entry.path)
-    if (!doc) return isProjectPath(entry.path)
+    if (!doc) return isProjectPath(entry.path) || isPageFile(entry.path)
     return entry.text !== toFileText(doc.current)
   })
   ui.notice.replaceChildren()
   if (!entries.length) return
   const names = entries.map(entry => {
     const doc = store.docs.get(entry.path)
-    try { return doc ? docLabel(doc) : 'Nytt prosjekt: ' + (JSON.parse(entry.text).title || '') } catch { return entry.path }
+    try { return doc ? docLabel(doc) : (isPageFile(entry.path) ? 'Ny side: ' : 'Nytt prosjekt: ') + (JSON.parse(entry.text).title || '') } catch { return entry.path }
   })
   const newest = entries.map(e => e.at).sort().at(-1)
   const box = h('div', {class: 'note note-autosave', role: 'region', 'aria-label': 'Ulagrede endringer'},
@@ -355,7 +371,7 @@ function offerAutosave() {
         let data
         try { data = JSON.parse(entry.text) } catch { continue }
         const doc = store.docs.get(entry.path)
-        if (doc) { doc.current = data; change(doc, 'quiet') } else addProject(data)
+        if (doc) { doc.current = data; change(doc, 'quiet') } else addDoc(data, kindOf(entry.path))
       }
       box.remove()
       renderNav(); renderSection(); updateStatus(); ui.preview.refresh()

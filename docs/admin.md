@@ -10,6 +10,7 @@ Vil du bare prøve den, åpner du https://ferro-ui.github.io/ferro-webside/admin
 - Alt innhold ligger som tekstfiler i repoet på GitHub:
   - `content/site.json`: innstillinger, meny, forside, Om oss og Kontakt.
   - `content/projects/<adresse>.json`: ett prosjekt per fil.
+  - `content/pages/<adresse>.json`: egne sider du har laget under **Sider**, én fil per side.
   - `content/uploads/`: bilder du laster opp.
   - `content/drafts/`: utkast som ikke er publisert ennå.
 - Admin leser og skriver disse filene direkte på GitHub med en nøkkel (et token) som du lager selv.
@@ -73,6 +74,26 @@ Velg en versjon for å se den i forhåndsvisningen. **Gjenopprett** legger den i
 - Pilene ↑ og ↓ gjør det samme fra tastaturet.
 - Et prosjekt som vises på forsiden eller i dronefilmen, må være publisert.
 
+## Egne sider
+
+Under **Sider** lager du nye sider uten hjelp fra en utvikler. En side får sin egen adresse, for eksempel `/garasjer/`, og samme meny, bunn og utseende som resten av nettstedet.
+
+- **+ Ny side** lager en skjult side. Fyll ut, slå på «Vis på nettstedet» og publiser.
+- **Kopier** lager en skjult kopi som du kan bygge videre på. **Slett** fjerner siden etter at du har bekreftet.
+- Siden bygges av blokker, ovenfra og ned. **+ Legg til blokk** gir deg disse:
+  - **Tekst**: overskrift og avsnitt. En tom linje gir nytt avsnitt. Linjer som starter med «- » blir en punktliste.
+  - **Bilde**: ett bilde med beskrivelse og bildetekst, vanlig bredde eller hele bredden.
+  - **Bilde og tekst**: bildet til venstre eller til høyre for teksten.
+  - **Bildegalleri**: flere bilder som åpnes større, akkurat som på prosjektsidene.
+  - **Faktaliste**: rader med overskrift og verdi, som «Fakta» på prosjektene.
+  - **Prosjekter**: prosjektkort fra en kategori, eller prosjekter du velger selv.
+  - **Kontaktknapp**: det mørke feltet med «Send forespørsel» og «Ring».
+- Hver blokk kan foldes sammen. Dra i ⋮⋮ for å flytte en blokk, ⧉ lager en kopi og ✕ fjerner den.
+- Du kan ikke skrive HTML. Alt du skriver, vises som tekst.
+- **Vis i menyen øverst** setter siden inn i menyen. «Plass i menyen» 1 betyr først.
+- Noen adresser brukes av nettstedet selv og kan ikke brukes til en side, for eksempel `prosjekter`, `om-oss`, `kontakt`, `admin` og `kategori`.
+- Publiserte sider kommer med i `sitemap.xml` og `llms.txt`.
+
 ## Forside, kategorier og bunntekst
 
 - Under **Forside** endrer du også «Hva vi bygger», trinnene i «Slik jobber vi» og sitatene under «Kundene våre». Et sitat kan lenke til prosjektet det gjelder. Uten sitater vises ikke delen.
@@ -115,4 +136,7 @@ Under **Bilder** i et prosjekt ser du hovedbildet først og så bildene i galler
 - `node scripts/serve.mjs` viser `_site/` på http://127.0.0.1:8030/ferro-webside/.
 - `lib/schema.mjs` beskriver alle felt og regler. Admin, byggingen og testene bruker den.
 - `lib/render.mjs` fyller malen. Admin og byggingen bruker den.
+- `lib/views/page.mjs` lager egne sider av blokkene. Blokkene står i `BLOCKS` i `lib/schema.mjs`.
+- `admin/sortable.js` er dra-og-slipp for alle lister i admin. `lib/project-sort.mjs` sorterer prosjektlisten.
+- `lib/gallery.mjs` leser bildene i et galleri, både som sti og som `{src, alt, focus}`.
 - `scripts/seed.mjs` laget `content/` fra det gamle nettstedet. Den trengs ikke igjen.

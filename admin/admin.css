@@ -208,6 +208,11 @@ input:focus, textarea:focus, select:focus { border-color: var(--navy); outline: 
   .image-row { flex-direction: column; }
 }
 
+/* Own pages */
+.page-tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; padding: 8px 0; }
+.toggle { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; white-space: nowrap; margin-right: 4px; }
+.toggle input { width: 18px; height: 18px; accent-color: var(--navy); }
+
 /* Photo editor: main photo and gallery as tiles */
 .gallery-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
 .gallery-tile { display: grid; gap: 8px; align-content: start; border: 1px solid var(--rule); padding: 8px; background: var(--paper); min-width: 0; }
@@ -230,3 +235,4 @@ input:focus, textarea:focus, select:focus { border-color: var(--navy); outline: 
 .gallery-add .hint { margin: 0; }
 .group-gallery.is-dropping { outline: 2px dashed var(--navy); outline-offset: 4px; background: var(--soft); }
 .gallery-tile:has([aria-invalid="true"]), .gallery-tile:has(> .field-error:not([hidden])) { border-color: var(--err); }
+@media (max-width: 760px) { .gallery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .gallery-tile { padding: 6px; } .tile-tools .btn-small { padding: 4px 8px; white-space: normal; } }

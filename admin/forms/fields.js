@@ -34,9 +34,11 @@ function counter(def, input) {
 }
 
 export function renderField(def, obj, ctx, path) {
+  if (def.showIf && !def.showIf(obj)) return ''
   const id = nextId('f')
   const key = def.key
-  const set = value => { obj[key] = value; ctx.changed(false) }
+  // A structural field decides which other fields show, so changing it redraws the form.
+  const set = value => { obj[key] = value; ctx.changed(!!def.structural) }
 
   if (def.type === 'list') return def.editor === 'gallery' ? renderGallery(def, obj, ctx, path) : renderList(def, obj, ctx, path)
   if (def.type === 'focus') return ""
@@ -147,6 +149,10 @@ function renderList(def, obj, ctx, path) {
     obj[def.key] = rows
     rows.splice(at, 0, fresh)
     ctx.openRows?.add([...path, at].join('.'))
+    // Rows inside the new row (such as the first fact of a new fact list) open too, so they can be filled in at once.
+    for (const [key, value] of Object.entries(fresh && typeof fresh === 'object' ? fresh : {})) {
+      if (Array.isArray(value)) value.forEach((v, k) => { if (v && typeof v === 'object') ctx.openRows?.add([...path, at, key, k].join('.')) })
+    }
     ctx.changed(true, {focus: `${path.join('.')}.${at}`})
   }
   rows.forEach((row, i) => {

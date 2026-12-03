@@ -542,3 +542,20 @@ dialog.lightbox[open] { position: fixed; inset: 0; z-index: 200; display: grid; 
 .h26-gallery.h26-gallery--feature .h26-gallery-item:first-child { grid-column: span 2; grid-row: span 2; aspect-ratio: 4 / 3; }
 .h26-gallery.h26-gallery--feature:is([data-count="1"], [data-count="2"], [data-count="4"]) .h26-gallery-item:first-child { grid-row: auto; aspect-ratio: 16 / 9; }
 @media (max-width: 760px) { .h26-gallery.h26-gallery--feature .h26-gallery-item:first-child { grid-column: 1 / -1; grid-row: auto; aspect-ratio: 16 / 9; } }
+
+/* Own pages built from blocks (content/pages/). The blocks reuse the classes above; only these are their own. */
+.h26-page-text .h26-detail-text h2 { margin-bottom: var(--space-4); }
+.h26-page-text + .h26-page-text { padding-top: 0; }
+.h26-page-text ul, .h26-page-split ul { margin: 14px 0 0; padding-left: 1.2em; list-style: disc; color: var(--muted); font-size: 1.125rem; line-height: 1.6; }
+.h26-page-text ul + p, .h26-page-split ul + p { margin-top: 14px; }
+.h26-page-figure { margin: var(--section-y-s) auto 0; }
+.h26-page-figure img { display: block; width: 100%; height: auto; }
+.h26-page-figure figcaption { margin-top: var(--space-3); color: var(--muted); font-size: var(--fs-meta); }
+.h26-page-split .h26-detail-text h2 { margin-bottom: var(--space-4); }
+.h26-page-split--right > img { order: 2; }
+.h26-page-facts { max-width: 760px; }
+.h26-page-facts h2 { margin-bottom: var(--space-4); }
+.h26-page-gallery { padding-top: var(--section-y-s); }
+.h26-page-gallery h2 { margin-bottom: var(--space-4); }
+@media (max-width: 760px) { .h26-page-split--right > img { order: 0; } }
+.home26 :is(.h26-page-text, .h26-page-split, .h26-page-facts, .h26-page-gallery) h2 { font-family: var(--flight-display); font-weight: 600; text-transform: uppercase; letter-spacing: -.01em; font-size: var(--fs-display-3); line-height: 1; }

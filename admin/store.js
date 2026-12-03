@@ -3,8 +3,8 @@
 // a set of documents into one commit.
 
 import {clone, toFileText} from '../lib/util.mjs'
-import {SITE_PATH, PROJECT_DIR, DRAFT_DIR, projectPath, draftPathFor, publishedPathFor, isProjectPath, imagePaths, sortProjects} from '../lib/content.mjs'
-import {validateSite, validateProject} from '../lib/schema.mjs'
+import {SITE_PATH, PROJECT_DIR, DRAFT_DIR, projectPath, draftPathFor, publishedPathFor, isProjectPath, isPageFile, pageFile, imagePaths, sortProjects} from '../lib/content.mjs'
+import {validateSite, validateProject, validatePage} from '../lib/schema.mjs'
 import {uploadFamily} from '../lib/views/images.mjs'
 import * as autosave from './autosave.js'
 
@@ -26,12 +26,14 @@ export function emit(doc, why = 'edit') {
 }
 
 const parse = text => { try { return JSON.parse(text) } catch { return null } }
+export const kindOf = path => path === SITE_PATH ? 'site' : isPageFile(path) ? 'page' : 'project'
+const isContentFile = path => path === SITE_PATH || isProjectPath(path) || isPageFile(path)
 
 function makeDoc(path, publishedText, draftText) {
   const published = publishedText != null ? parse(publishedText) : null
   const draft = draftText != null ? parse(draftText) : null
   return {
-    path, kind: path === SITE_PATH ? 'site' : 'project',
+    path, kind: kindOf(path),
     published, publishedText: published ? toFileText(published) : null,
     draft, draftText: draft ? toFileText(draft) : null,
     current: clone(draft ?? published),
@@ -47,10 +49,10 @@ export async function loadAll() {
   const paths = new Set()
   for (const {path} of files) {
     if (path.startsWith(DRAFT_DIR)) paths.add(publishedPathFor(path))
-    else if (path === SITE_PATH || isProjectPath(path)) paths.add(path)
+    else if (isContentFile(path)) paths.add(path)
   }
   for (const path of paths) {
-    if (path !== SITE_PATH && !isProjectPath(path)) continue
+    if (!isContentFile(path)) continue
     const doc = makeDoc(path, texts.get(path), texts.get(draftPathFor(path)))
     if (doc.current) store.docs.set(path, doc)
   }
@@ -74,15 +76,18 @@ export const baseText = doc => doc.draftText ?? doc.publishedText
 export const isDirty = doc => toFileText(doc.current) !== baseText(doc)
 export const differsFromPublished = doc => toFileText(doc.current) !== doc.publishedText
 export const hasDraft = doc => doc.draftText != null
-export const docLabel = doc => doc.kind === 'site' ? 'Sideinnhold (forside, om oss, kontakt, innstillinger)' : 'Prosjekt: ' + (doc.current.title || doc.current.slug)
-export const targetPath = doc => doc.kind === 'site' ? SITE_PATH : projectPath(doc.current.slug)
+export const pageDocs = () => [...store.docs.values()].filter(d => d.kind === 'page')
+  .sort((a, b) => String(a.current.title || a.current.slug).localeCompare(String(b.current.title || b.current.slug), 'nb'))
+export const docLabel = doc => doc.kind === 'site' ? 'Sideinnhold (forside, om oss, kontakt, innstillinger)'
+  : (doc.kind === 'page' ? 'Side: ' : 'Prosjekt: ') + (doc.current.title || doc.current.slug)
+export const targetPath = doc => doc.kind === 'site' ? SITE_PATH : doc.kind === 'page' ? pageFile(doc.current.slug) : projectPath(doc.current.slug)
+const commitName = doc => doc.kind === 'site' ? 'sideinnhold' : doc.kind === 'page' ? 'side ' + doc.current.slug : doc.current.slug
 
 // What the render gets: the site and every project as currently edited.
 export function content(override) {
   const site = override?.path === SITE_PATH ? override.data : siteDoc().current
-  const projects = [...store.docs.values()].filter(d => d.kind === 'project')
-    .map(d => override?.path === d.path ? override.data : d.current)
-  return {site, projects}
+  const pick = kind => [...store.docs.values()].filter(d => d.kind === kind).map(d => override?.path === d.path ? override.data : d.current)
+  return {site, projects: pick('project'), pages: pick('page')}
 }
 
 export function validationContext() {
@@ -93,8 +98,8 @@ export function validationContext() {
 export function errorsFor(doc) {
   const ctx = validationContext()
   if (doc.kind === 'site') return validateSite(doc.current, ctx)
-  const errors = validateProject(doc.current, ctx)
-  const clash = [...store.docs.values()].some(d => d !== doc && d.kind === 'project' && d.current.slug === doc.current.slug)
+  const errors = doc.kind === 'page' ? validatePage(doc.current, ctx) : validateProject(doc.current, ctx)
+  const clash = [...store.docs.values()].some(d => d !== doc && d.kind === doc.kind && d.current.slug === doc.current.slug)
   if (clash) errors.push({path: ['slug'], message: 'Et annet prosjekt bruker allerede denne adressen.'})
   return errors
 }
@@ -134,7 +139,7 @@ async function commit(changes, message) {
 export async function saveDrafts(docs) {
   const changes = docs.map(doc => ({path: draftPathFor(doc.path), text: toFileText(doc.current)}))
   changes.push(...pendingUploadsFor(docs))
-  const names = docs.map(d => d.kind === 'site' ? 'sideinnhold' : d.current.slug).join(', ')
+  const names = docs.map(commitName).join(', ')
   const result = await commit(changes, `Utkast: ${names} (via admin)`)
   for (const doc of docs) {
     doc.draft = clone(doc.current)
@@ -154,7 +159,7 @@ export async function publish(docs) {
     if (doc.draftText != null) changes.push({path: draftPathFor(doc.path), delete: true})
   }
   changes.push(...pendingUploadsFor(docs))
-  const names = docs.map(d => d.kind === 'site' ? 'sideinnhold' : d.current.slug).join(', ')
+  const names = docs.map(commitName).join(', ')
   const result = await commit(changes, `Publisert: ${names} (via admin)`)
   for (const doc of docs) {
     const target = targetPath(doc)
@@ -170,24 +175,28 @@ export async function publish(docs) {
   return result
 }
 
-export async function removeProject(doc) {
+export async function removeDoc(doc) {
   const changes = []
   if (doc.publishedText != null) changes.push({path: doc.path, delete: true})
   if (doc.draftText != null) changes.push({path: draftPathFor(doc.path), delete: true})
   let result = null
-  if (changes.length) result = await commit(changes, `Slettet prosjekt: ${doc.current.slug} (via admin)`)
+  if (changes.length) result = await commit(changes, `Slettet ${doc.kind === 'page' ? 'side' : 'prosjekt'}: ${doc.current.slug} (via admin)`)
   autosave.clear(doc)
   store.docs.delete(doc.path)
   emit(doc, 'removed')
   return {result, published: doc.publishedText != null}
 }
 
-// A project that exists only in the browser until it is saved.
-export function addProject(data) {
-  const doc = {path: projectPath(data.slug), kind: 'project', published: null, publishedText: null, draft: null, draftText: null, current: data}
+export const removeProject = removeDoc
+
+// A project or own page that exists only in the browser until it is saved.
+export function addDoc(data, kind = 'project') {
+  const path = kind === 'page' ? pageFile(data.slug) : projectPath(data.slug)
+  const doc = {path, kind, published: null, publishedText: null, draft: null, draftText: null, current: data}
   store.docs.set(doc.path, doc)
   change(doc, 'structure')
   return doc
 }
+export const addProject = data => addDoc(data, 'project')
 
 export const isProjectFile = path => path.startsWith(PROJECT_DIR)
