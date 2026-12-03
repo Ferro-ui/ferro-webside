@@ -114,7 +114,7 @@ test('a loft without a gable roof, a low mezzanine and a stair without a place a
 })
 
 test('important hints come before tips', () => {
-  const model = sketch({openings: [{type: 'window', count: 1, width: 1, height: 9, wall: 'sideA'}]})
+  const model = sketch({base: false, openings: [{type: 'window', count: 1, width: 1, height: 9, wall: 'sideA'}]})
   assert.deepEqual(plain(checks.run(model).map(h => h.level)), ['viktig', 'tips'])
 })
 

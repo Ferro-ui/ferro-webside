@@ -292,6 +292,7 @@ async function ferroSketchPdf(model,angle,brief,files,brand,review={rows:[],hint
     above:['Over snittet',(x,y,p)=>p.line(x,y,x+11,y,.6,[3,2])],
     stair:['Trapp',(x,y,p)=>{p.box(x,y-2.2,11,4.4,white,ink,.5);for(let i=1;i<5;i++) p.line(x+i*2.2,y-2.2,x+i*2.2,y+2.2,.35);}],
     existing:['Eksisterende bygg',(x,y,p)=>{p.box(x,y-2.2,11,4.4,rgb(.965,.97,.973),rgb(.55,.6,.64),.5);for(let i=0;i<6;i++) p.line(x+i*2.2,y+2.2,Math.min(x+11,x+i*2.2+4.4),y+2.2-Math.min(4.4,11-i*2.2),.25,null,rgb(.66,.7,.75));}],
+    base:[ferroOpenings.base.text,(x,y,p)=>{p.box(x,y-1.6,11,3.2,rgb(.9,.906,.894),rgb(.44,.46,.44),.5);},'Betongbrystning'],
     junction:['Skjøt mellom deler',(x,y,p)=>p.line(x,y,x+11,y,.6,[4,1.5,1,1.5])],
     glass:['Glassfelt',(x,y,p)=>p.box(x,y-1.6,11,3.2,rgb(.84,.92,.97),ink,.4)],
     door:['Dør',(x,y,p)=>p.box(x+3,y-2.6,5,5.2,rgb(.15,.24,.36))],
@@ -339,7 +340,8 @@ async function ferroSketchPdf(model,angle,brief,files,brand,review={rows:[],hint
     keys.forEach((k,i)=>{
       const col=two?i%2:0, row=two?Math.floor(i/2):i, x=339+col*36, y=115+row*6;
       LEGEND[k][1](x,y,p);
-      p.text(x+(two?13:14),y+1.1,LEGEND[k][0],two?6.8:8);
+      const name=two && LEGEND[k][2] || LEGEND[k][0];
+      p.fitText(x+(two?13:14),y+1.1,name,two?6.8:8,regular,two?22:55);
     });
     p.box(TB,158,75,14,ink);
     p.text(339,164.5,'IDÉSKISSE',12,bold,white);
@@ -415,6 +417,8 @@ async function ferroSketchPdf(model,angle,brief,files,brand,review={rows:[],hint
   for(const name of ['stacked','beside']) facadeLayout[name]=commonScale(facades.flatMap(g=>g.map((f,i)=>[f.drawing,drawingField(halves[name][i])])));
   const facadeArrangement=facadeLayout.beside<facadeLayout.stacked?'beside':'stacked';
   const facadeScale=facadeLayout[facadeArrangement];
+  // Drawn again at that scale, so texts set beside the walls (the base wall's level marks) are sized as they print.
+  for(const group of facades) for(const f of group) f.drawing=render({view:'facade',elevationWall:f.wall,inkPt:1000/facadeScale/f.drawing.unitsPerM*mm},'facade');
   const summaryField={x0:FIELD.x0,y0:FIELD.y0,x1:198,y1:142};
 
   for(const sheet of sheets) {

@@ -13,13 +13,15 @@ ferroSketchLink.whenReady(linked => {
   const state = {
     ...Object.fromEntries(dimensions.map(([prop,name])=>[prop,field(name).valueAsNumber])),
     parts:{},roof:'gable',...ferroSketchState.envelope,cover:ferroSketchState.coverDefault,
-    scope:[],comment:'',openings:[],rooms:[]
+    scope:[],comment:'',openings:[],rooms:[],
+    // The concrete base wall (betongbrystning) at the foot of the outer walls: on unless the visitor takes it away.
+    base:true
   };
   const key = 'ferro.sketch.v2';
   // A building is one or more parts (js/sketch-bodies.js). The part being edited, active, keeps its fields on state itself,
   // so every popover and drag works on it unchanged; the others wait in bodies until they are selected.
   // bodies[0] is the main building from step 1. Links and the summary read a canonical copy (exportState).
-  const BODY_KEYS=['length','width','height','roof','ridgeRise','cover','wallColor','openings','rooms','parts'];
+  const BODY_KEYS=['length','width','height','roof','ridgeRise','cover','wallColor','base','openings','rooms','parts'];
   const bodies=[{id:1,turn:0,existing:false,attach:null}];
   let active=0;
   const choices = {roof:['gable','mono','flat']};
@@ -46,6 +48,8 @@ ferroSketchLink.whenReady(linked => {
       // Older sketches marked automatic building-type suggestions with customOpenings:false; only manual openings are kept.
       state.openings=saved.customOpenings===false?[]:ferroOpenings.restore(saved,state);
       if(ferroColors.valid('wall',saved.wallColor)) state.wallColor=saved.wallColor;
+      // Sketches from before the base wall have none saved: they get it, like a new sketch.
+      state.base=saved.base!==false;
       state.cover=saved.cover;
       state.addition=saved.addition===true;
       for(const raw of ferroBodies.restore(saved.bodies,state)) bodies.push(restoreBody(raw));
@@ -64,7 +68,7 @@ ferroSketchLink.whenReady(linked => {
       length:raw.length,width:raw.width,height:raw.height,roof:choices.roof.includes(raw.roof)?raw.roof:'flat',
       ridgeRise:Number.isFinite(raw.ridgeRise) && raw.ridgeRise>=.1 && raw.ridgeRise<=30?raw.ridgeRise:null,
       cover:ferroSketchState.cover(raw),wallColor:ferroColors.valid('wall',raw.wallColor)?raw.wallColor:state.wallColor,
-      parts:ferroMassing.restore(raw.parts)};
+      base:raw.base!==false,parts:ferroMassing.restore(raw.parts)};
     b.rooms=b.existing?[]:savedRooms(raw,b);
     b.openings=ferroOpenings.restore({openings:Array.isArray(raw.openings)?raw.openings:[]},b);
     return b;
@@ -122,6 +126,7 @@ ferroSketchLink.whenReady(linked => {
     lines.push('Vegger · Sandwichpanel (SW)','Tak · '+ferroSketchState.covers[b.cover]);
     // A colour is mentioned only when the visitor picked one; the default is just how the sketch is painted.
     if(b.wallColor) lines.push('Farge vegg · '+ferroColors.name('wall',b.wallColor));
+    lines.push('Sokkel · '+(b.base!==false?ferroOpenings.base.text:'Uten betongbrystning'));
     for(const g of b.openings) lines.push(ferroOpenings.types[g.type]+' · '+g.count+' stk. · '+fmt.format(g.width)+' × '+fmt.format(g.height)+' m · '+side(g.wall)+
       (Number.isFinite(g.x)?' · '+fmt.format(Math.round(ferroOpenings.fromLeft(m,g.wall,g.x,g.width)*100)/100)+' m fra venstre hjørne':'')+
       (Number.isFinite(g.sill)?(g.type==='window'?' · brystning ':' · terskel ')+fmt.format(g.sill)+' m':''));
@@ -173,6 +178,7 @@ ferroSketchLink.whenReady(linked => {
     for(const [prop,name] of dimensions) field(name).value=state[prop];
     field('ridgeRise').value=state.ridgeRise ?? '';
     for(const input of root.querySelectorAll('[name=wallColor]')) input.checked=input.value===state.wallColor;
+    field('baseWall').checked=state.base!==false;
     if(!shownFloors().includes(level)) level='ground';
     section='all';
   }
@@ -336,7 +342,7 @@ ferroSketchLink.whenReady(linked => {
     const [ex,ey]=side==='sideA' || side==='sideB'?[along,out]:[out,along];
     const [length,width]=turn%2?[ey,ex]:[ex,ey];
     const body={id:Math.max(...list.map(b=>b.id))+1,turn,existing,attach:{to:parent.id,side,offset:0},length,width,height:parent.height,roof,ridgeRise:null,
-      cover:parent.cover,wallColor:parent.wallColor,openings:[],rooms:[],parts:{}};
+      cover:parent.cover,wallColor:parent.wallColor,base:!existing,openings:[],rooms:[],parts:{}};
     const [lo,hi]=ferroBodies.range(r,side,along);
     const tries=[ferroBodies.snap(r,side,along,at-along/2),lo,hi,(lo+hi)/2];
     const offset=tries.find(o=>ferroBodies.valid([...list,{...body,attach:{...body.attach,offset:o}}]));
@@ -414,6 +420,9 @@ ferroSketchLink.whenReady(linked => {
     input.checked=input.value===state.wallColor;
     input.onchange=()=>{state.wallColor=input.value;update();};
   }
+  // The base wall of the part being edited, switched in the wall popover.
+  field('baseWall').checked=state.base!==false;
+  field('baseWall').onchange=e=>{state.base=e.target.checked;update();};
   // The roof build-up: TRP with roofing or a sandwich roof.
   root.querySelectorAll('[data-cover]').forEach(b=>b.onclick=()=>{state.cover=b.dataset.cover;update();});
   // Levels that have rooms in any new part, in building order from the ground up; 1. etasje is always there.
@@ -1029,7 +1038,12 @@ ferroSketchLink.whenReady(linked => {
       text(find('[data-room-note]'),'Areal '+fmt.format(Math.round(r.w*r.d*10)/10)+' m². Venstre vegg er '+lower(wallName('front'))+', bakre vegg er '+lower(wallName('sideB'))+'.');
       text(find('[data-room-delete]'),{deck:'Slett mesaninen',loft:'Slett loftet'}[r.level] || 'Slett rommet');
     } else if(kind==='roof') text(title,'Tak');
-    else if(kind==='wall') text(title,(bodies.length>1?bodyLabel(active)+' · ':'')+'Vegg · '+wallName(pop.wall));
+    else if(kind==='wall') {
+      text(title,(bodies.length>1?bodyLabel(active)+' · ':'')+'Vegg · '+wallName(pop.wall));
+      // A building that stands there already gets no base wall from us.
+      find('[data-base-wall]').hidden=bodies[active].existing;
+      field('baseWall').checked=state.base!==false;
+    }
     else if(kind==='body') fillBody(title);
     else if(kind==='part') {
       const part=state.parts[pop.side];
@@ -1419,7 +1433,9 @@ ferroSketchLink.whenReady(linked => {
     const wall=ferroBodies.localWall(b.turn || 0,field('elevation').value), key=wall.startsWith('side')?'length':'width', span=state[key];
     const point=t=>wall==='sideA'?[t,W]:wall==='sideB'?[t,0]:wall==='front'?[0,t]:[L,t];
     const a=at(...point(0)), z=at(...point(span)), right=point(a[0]>z[0]?0:span), foot=at(...right), top=at(...right,state.height);
-    return {[key]:[[a[0],a[1]+24],[z[0],z[1]+24]],height:[[foot[0]+14,foot[1]],[top[0]+14,top[1]]]};
+    // The drawing puts the line below the base wall's dashed foot when there is one.
+    const drop=24+(ferroOpenings.hasBase({...state,existing:b.existing})?ferroOpenings.base.below*projection.scale+10:0);
+    return {[key]:[[a[0],a[1]+drop],[z[0],z[1]+drop]],height:[[foot[0]+14,foot[1]],[top[0]+14,top[1]]]};
   }
   function placeHandles() {
     const lines=measureLines();

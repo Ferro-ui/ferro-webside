@@ -19,6 +19,10 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
   const compose=!!model.compose, existing=model.existing===true;
   // The rooms of this part (js/room-plan.js). A building that stands there already has none of ours.
   const rooms=existing?[]:(model.rooms || []);
+  // The concrete base wall at the foot of the outer walls (js/openings.js): 900 mm above the floor, 300 mm below.
+  const baseWall=ferroOpenings.hasBase(model), baseTop=ferroOpenings.base.top, baseBelow=ferroOpenings.base.below;
+  // A facade with the base wall carries its two level marks on the left: room is kept for them.
+  const baseMarks=baseWall && view==='facade' && !model.compose && model.dims!==false;
   const finish={gable:'#e6edf6',side:'#f7f9fc',glass:'#d6ebf8',shutter:'#e4e8eb','roof-lit':'#fafbfd','roof-shade':'#e9eef4',seam:'#93a7ba'};
   // Printed, the walls and roof are white or nearly so; the faint tone only tells the planes apart.
   if(model.ink===true) Object.assign(finish,{gable:'#f0f3f7',side:'#fafbfc','roof-lit':'#fdfdfe','roof-shade':'#f1f4f7'});
@@ -140,7 +144,7 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
     if(model.frame) return model.frame;
     const all=[...corners,...dimEnds()], xs=all.map(q=>q[0]), ys=all.map(q=>q[1]);
     const left=Math.min(...xs), right=Math.max(...xs), high=Math.min(...ys), low=Math.max(...ys);
-    return {left,right,high,low,scale:Math.min(((dimensioned?470:550)-inset*.6)/(right-left),(dimensioned?225:265)/(low-high))};
+    return {left,right,high,low,scale:Math.min(((dimensioned?470:baseMarks?430:550)-inset*.6)/(right-left),(dimensioned?225:265)/(low-high))};
   }
   // The frame's axis tags sit 22 to 30 sheet units outside the walls; the dimension lines go beyond them.
   // Tags closer than a tag's width to their neighbour are set out in two rows, so they never overlap.
@@ -156,7 +160,7 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
   // measure: only the points the sheet has to hold, for the caller to fit several parts at once.
   if(model.measure) return [...corners,...dimEnds()];
   const {left,right,high,low,scale}=fit();
-  const ox = model.frame?model.frame.ox:360-inset/2-(left+right)*scale/2, oy = model.frame?model.frame.oy:215-(high+low)*scale/2;
+  const ox = model.frame?model.frame.ox:360-inset/2+(baseMarks?40:0)-(left+right)*scale/2, oy = model.frame?model.frame.oy:215-(high+low)*scale/2;
   function p(x, y, z = 0) {
     const [u,v] = project(x,y,z);
     return [ox+u*scale,oy+v*scale];
@@ -383,10 +387,12 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
     const increment=wall==='sheet'?span/(end?40:50):moduleWidth;
     const limit=horizontal?Math.max(...profile.map(head)):span;
     const bevel=Math.min(.018,increment*.02);
-    for(let i=1;i*increment<limit-1e-7;i++){
-      const t=i*increment;
+    // Over a base wall the panels start on top of it, and so do their joints.
+    const from=horizontal && baseWall?baseTop:0;
+    for(let i=1;from+i*increment<limit-1e-7;i++){
+      const t=from+i*increment;
       const point=(u,offset)=>horizontal?q(u,t+offset):q(t+offset,u);
-      const lo=0,hi=horizontal?span:head(t);
+      const lo=!horizontal && baseWall?baseTop:0,hi=horizontal?span:head(t);
       if(ink) {joints.append(line(point(lo,0),point(hi,0),'#8497a6',1.1));continue;}
       const joint=rendered?face([point(lo,-bevel),point(hi,-bevel),point(hi,0),point(lo,0)],tone(wallHex,k*.8),tone(wallHex,k*.86),.65):
         face([point(lo,-bevel),point(hi,-bevel),point(hi,0),point(lo,0)],'#8497a6',finish.seam,.65);
@@ -394,11 +400,37 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
       joints.append(joint);
     }
     // Lying panels on a long wall meet at the frame lines, from the plinth up to the eave.
-    if(rendered && horizontal && !end) for(const t of stations.slice(1,-1)) line(q(t,plinth),q(t,head(t)),tone(wallHex,k*.78),1.1);
+    if(rendered && horizontal && !end) for(const t of stations.slice(1,-1)) line(q(t,baseWall?baseTop:plinth),q(t,head(t)),tone(wallHex,k*.78),1.1);
+  }
+  // The base wall as a concrete band along the foot of a wall, painted before the openings so doors and gates cut through it.
+  // It takes the place of the plinth strip. In a facade the 300 mm under the floor shows as a dashed outline.
+  function baseBand(side) {
+    const span=side.startsWith('side')?length:width,q=(t,z)=>wallPoint(side,t,z);
+    const band=face([q(0,0),q(span,0),q(span,baseTop),q(0,baseTop)],rendered?tone('#b3b5b0',wallLight[side]):ink?'#e6e7e4':'#d9dbd6',rendered?tone('#b3b5b0',wallLight[side]*.72):'#6f7670',.8);
+    band.setAttribute('data-base','');use('base');
+    if(elevation) {
+      const below=face([q(0,0),q(span,0),q(span,-baseBelow),q(0,-baseBelow)],'none','#6f7670',.8);
+      below.setAttribute('stroke-dasharray','5 3');below.setAttribute('data-base','below');
+    }
+  }
+  // The two level marks of the base wall, left of a facade: OK brystning +0,900 and UK brystning −0,300.
+  // The text ends just left of the wall; its line runs under it, as long as the text is wide where it is shown.
+  function baseLevels(x,yOf) {
+    const marks=[[baseTop,'OK brystning +0,900'],[-baseBelow,'UK brystning −0,300']];
+    const wide=text=>text.length*(ink && model.inkPt?10*.7*.56/model.inkPt:5.8);
+    let next=Infinity;
+    for(const [z,text] of marks.slice().reverse()) {
+      const y=yOf(z), textY=Math.min(y-3,next-13), start=x-14-wide(text)-14;next=textY;
+      line([start,y],[x-6,y],'#20395d',1.5);
+      face([[start+8,y],[start+13,y-5],[start+3,y-5]],'#20395d','none');
+      if(textY<y-4) line([x-12,y],[x-12,textY+2],'#20395d',.8);
+      label(x-14,textY,text,10,'end','#20395d').setAttribute('pointer-events','none');
+    }
+    use('level');
   }
   // A grey plinth band at the foot of a wall; painted before the openings so gates and doors cut through it.
   function plinthBand(side) {
-    if(existing) return;
+    if(existing || baseWall) return;
     const span=side.startsWith('side')?length:width,q=(t,z)=>wallPoint(side,t,z);
     face([q(0,0),q(span,0),q(span,plinth),q(0,plinth)],tone('#8f98a3',wallLight[side]),'none');
   }
@@ -416,7 +448,7 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
     const side=x===0?'front':'back',k=wallLight[side];
     const outline=[p(x,0),p(x,width),...folds.slice().reverse().map(y=>p(x,y,top(y)))];
     if(rendered) face(outline,tone(wallHex,k),tone(wallHex,k*.7),.9); else face(outline,finish.gable);
-    use('edge');drawCladding(side);if(rendered) plinthBand(side);wallTarget(side,outline);openings(side);
+    use('edge');drawCladding(side);if(baseWall) baseBand(side); else if(rendered) plinthBand(side);wallTarget(side,outline);openings(side);
   }
   const formatArea=new Intl.NumberFormat('nb-NO',{maximumFractionDigits:1});
   let roomOutline=null, roofShapes=[], handlesRoof=null;
@@ -562,7 +594,7 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
     const sideWall=y===width?'sideA':'sideB',k=wallLight[sideWall];
     const outline=[p(0,y),p(length,y),p(length,y,top(y)),p(0,y,top(y))];
     if(rendered) face(outline,tone(wallHex,k),tone(wallHex,k*.7),.9); else face(outline,finish.side);
-    use('edge');drawCladding(sideWall);if(rendered) plinthBand(sideWall);
+    use('edge');drawCladding(sideWall);if(baseWall) baseBand(sideWall); else if(rendered) plinthBand(sideWall);
     wallTarget(sideWall,outline);openings(sideWall);
   }
   // The main volume separates attachments on its far faces from those on its near faces.
@@ -751,16 +783,19 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
     else gable(gableX);
     const span=isSide?length:width;
     const first=wallPoint(elevationWall,0), last=wallPoint(elevationWall,span);
+    if(baseMarks) baseLevels(Math.min(first[0],last[0]),z=>wallPoint(elevationWall,0,z)[1]);
     // In a facade of several parts only the selected part carries its own measurements; the caller adds the rest.
     if(model.dims!==false) {
-      if(model.dims!=='height') dimension([first[0],first[1]+24],[last[0],last[1]+24],formatArea.format(span)+' m');
+      // Under a base wall the line goes below its dashed foot.
+      const drop=24+(baseWall?baseBelow*scale+10:0);
+      if(model.dims!=='height') dimension([first[0],first[1]+drop],[last[0],last[1]+drop],formatArea.format(span)+' m');
       const base=first[0]<last[0]?last:first;
       dimension([base[0]+14,base[1]],[base[0]+14,base[1]-height*scale],formatArea.format(height)+' m',true);
     }
     const op=selection?.kind==='opening' && placed.find(o=>o.wall===elevationWall && o.group===selection.group && o.copy===selection.copy);
     if(op) {
       // Distances of the selected opening to both corners, read left to right as drawn.
-      const xs=[0,op.start,op.end,span].map(t=>wallPoint(elevationWall,t)[0]).sort((a,b)=>a-b), y=first[1]+50;
+      const xs=[0,op.start,op.end,span].map(t=>wallPoint(elevationWall,t)[0]).sort((a,b)=>a-b), y=first[1]+50+(baseWall?baseBelow*scale:0);
       const values=[xs[1]-xs[0],xs[2]-xs[1],xs[3]-xs[2]].map(v=>v/scale);
       for(let k=0;k<3;k++) if(xs[k+1]-xs[k]>2) dimension([xs[k],y],[xs[k+1],y],formatArea.format(Math.round(values[k]*100)/100)+' m');
     }
@@ -1093,6 +1128,8 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
     return [ox*c-oy*s,(ox*s+oy*c)*tilt];
   }
   const single=list.length===1;
+  // A facade of several parts with a base wall on any new part: its level marks go once, at the far left.
+  const baseLevels=elevation && !single && list.some((b,i)=>ferroOpenings.hasBase(i===active?{...b,base:model.base}:b));
   const parts=list.map((b,i)=>{
     const own=i===active;
     // How far the other parts reach past each of this part's walls, so its measurements go round them.
@@ -1116,9 +1153,9 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
     const inset=plan || elevation?0:Math.max(0,Math.min(240,model.rightInset || 0));
     const xs=points.map(q=>q[0]), ys=points.map(q=>q[1]);
     const left=Math.min(...xs), right=Math.max(...xs), high=Math.min(...ys), low=Math.max(...ys);
-    const scale=Math.min(((dimensioned?470:550)-inset*.6)/(right-left),(dimensioned?225:265)/(low-high));
+    const scale=Math.min(((dimensioned?470:baseLevels?430:550)-inset*.6)/(right-left),(dimensioned?225:265)/(low-high));
     // frameLock: while a part is dragged the sheet keeps its scale, so the picture does not swim under the pointer.
-    frame=model.frameLock || {scale,ox:360-inset/2-(left+right)*scale/2,oy:215-(high+low)*scale/2};
+    frame=model.frameLock || {scale,ox:360-inset/2+(baseLevels?40:0)-(left+right)*scale/2,oy:215-(high+low)*scale/2};
     if(elevation) {
       const depth=r=>side==='sideA'?r.y1:side==='sideB'?-r.y0:side==='front'?-r.x0:r.x1;
       order.sort((a,b)=>depth(rects[a])-depth(rects[b]));
@@ -1248,8 +1285,21 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
     const spans=rects.map(r=>side==='sideA' || side==='sideB'?[along(r.x0,0),along(r.x1,0)]:[along(0,r.y0),along(0,r.y1)]).map(q=>q.sort((a,b)=>a-b));
     const marks=[...new Set(spans.flat().map(v=>Math.round(v*100)/100))].sort((a,b)=>a-b);
     const foot=frame.oy, x=v=>frame.ox+v*frame.scale;
-    for(let k=1;k<marks.length;k++) if((marks[k]-marks[k-1])*frame.scale>18) dimension([x(marks[k-1]),foot+24],[x(marks[k]),foot+24],fmt.format(marks[k]-marks[k-1])+' m');
-    if(marks.length>2) dimension([x(marks[0]),foot+72],[x(marks.at(-1)),foot+72],fmt.format(marks.at(-1)-marks[0])+' m');
+    const drop=baseLevels?ferroOpenings.base.below*frame.scale+10:0;
+    for(let k=1;k<marks.length;k++) if((marks[k]-marks[k-1])*frame.scale>18) dimension([x(marks[k-1]),foot+24+drop],[x(marks[k]),foot+24+drop],fmt.format(marks[k]-marks[k-1])+' m');
+    if(marks.length>2) dimension([x(marks[0]),foot+72+drop],[x(marks.at(-1)),foot+72+drop],fmt.format(marks.at(-1)-marks[0])+' m');
+    if(baseLevels) {
+      const left=x(marks[0])-40; // Clear of the wall height measured at that end.
+      let next=Infinity;
+      for(const [z,text] of [[-ferroOpenings.base.below,'UK brystning −0,300'],[ferroOpenings.base.top,'OK brystning +0,900']]) {
+        const y=foot-z*frame.scale, textY=Math.min(y-3,next-13), start=left-28-text.length*(ink && model.inkPt?10*.7*.56/model.inkPt:5.8);next=textY;
+        line([start,y],[left-6,y],'#20395d',1.1);
+        overlay.push(make('polygon',{points:[[start+8,y],[start+13,y-5],[start+3,y-5]].map(v=>v.join(',')).join(' '),fill:'#20395d',stroke:'none','pointer-events':'none'}));
+        if(textY<y-4) line([left-12,y],[left-12,textY+2],'#20395d',.8);
+        label(left-14,textY,text,10,'end').setAttribute('stroke-width',0);
+      }
+      use('level');
+    }
     // The wall height at each end of the facade, of the highest part that reaches that end.
     for(const [end,dir] of [[marks[0],-1],[marks.at(-1),1]]) {
       const h=Math.max(...list.filter((b,i)=>spans[i].some(v=>Math.abs(v-end)<.01)).map(b=>b.height));

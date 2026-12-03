@@ -64,6 +64,9 @@ const ferroChecks=(()=>{
       for(const {g,i} of groups) {
         if(ferroOpenings.sill(model,g)+g.height>limit[i]+eps && Number.isFinite(g.sill)) hints.push({id:'tall-'+i,level:'viktig',text:label(g,i)+' når over veggen: brystning '+m(g.sill)+' + høyde '+m(g.height)+' mot '+m(limit[i])+'.',target:{tab:'openings',group:i,wall,prop:'sill'}});
         else if(g.height>limit[i]+eps) hints.push({id:'tall-'+i,level:'viktig',text:label(g,i)+(wall.startsWith('side')?' er høyere enn vegghøyden: ':' er høyere enn gavlveggen der den står: ')+m(g.height)+' mot '+m(limit[i])+'.',target:{tab:'openings',group:i,wall,prop:'height'}});
+        // A window is never moved for the base wall; one that reaches down into it gets a tip.
+        if(g.type==='window' && ferroOpenings.hasBase(model) && ferroOpenings.sill(model,g)<ferroOpenings.base.top-eps)
+          hints.push({id:'base-'+i,level:'tips',text:label(g,i)+' går ned i betongbrystningen. Løft vinduet til 0,9 m eller fjern brystningen.',target:{tab:'openings',group:i,wall,prop:'sill'}});
         if(g.type==='gate' && g.width<=length+eps && length<g.width+gateMargin-eps) hints.push({id:'gate-'+i,level:'tips',text:label(g,i)+' tar nesten hele '+name+' ('+m(length)+'). Regn med minst '+m(gateMargin)+' vegg ved siden av porten.',target:{tab:'openings',group:i,wall}});
       }
     }
