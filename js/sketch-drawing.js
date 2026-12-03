@@ -7,8 +7,12 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
   // The outside of the 3D model is shaded like a rendering; facades and the drawing sheet stay line drawings.
   const rendered=studio && layer==='shell', steelView=studio && layer==='steel';
   const scene=(rendered || steelView) && model.scene===true;
-  const outlineView=view==='facade' || (studio && layer==='drawing');
-  const dimensioned=studio && (layer==='drawing' || (layer==='shell' && model.measurements));
+  // ink: the printed sheets. Every view becomes a line drawing in dark ink on white, and the symbols it uses
+  // are noted in model.legend (a Set) for the sheet's key. Only the PDF asks for it; the editor never does.
+  const ink=model.ink===true;
+  const use=key=>{if(ink && model.legend) model.legend.add(key);};
+  const outlineView=view==='facade' || (studio && layer==='drawing') || ink;
+  const dimensioned=studio && (layer==='drawing' || (layer==='shell' && model.measurements)) && model.annotate!==false;
   const moduleWidth=1.1; // Sketch spacing of the sandwich panel seams.
   const prefix=(interactive?'ferro-live':'ferro-sheet-'+model.level)+(model.idSuffix || '');
   // compose: drawn as one part among several. The sheet's sky and ground, plan labels and person come from the caller.
@@ -16,6 +20,8 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
   // The rooms of this part (js/room-plan.js). A building that stands there already has none of ours.
   const rooms=existing?[]:(model.rooms || []);
   const finish={gable:'#e6edf6',side:'#f7f9fc',glass:'#d6ebf8',shutter:'#e4e8eb','roof-lit':'#fafbfd','roof-shade':'#e9eef4',seam:'#93a7ba'};
+  // Printed, the walls and roof are white or nearly so; the faint tone only tells the planes apart.
+  if(model.ink===true) Object.assign(finish,{gable:'#f0f3f7',side:'#fafbfc','roof-lit':'#fdfdfe','roof-shade':'#f1f4f7'});
   // A building that stands there already is drawn light grey, without panel joints.
   const wallHex=existing?'#dfe3e7':ferroColors.hex('wall',model.wallColor), roofHex=existing?'#c9ced4':ferroColors.hex('roof');
   function tone(hex,k) {
@@ -45,18 +51,28 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
     art.append(node);
     return node;
   }
+  // On a printed sheet a building that stands there already is drawn in thin grey lines over a light hatch.
+  const greyInk='#8d98a3';
   function line(a, b, stroke = '#b0c2cb', weight = 1, dash = '') {
     if(outlineView) {
-      stroke=weight>=1.5?'#20395d':'#8996a6';
+      stroke=weight>=1.5?'#20395d':ink?'#5f6d7c':'#8996a6';
       weight=weight>=1.5?weight*.73:weight*.62;
     }
+    if(ink && existing) {stroke=greyInk;weight=Math.min(weight,.9);}
     return element('line', {x1:a[0], y1:a[1], x2:b[0], y2:b[1], stroke, 'stroke-width':weight, 'stroke-dasharray':dash});
   }
   function face(points, fill, stroke = '#b9cbd1', weight = 1) {
     if(outlineView && stroke!=='none') stroke='#354457';
-    return element('polygon', {points:points.map(p => p.join(',')).join(' '), fill, stroke, 'stroke-width':weight, 'stroke-linejoin':'round'});
+    const node=element('polygon', {points:points.map(p => p.join(',')).join(' '), fill, stroke, 'stroke-width':weight, 'stroke-linejoin':'round'});
+    if(ink && existing) {
+      if(stroke!=='none') {node.setAttribute('stroke',greyInk);node.setAttribute('stroke-width',Math.min(weight,.9));}
+      if(fill!=='none' && fill!=='transparent') {node.setAttribute('fill','#f6f7f8');node.setAttribute('data-hatch','1');}
+      use('existing');
+    }
+    return node;
   }
   function label(x, y, value, size = 15, anchor = 'middle', fill = '#20395d') {
+    if(ink) fill=existing?'#5b6571':'#20395d';
     return element('text', {x,y, fill, 'font-family':'Helvetica Neue,Arial,sans-serif', 'font-size':size, 'font-weight':600, 'text-anchor':anchor}, value);
   }
   // A part in a composed sheet: its plan is turned by quarter turns and every view is moved by shift (sheet units before scaling).
@@ -229,6 +245,26 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
       const key=interactive && op.group!==undefined?'o:'+op.group+':'+op.copy:'';
       const chosen=key && selection?.kind==='opening' && selection.group===op.group && selection.copy===op.copy;
       const name=ferroOpenings.types[type]+' '+(op.group+1)+' på '+ferroOpenings.walls[wall];
+      if(plan && ink) {
+        // Printed plan: a window is a pale glass band in the wall line; a door and a gate leave a gap between two jambs,
+        // the door with its leaf swung inwards, the gate with a dashed line across.
+        const inner=(t,d)=>wallPoint(wall,t,0,-d), jamb=Math.max(4/scale,.25);
+        const band=(stroke,weight)=>element('line',{x1:q(a,0)[0],y1:q(a,0)[1],x2:q(b,0)[0],y2:q(b,0)[1],stroke,'stroke-width':weight});
+        if(type==='window') {band('#d6ebf8',4.4);band('#20395d',.7);use('pwindow');continue;}
+        band('#fff',4.6);
+        for(const t of [a,b]) element('line',{x1:wallPoint(wall,t,0,jamb)[0],y1:wallPoint(wall,t,0,jamb)[1],x2:inner(t,jamb)[0],y2:inner(t,jamb)[1],stroke:'#20395d','stroke-width':1.3});
+        if(type==='door') {
+          const leaf=inner(a,b-a);
+          element('line',{x1:q(a,0)[0],y1:q(a,0)[1],x2:leaf[0],y2:leaf[1],stroke:'#20395d','stroke-width':1});
+          element('line',{x1:leaf[0],y1:leaf[1],x2:q(b,0)[0],y2:q(b,0)[1],stroke:'#5f6d7c','stroke-width':.6,'stroke-dasharray':'2 2'});
+          use('pdoor');
+        } else {
+          element('line',{x1:q(a,0)[0],y1:q(a,0)[1],x2:q(b,0)[0],y2:q(b,0)[1],stroke:'#20395d','stroke-width':.8,'stroke-dasharray':'5 3'});
+          use('pgate');
+        }
+        continue;
+      }
+      if(!plan) use(type==='window'?'glass':type);
       if(plan) {
         line(q(a,0),q(b,0),edge,4);
         if(chosen) outline([q(a,0),q(b,0)],false);
@@ -241,7 +277,7 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
       face([q(a,bottom),q(b,bottom),q(b,top),q(a,top)],rendered?'#2b3a4f':'#1e3249',rendered?'#2b3a4f':'#adc0cf',1.1).dataset.opening=type;
       const l=a+inset,r=b-inset,sill=bottom+inset,head=top-inset;
       face([q(a,top),q(b,top),q(r,head),q(l,head)],'#233c57','none');
-      face([q(a,bottom),q(l,sill),q(l,head),q(a,top)],rendered?tone('#8095aa',k):'#8095aa','none');
+      face([q(a,bottom),q(l,sill),q(l,head),q(a,top)],rendered?tone('#8095aa',k):ink?'#c9d2db':'#8095aa','none');
       face([q(l,sill),q(r,sill),q(r,head),q(l,head)],fill,'none');
       if(rendered && type==='gate') {
         for(let i=1;i<8;i++) {const z=sill+(head-sill)*i/8;line(q(l,z),q(r,z),tone('#c6cdd5',k*.8),.9);}
@@ -274,8 +310,9 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
     }
   }
   function dimension(a,b,value,vertical=false) {
-    line(a,b,'#93b2c1');
-    for (const q of [a,b]) line([q[0]-4,q[1]+4],[q[0]+4,q[1]-4],'#678097');
+    use('dim');
+    line(a,b,'#93b2c1',ink?1.2:1);
+    for (const q of [a,b]) line([q[0]-4,q[1]+4],[q[0]+4,q[1]-4],'#678097',ink?1.6:1);
     const x = (a[0]+b[0])/2, y = (a[1]+b[1])/2;
     label(x+(vertical?9:0), y+(vertical?4:-8), value, 15,vertical?'start':'middle');
   }
@@ -300,6 +337,7 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
       text.setAttribute('paint-order','stroke');text.setAttribute('stroke','#fff');text.setAttribute('stroke-width',5);
     }
     if(!groundDims) {
+      use('dim');
       span(p(length-nearX,nearY),length);
       span(p(nearX,width-nearY),width);
     }
@@ -309,6 +347,13 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
     const rightmost=points=>points.reduce((a,b)=>a[0]>b[0]?a:b);
     const peak=rightmost([p(0,yTop,top(yTop)),p(length,yTop,top(yTop))]);
     const foot=rightmost([p(0,0),p(0,width),p(length,0),p(length,width)]);
+    use('level');
+    // A printed sheet of several parts: the caller sets the level marks of all parts out together, so none overlap.
+    if(ink && compose && model.marks) {
+      model.marks.push({point:peak,caption:roofName+' '+levelText(top(yTop)),baseline:Math.max(77,peak[1]-10),existing});
+      model.marks.push({point:foot,caption:'OK gulv '+levelText(0),baseline:Math.max(foot[1]+23,peak[1]+43),existing});
+      return;
+    }
     function levelMark(point,caption,baseline) {
       const x=636;
       line(point,[x-12,baseline],ink,1,'4 3');
@@ -342,6 +387,7 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
       const t=i*increment;
       const point=(u,offset)=>horizontal?q(u,t+offset):q(t+offset,u);
       const lo=0,hi=horizontal?span:head(t);
+      if(ink) {joints.append(line(point(lo,0),point(hi,0),'#8497a6',1.1));continue;}
       const joint=rendered?face([point(lo,-bevel),point(hi,-bevel),point(hi,0),point(lo,0)],tone(wallHex,k*.8),tone(wallHex,k*.86),.65):
         face([point(lo,-bevel),point(hi,-bevel),point(hi,0),point(lo,0)],'#8497a6',finish.seam,.65);
       joint.dataset.station=String(Math.round(t*1000));
@@ -370,7 +416,7 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
     const side=x===0?'front':'back',k=wallLight[side];
     const outline=[p(x,0),p(x,width),...folds.slice().reverse().map(y=>p(x,y,top(y)))];
     if(rendered) face(outline,tone(wallHex,k),tone(wallHex,k*.7),.9); else face(outline,finish.gable);
-    drawCladding(side);if(rendered) plinthBand(side);wallTarget(side,outline);openings(side);
+    use('edge');drawCladding(side);if(rendered) plinthBand(side);wallTarget(side,outline);openings(side);
   }
   const formatArea=new Intl.NumberFormat('nb-NO',{maximumFractionDigits:1});
   let roomOutline=null, roofShapes=[], handlesRoof=null;
@@ -392,10 +438,11 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
     }
     if(interior && r.level!=='ground') {
       const lip=Math.min(3/scale,.12), xx=nearX===0?r.x:r.x+r.w, yy=nearY===0?r.y:r.y+r.d;
-      face([p(xx,r.y,z),p(xx,r.y+r.d,z),p(xx,r.y+r.d,z-lip),p(xx,r.y,z-lip)],'#61788d','none');
-      face([p(r.x,yy,z),p(r.x+r.w,yy,z),p(r.x+r.w,yy,z-lip),p(r.x,yy,z-lip)],'#899fb2','none');
+      face([p(xx,r.y,z),p(xx,r.y+r.d,z),p(xx,r.y+r.d,z-lip),p(xx,r.y,z-lip)],ink?'#c9d0d7':'#61788d','none');
+      face([p(r.x,yy,z),p(r.x+r.w,yy,z),p(r.x+r.w,yy,z-lip),p(r.x,yy,z-lip)],ink?'#dde2e7':'#899fb2','none');
     }
-    const slab=face(corners,ferroRooms.color(r),'#374f59',plan?1.8:1.4);
+    const slab=face(corners,ink?'#eceff2':ferroRooms.color(r),'#374f59',ink?1.1:plan?1.8:1.4);
+    use('room');
     slab.dataset.floor=r.level;
     if(interactive && (plan || roomPick)) {
       for(const [k,v] of Object.entries({tabindex:0,role:'button','aria-label':ferroRooms.label(r)+', '+ferroRooms.titles[r.level].toLowerCase()+', '+formatArea.format(r.w*r.d)+' m²','data-key':'r:'+r.id})) slab.setAttribute(k,v);
@@ -407,12 +454,13 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
     const a=p(r.x,r.y), b=p(r.x+r.w,r.y+r.d), [cx,cy]=p(r.x+r.w/2,r.y+r.d/2);
     const free=chosenRoom===r?Math.max(model.hit || 0,18):0, w=Math.abs(b[0]-a[0])-free, h=Math.abs(b[1]-a[1])-free;
     if(w<16 || h<13) return;
-    const name=ferroRooms.label(r), max=Math.floor(w/7.5);
+    // Printed at a known scale (model.inkPt: points per drawing unit) the name is measured as it will be set.
+    const name=ferroRooms.label(r), max=Math.floor(w/(ink?(model.inkPt?13*.7*.56/model.inkPt:5.6):7.5));
     const text=name.length<=max?name:max>=5?name.slice(0,max-1)+'…':'';
     if(!text) return;
-    const showArea=h>=36 && w>44;
-    label(cx,cy+(showArea?-3:4),text,13,'middle','#17303e').setAttribute('pointer-events','none');
-    if(showArea) label(cx,cy+14,formatArea.format(r.w*r.d)+' m²',11,'middle','#364f5a').setAttribute('pointer-events','none');
+    const showArea=h>=(ink?28:36) && w>(ink?34:44);
+    label(cx,cy+(showArea?(ink?-1:-3):4),text,13,'middle','#17303e').setAttribute('pointer-events','none');
+    if(showArea) label(cx,cy+(ink?10:14),formatArea.format(r.w*r.d)+' m²',11,'middle','#364f5a').setAttribute('pointer-events','none');
   }
   // The open hall in the plan: the building type and the floor no room covers, in the biggest free stretch.
   function hallLabel() {
@@ -423,10 +471,11 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
     if(!free) return;
     const a=p(free.x,free.y), b=p(free.x+free.w,free.y+free.d), [cx,cy]=p(free.x+free.w/2,free.y+free.d/2);
     const w=Math.abs(b[0]-a[0]), h=Math.abs(b[1]-a[1]);
-    if(w<hallName.length*9+12 || h<22) return;
+    if(w<hallName.length*(ink?6.5:9)+12 || h<22) return;
     const showArea=h>=38;
-    label(cx,cy+(showArea?-3:5),hallName,14,'middle','#33506a').setAttribute('pointer-events','none');
-    if(showArea) label(cx,cy+15,formatArea.format(ferroRooms.hall(levelModel,ground))+' m²',11,'middle','#4d677d').setAttribute('pointer-events','none');
+    const mask=node=>{if(ink) {node.setAttribute('stroke','#fff');node.setAttribute('stroke-width',3);}return node;};
+    mask(label(cx,cy+(showArea?(ink?-2:-3):5),hallName,14,'middle','#33506a')).setAttribute('pointer-events','none');
+    if(showArea) mask(label(cx,cy+(ink?11:15),formatArea.format(ferroRooms.hall(levelModel,ground))+' m²',11,'middle','#4d677d')).setAttribute('pointer-events','none');
   }
   // Grips on the edges and corners of the selected room, each with a hit area of at least model.hit sheet units.
   function roomHandles(r,z) {
@@ -494,9 +543,11 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
       if(roofCut && !alongX && w.start<width/2 && w.end>width/2) knots.push(width/2);
       knots.push(w.end);
       const top=knots.map(t=>point(t,roofCut?cap(alongX?w.at:t):cap));
-      const pane=face([point(w.end,bottom),point(w.start,bottom),...top],alongX?'#c3e3f1':'#9fc9e1','#627e95',outside?1.1:.8);
-      pane.setAttribute('fill-opacity',outside?(far?.21:.10):.17);
+      // Printed: the walls are only their edges, so the rooms behind them read clearly.
+      const pane=face([point(w.end,bottom),point(w.start,bottom),...top],ink?'none':alongX?'#c3e3f1':'#9fc9e1','#627e95',ink?(outside?.8:.6):outside?1.1:.8);
+      if(!ink) pane.setAttribute('fill-opacity',outside?(far?.21:.10):.17);
       pane.setAttribute('stroke-opacity',outside?.68:.49);
+      use('edge');
       for(let i=1;i<top.length;i++) line(top[i-1],top[i],outside?'#7c96aa':'#8da6b8',outside?1.3:.85);
     }
   }
@@ -511,7 +562,7 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
     const sideWall=y===width?'sideA':'sideB',k=wallLight[sideWall];
     const outline=[p(0,y),p(length,y),p(length,y,top(y)),p(0,y,top(y))];
     if(rendered) face(outline,tone(wallHex,k),tone(wallHex,k*.7),.9); else face(outline,finish.side);
-    drawCladding(sideWall);if(rendered) plinthBand(sideWall);
+    use('edge');drawCladding(sideWall);if(rendered) plinthBand(sideWall);
     wallTarget(sideWall,outline);openings(sideWall);
   }
   // The main volume separates attachments on its far faces from those on its near faces.
@@ -538,7 +589,7 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
     if(plan){
       if(level!=='ground' && !(wing && zOf(level)<b.height && !['deck','loft'].includes(level)) &&
         !(balcony && ['second','third'].includes(level) && Math.abs(zOf(level)-b.floor)<height/4)) return;
-      const outline=face(floor,wing?'#c1ced7':palette.wood,palette.edge,1.8);
+      const outline=face(floor,ink?'#fff':wing?'#c1ced7':palette.wood,palette.edge,ink?(wing?2.2:1.1):1.8);
       outline.dataset.part=b.type;partTarget(outline,b);
       if(balcony && level==='ground') outline.setAttribute('stroke-dasharray','5 3');
       const mid=p(b.x+b.w/2,b.y+b.d/2);
@@ -602,8 +653,9 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
       const along=rising?t:run-t;
       return p(alongX?s.x+along:s.x+u,alongX?s.y+u:s.y+along,plan?0:h);
     };
-    const edge='#36586a', fill='#d9edf4', steps=Math.max(4,Math.min(14,Math.round(s.rise/.18)));
-    const quad=(pts,color,weight=.85)=>{const n=face(pts,color,edge,weight);n.dataset.stair='';n.setAttribute('pointer-events','none');return n;};
+    const edge='#36586a', fill=ink?'#fff':'#d9edf4', steps=Math.max(4,Math.min(14,Math.round(s.rise/.18)));
+    use('stair');
+    const quad=(pts,color,weight=.85)=>{const n=face(pts,ink && color==='#8ea5af'?'#dfe4e8':color,edge,weight);n.dataset.stair='';n.setAttribute('pointer-events','none');return n;};
     if(plan) {
       const box=quad([at(0,0),at(run,0),at(run,across),at(0,across)],arriving?'none':fill,arriving?1:1.1);
       if(arriving) {box.setAttribute('stroke-dasharray','4 3');return;}
@@ -649,22 +701,35 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
   if(!plan) parts.filter(b=>!inFront(b)).forEach(drawPart);
   if (plan) {
     const shown=levelRooms(level), full=[p(0,0),p(length,0),p(length,width),p(0,width)];
-    if(level==='ground') face(full,hallFill,'#879bad',1.2).dataset.hall='';
+    if(level==='ground') {face(full,ink?'#fff':hallFill,'#879bad',ink?2.2:1.2).dataset.hall='';if(ink && !existing) use('hall');}
     else {
-      face(full,'#f2f5f8','#879bad').dataset.plate='';
-      for(const r of levelRooms(ferroRooms.below(levelModel,level,rooms))) roomSlab(r,{ghost:true});
+      face(full,ink?'#fff':'#f2f5f8','#879bad',ink?2.2:1).dataset.plate='';
+      if(!ink) for(const r of levelRooms(ferroRooms.below(levelModel,level,rooms))) roomSlab(r,{ghost:true});
       for(const s of stairs.filter(q=>q.level===level)) drawStair(s,true);
     }
-    for(const r of shown) roomSlab(r);
-    if(level==='ground') hallLabel();
-    for(const s of stairs.filter(q=>q.from===level)) drawStair(s);
-    for(const r of shown) roomLabel(r);
-    const top=[...ferroRooms.storeys].reverse().find(l=>l==='ground' || levelRooms(l).length);
-    if(roof==='gable' && (level===top || level==='loft')) {
-      const a=p(0,width/2), b=p(length,width/2);
-      line(a,b,'#314c63',1.5,'7 5');art.lastChild.setAttribute('pointer-events','none');
-      if(!compose || interactive) {const note=label(a[0]-6,a[1]-6,'Møne',12,'end','#445e75');note.setAttribute('pointer-events','none');}
+    if(ink) {
+      // The next level up that has rooms, dashed: it lies above the cut.
+      const above=ferroRooms.order.slice(ferroRooms.order.indexOf(level)+1).find(l=>levelRooms(l).length);
+      for(const r of above?levelRooms(above):[]) {
+        const z=zOf(level), outline=face([p(r.x,r.y,z),p(r.x+r.w,r.y,z),p(r.x+r.w,r.y+r.d,z),p(r.x,r.y+r.d,z)],'none','#20395d',.9);
+        outline.setAttribute('stroke-dasharray','6 4');use('above');
+      }
     }
+    for(const r of shown) roomSlab(r);
+    if(level==='ground' && !ink) hallLabel();
+    for(const s of stairs.filter(q=>q.from===level)) drawStair(s);
+    const top=[...ferroRooms.storeys].reverse().find(l=>l==='ground' || levelRooms(l).length);
+    const ridge=()=>{
+      if(!(roof==='gable' && (level===top || level==='loft'))) return;
+      const a=p(0,width/2), b=p(length,width/2);
+      line(a,b,'#314c63',ink?1.2:1.5,'7 5');art.lastChild.setAttribute('pointer-events','none');use('above');
+      if(!compose || interactive) {const note=label(a[0]-6,a[1]-6,'Møne',12,'end','#445e75');note.setAttribute('pointer-events','none');}
+    };
+    // Printed, the names are written over the ridge line, which is masked under them.
+    if(ink) ridge();
+    if(level==='ground' && ink) hallLabel();
+    for(const r of shown) roomLabel(r);
+    if(!ink) ridge();
     if(level==='ground') Object.keys(ferroOpenings.walls).forEach(openings);
     parts.forEach(drawPart);
     if(roomOutline) {
@@ -677,7 +742,7 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
     const [x,y]=p(minX,minY),[ex,ey]=p(maxX,maxY);
     if(!compose) {
       label((x+ex)/2,ey+(model.showAxes?44:20),'Langside A',12,'middle','#445e75');
-      label((x+ex)/2,y-45,'Langside B',12,'middle','#445e75');
+      label((x+ex)/2,y-(ink?36:45),'Langside B',12,'middle','#445e75');
       dimension([x,y-14],[ex,y-14],formatArea.format(maxX-minX)+' m');
       dimension([ex+12,y],[ex+12,ey],formatArea.format(maxY-minY)+' m',true);
     }
@@ -778,7 +843,7 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
     }
   } else if(layer==='open') {
     const openStart=art.childNodes.length;
-    face([p(0,0),p(length,0),p(length,width),p(0,width)],hallFill);
+    face([p(0,0),p(length,0),p(length,width),p(0,width)],ink?'#f7f8f9':hallFill);
     const depth=r=>(r.x+r.w/2)*Math.sin(angle)+(r.y+r.d/2)*Math.cos(angle);
     const outer=[{axis:'x',at:0,start:0,end:length},{axis:'x',at:width,start:0,end:length},{axis:'y',at:0,start:0,end:width},{axis:'y',at:length,start:0,end:width}];
     for(const lv of ferroRooms.order) {
@@ -812,7 +877,7 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
     if(roof==='gable' && ['all','loft'].includes(model.section)) {
       for(const x of [0,length]) {
         const peak=p(x,width/2,height+rise);
-        face([p(x,0,height),peak,p(x,width,height)],'#b4d9ed','none').setAttribute('fill-opacity',.13);
+        if(!ink) face([p(x,0,height),peak,p(x,width,height)],'#b4d9ed','none').setAttribute('fill-opacity',.13);
         for(const y of [0,width]) line(p(x,y,height),peak,'#849bad',1.25);
       }
       line(p(0,width/2,height+rise),p(length,width/2,height+rise),'#688299',1.35,'7 3');
@@ -825,7 +890,7 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
     const outerX=nearX===0?-trim:length+trim;
     for(let i=1;i<folds.length;i++) {
       const a=folds[i-1], b=folds[i];
-      face([p(outerX,a,top(a)),p(outerX,b,top(b)),p(outerX,b,top(b)-trim),p(outerX,a,top(a)-trim)],rendered?tone(roofHex,.6):'#5a7591','#8fa7bb',.65);
+      face([p(outerX,a,top(a)),p(outerX,b,top(b)),p(outerX,b,top(b)-trim),p(outerX,a,top(a)-trim)],rendered?tone(roofHex,.6):ink?'#cfd8e1':'#5a7591','#8fa7bb',.65);
       face([p(nearX,a,top(a)),p(nearX,b,top(b)),p(outerX,b,top(b)),p(outerX,a,top(a))],rendered?tone(roofHex,.8):'#d5e0e9','none');
     }
     // Folded corner flashing and the plinth follow the visible wall edges.
@@ -1002,6 +1067,9 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
   const list=model.bodies;
   if(!list) return drawFerroBody(drawing,model,view,angle,interactive);
   const plan=view==='plan', elevation=view==='facade', studio=view==='volume';
+  const ink=model.ink===true, use=key=>{if(ink && model.legend) model.legend.add(key);};
+  // Printed sheets in dark ink; the level marks of all parts are collected and set out together further down.
+  const marks=ink && studio?[]:null;
   const active=Math.min(model.active || 0,list.length-1), tilt=model.tilt, kz=Math.sqrt(1-tilt*tilt);
   const c=Math.cos(angle), s=Math.sin(angle);
   const rects=list.map(b=>b.rect), box=ferroBodies.bounds(rects), side=model.elevationWall;
@@ -1033,7 +1101,7 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
       const R=b.rect, beyond=rects.filter((q,k)=>k!==i && q).map(q=>sd==='sideA'?q.y1-R.y1:sd==='sideB'?R.y0-q.y0:sd==='front'?R.x0-q.x0:q.x1-R.x1);
       reach[ferroBodies.localWall(b.turn,sd)]=Math.max(0,...beyond);
     }
-    const m=single?model:{...model,...b,...(own?{}:{selection:null,measurements:false,dragging:''}),
+    const m=single?model:{...model,...b,...(own?{}:{selection:null,measurements:false,dragging:''}),marks,
       compose:true,reach,dims:own && !elevation,axes:false,turn:b.turn,shift:shiftOf(b),idSuffix:'-b'+i,scaleFigures:model.scaleFigures && i===0,
       elevationWall:elevation?ferroBodies.localWall(b.turn,side):model.elevationWall};
     return {i,b,m,own,angle:studio?angle+b.turn*Math.PI/2:angle};
@@ -1044,7 +1112,7 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
     frame={scale:projections[0].scale,ox:projections[0].left,oy:projections[0].top};
   } else {
     const points=parts.flatMap(q=>drawFerroBody(drawing,{...q.m,measure:true},view,q.angle,q.own && interactive));
-    const dimensioned=studio && (model.layer==='drawing' || (model.layer==='shell' && model.measurements));
+    const dimensioned=studio && (model.layer==='drawing' || (model.layer==='shell' && model.measurements)) && model.annotate!==false;
     const inset=plan || elevation?0:Math.max(0,Math.min(240,model.rightInset || 0));
     const xs=points.map(q=>q[0]), ys=points.map(q=>q[1]);
     const left=Math.min(...xs), right=Math.max(...xs), high=Math.min(...ys), low=Math.max(...ys);
@@ -1112,6 +1180,7 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
   }
   const overlay=[];
   const label=(x,y,text,size=12,anchor='middle',fill='#20395d')=>{
+    if(ink) fill=fill==='#3e4954' || fill==='#5b6571'?'#5b6571':'#20395d';
     const t=make('text',{x,y,fill,'font-family':'Helvetica Neue,Arial,sans-serif','font-size':size,'font-weight':700,'text-anchor':anchor,
       'paint-order':'stroke',stroke:'#fff','stroke-width':4,'stroke-linejoin':'round','pointer-events':'none'},text);
     overlay.push(t);return t;
@@ -1124,18 +1193,27 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
   const fmt=new Intl.NumberFormat('nb-NO',{maximumFractionDigits:2});
   // A dimension line; its figure sits on the outer side (flip: left of a vertical line, under a horizontal one).
   const dimension=(a,b,value,vertical=false,flip=false)=>{
-    line(a,b,'#93b2c1',1);
-    for(const q of [a,b]) line([q[0]-4,q[1]+4],[q[0]+4,q[1]-4],'#678097',1);
+    use('dim');
+    line(a,b,ink?'#20395d':'#93b2c1',ink?.85:1);
+    for(const q of [a,b]) line([q[0]-4,q[1]+4],[q[0]+4,q[1]-4],ink?'#20395d':'#678097',ink?1.15:1);
     const x=(a[0]+b[0])/2, y=(a[1]+b[1])/2;
     if(vertical) label(x+(flip?-9:9),y+4,value,13,flip?'end':'start');
     else label(x,y+(flip?17:-8),value,13);
   };
   if(!single && plan) {
     // The building's outer line drawn strong; where two parts meet, a thin dashed junction line.
-    for(const e of ferroBodies.outline(rects)) line(g(...e.from),g(...e.to),'#20395d',2.4).setAttribute('stroke-linecap','square');
+    // Printed, the walls of a building that stands there already stay thin and grey.
+    const onExisting=e=>{
+      const m=[(e.from[0]+e.to[0])/2,(e.from[1]+e.to[1])/2], on=r=>m[0]>=r.x0-1e-6 && m[0]<=r.x1+1e-6 && m[1]>=r.y0-1e-6 && m[1]<=r.y1+1e-6;
+      return list.some((b,i)=>b.existing && on(rects[i])) && !list.some((b,i)=>!b.existing && on(rects[i]));
+    };
+    for(const e of ferroBodies.outline(rects)) {
+      const grey=ink && onExisting(e);
+      line(g(...e.from),g(...e.to),grey?'#8d98a3':'#20395d',grey?.9:ink?1.6:2.4).setAttribute('stroke-linecap','square');
+    }
     for(const j of ferroBodies.junctions(rects)) {
       const a=ferroBodies.onSide(rects[j.a],j.side,j.lo), b=ferroBodies.onSide(rects[j.a],j.side,j.hi);
-      line(g(...a),g(...b),'#b4472f',2,'6 4');
+      line(g(...a),g(...b),ink?'#20395d':'#b4472f',ink?.9:2,ink?'8 3 2 3':'6 4');use('junction');
     }
     // Each part's name in the top corner of its biggest free stretch of floor on this level, so it never covers a room.
     list.forEach((b,i)=>{
@@ -1186,8 +1264,9 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
   if(elevation && !single) list.forEach((b,i)=>{
     if(!b.existing) return;
     const wall=ferroBodies.localWall(b.turn,side), r=b.rect, mid=[(r.x0+r.x1)/2,(r.y0+r.y1)/2];
-    const at=g(...mid,b.height*.5);
-    label(at[0],at[1],b.label,13,'middle','#3e4954');
+    // Printed: above the wall head, where the new parts in front do not cover it.
+    const at=g(...mid,ink?b.height:b.height*.5);
+    label(at[0],at[1]-(ink?8:0),b.label,13,'middle','#3e4954');
     void wall;
   });
   // Where two parts of different height meet, or one stands there already: the junction line and both wall heights beside it.
@@ -1207,13 +1286,14 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
     if(!elevation && ends.length===1) {const n=ends[0]===j.b?out:[-out[0],-out[1]];if(n[0]*s+n[1]*c<=0) continue;}
     const at=ferroBodies.onSide(rects[j.a],j.side,elevation || toward>0?j.hi:j.lo);
     const foot=g(...at,0);
-    line(foot,g(...at,Math.max(A.height,B.height)),'#b4472f',2.2);
+    const red=ink?'#20395d':'#b4472f';use('junction');
+    line(foot,g(...at,Math.max(A.height,B.height)),red,ink?.9:2.2,ink?'8 3 2 3':'');
     // Which way on the sheet each part lies from the junction: part a is on the inner side of its own side.
     let da=Math.sign(g(at[0]-out[0],at[1]-out[1],0)[0]-foot[0]), db=Math.sign(g(at[0]+out[0],at[1]+out[1],0)[0]-foot[0]);
     if(!da || !db || da===db) [da,db]=[-1,1];
     for(const k of [j.a,j.b]) {
       const part=list[k], dir=k===j.a?da:db, y=g(...at,part.height)[1];
-      line([foot[0],y],[foot[0]+dir*12,y],'#b4472f',2);
+      line([foot[0],y],[foot[0]+dir*12,y],red,ink?1:2);
       label(foot[0]+dir*15,y+4,fmt.format(part.height)+' m',12,dir>0?'start':'end','#7a2f1d');
     }
   }
@@ -1273,6 +1353,21 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
     overlay.push(make('polygon',{points:pts.map(q=>g(...q).join(',')).join(' '),fill:'transparent',stroke:'none','pointer-events':'none',tabindex:0,role:'button',
       class:'hit-surface','aria-label':'Bygningsdel: '+b.label,'data-key':'b:'+i}));
   });
+  if(marks?.length) {
+    // One mark per level, rightmost point first; set out top to bottom at least 18 units apart, under the sheet's top edge.
+    const ink='#20395d', x=636, seen=new Map();
+    for(const q of marks) {const k=q.caption, was=seen.get(k);if(!was || q.point[0]>was.point[0]) seen.set(k,q);}
+    const sorted=[...seen.values()].sort((a,b)=>a.baseline-b.baseline);
+    let last=-Infinity;
+    for(const q of sorted) {
+      const baseline=Math.max(q.baseline,last+18);last=baseline;
+      line(q.point,[x-12,baseline],ink,1,'4 3');
+      overlay.push(make('polygon',{points:[[x-12,baseline],[x-5,baseline-6],[x-19,baseline-6]].map(v=>v.join(',')).join(' '),fill:ink,stroke:'none'}));
+      line([x-19,baseline-6],[702,baseline-6],ink,1.4);
+      label(700,baseline-11,q.caption,13,'end',ink).setAttribute('stroke-width',0);
+    }
+    label(698,411,'Koter i m · relativt til gulv',13,'end',ink).setAttribute('stroke-width',0);
+  }
   drawing.append(...overlay);
   // What a tap hits, nearest part first: {body, kind:'roof'|'wall'|'floor', wall, t, z}.
   function pick(sx,sy,{walls=false}={}) {
