@@ -297,8 +297,8 @@ html:has(.lightbox[open]) { overflow:hidden; }
 .site-menu-toggle,.h26-header .site-menu-phone {display:none}
 .portfolio-categories {display:flex;gap:6px;flex-wrap:wrap;margin-bottom:18px}
 .portfolio-categories a,.site-menu-toggle {display:inline-flex;align-items:center;justify-content:center;padding:8px 14px;min-height:44px;border:1px solid var(--field-rule);background:var(--paper);color:var(--ink);font:inherit;text-decoration:none}
-.site-menu-toggle {display:none}
-.portfolio-categories [aria-current=true] {background:var(--ink);color:var(--paper)}
+.site-menu-toggle {display:none;gap:.35em}
+.portfolio-categories [aria-current] {background:var(--ink);color:var(--paper);border-color:var(--ink)}
 .path-links {line-height:1.6}
 .voice-grid,.news-list {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:clamp(20px,3vw,48px)}
 .voice-grid figure,.news-list a {margin:0;border-top:2px solid var(--ink);padding-top:18px}
