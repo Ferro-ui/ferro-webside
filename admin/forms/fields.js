@@ -2,7 +2,8 @@
 // they edit; typing never rebuilds the form, so focus stays put. Adding,
 // removing or moving rows calls ctx.changed(true), which rebuilds the section.
 
-import {h, nextId, toast} from '../dom.js'
+import {h, nextId, toast, announce} from '../dom.js'
+import {sortable, moveInPlace} from '../sortable.js'
 import {prepareImage, imageUrl, slugifyName} from '../images.js'
 import {store, projectDocs, siteDoc} from '../store.js'
 
@@ -83,6 +84,7 @@ export function renderField(def, obj, ctx, path) {
   }
   const input = h('input', {id, type: INPUT[def.type] || 'text', autocomplete: 'off', spellcheck: def.type === 'text' ? 'true' : 'false',
     step: def.step, min: def.min, max: def.type === 'number' ? def.max : undefined, inputmode: def.type === 'phone' ? 'tel' : undefined,
+    placeholder: (typeof def.placeholder === 'function' ? def.placeholder(obj) : def.placeholder) || undefined,
     oninput: e => set(def.type === 'number' ? (e.target.value === '' ? null : Number(e.target.value)) : e.target.value)})
   input.value = obj[key] ?? ''
   return wrap(def, path, input, id, [def.type === 'text' ? counter(def, input) : ''])
@@ -128,28 +130,40 @@ function renderList(def, obj, ctx, path) {
   // A missing list stays missing until a row is added, so drawing the form never changes the document.
   const had = Array.isArray(obj[def.key])
   const rows = had ? obj[def.key] : []
-  const isObject = Array.isArray(def.of)
+  const fieldsOf = row => typeof def.of === 'function' ? def.of(row) : def.of
+  const isObject = Array.isArray(def.of) || typeof def.of === 'function'
+  const canSort = def.sortable !== false
   const listEl = h('ol', {class: 'rows' + (isObject ? ' rows-objects' : '')})
+  const labelOf = i => isObject ? (def.itemLabel?.(rows[i]) || `Rad ${i + 1}`) : `${def.of.label} ${i + 1}`
   const move = (from, to) => {
-    if (to < 0 || to >= rows.length) return
-    rows.splice(to, 0, rows.splice(from, 1)[0])
+    const label = labelOf(from)
+    if (!moveInPlace(rows, from, to)) return
+    announce(`${label} er flyttet til plass ${to + 1} av ${rows.length}.`)
     ctx.changed(true, {focus: `${path.join('.')}.${to}`})
+  }
+  const insert = (fresh, at = rows.length) => {
+    obj[def.key] = rows
+    rows.splice(at, 0, fresh)
+    ctx.openRows?.add([...path, at].join('.'))
+    ctx.changed(true, {focus: `${path.join('.')}.${at}`})
   }
   rows.forEach((row, i) => {
     const rowPath = [...path, i]
-    const label = isObject ? (def.itemLabel?.(row) || `Rad ${i + 1}`) : `${def.of.label} ${i + 1}`
+    const label = labelOf(i)
     const tools = h('div', {class: 'row-tools'},
-      def.sortable ? h('span', {class: 'drag', title: 'Dra for å flytte', 'aria-hidden': 'true'}, '⋮⋮') : '',
-      def.sortable ? h('button', {type: 'button', class: 'icon', 'aria-label': `Flytt ${label} opp`, disabled: i === 0, onclick: () => move(i, i - 1)}, '↑') : '',
-      def.sortable ? h('button', {type: 'button', class: 'icon', 'aria-label': `Flytt ${label} ned`, disabled: i === rows.length - 1, onclick: () => move(i, i + 1)}, '↓') : '',
+      canSort ? h('span', {class: 'drag', title: 'Dra for å flytte', 'aria-hidden': 'true'}, '⋮⋮') : '',
+      canSort ? h('button', {type: 'button', class: 'icon', 'aria-label': `Flytt ${label} opp`, disabled: i === 0, onclick: () => move(i, i - 1)}, '↑') : '',
+      canSort ? h('button', {type: 'button', class: 'icon', 'aria-label': `Flytt ${label} ned`, disabled: i === rows.length - 1, onclick: () => move(i, i + 1)}, '↓') : '',
+      def.duplicate ? h('button', {type: 'button', class: 'icon', title: 'Lag en kopi', 'aria-label': `Lag en kopi av ${label}`, disabled: def.max && rows.length >= def.max,
+        onclick: () => insert(JSON.parse(JSON.stringify(row)), i + 1)}, '⧉') : '',
       h('button', {type: 'button', class: 'icon icon-danger', 'aria-label': `Fjern ${label}`, onclick: () => { rows.splice(i, 1); if (!rows.length && !had) delete obj[def.key]; ctx.changed(true) }}, '✕'))
     let item
     if (isObject) {
       const open = ctx.openRows?.has(rowPath.join('.'))
       const details = h('details', {open, ontoggle: e => ctx.openRows?.[e.target.open ? 'add' : 'delete'](rowPath.join('.'))},
         h('summary', {}, h('span', {class: 'row-title'}, label)),
-        h('div', {class: 'row-body'}, renderFields(def.of, row, {...ctx, changed: (structural, opts) => {
-          details.querySelector('.row-title').textContent = def.itemLabel?.(row) || `Rad ${i + 1}`
+        h('div', {class: 'row-body'}, renderFields(fieldsOf(row), row, {...ctx, changed: (structural, opts) => {
+          details.querySelector('.row-title').textContent = labelOf(i)
           ctx.changed(structural, opts)
         }}, rowPath)))
       item = h('li', {class: 'row', dataset: {path: rowPath.join('.')}}, details, tools)
@@ -159,38 +173,21 @@ function renderList(def, obj, ctx, path) {
       field.querySelector('label')?.classList.add('sr-only')
       item = h('li', {class: 'row row-inline', dataset: {path: rowPath.join('.')}}, field, tools)
     }
-    if (def.sortable) dragRow(item, i, move)
     listEl.append(item)
   })
-  const add = h('button', {type: 'button', class: 'btn btn-small', disabled: def.max && rows.length >= def.max, onclick: () => {
-    const fresh = isObject ? Object.fromEntries(def.of.map(f => [f.key, f.type === 'list' ? [] : f.type === 'number' ? (rows.length ? Number(rows.at(-1)?.start ?? 0) + 3 : 0) : ''])) : ''
-    obj[def.key] = rows
-    rows.push(fresh)
-    ctx.openRows?.add([...path, rows.length - 1].join('.'))
-    ctx.changed(true, {focus: `${path.join('.')}.${rows.length - 1}`})
-  }}, '+ Legg til')
+  if (canSort) sortable(listEl, {onMove: move})
+  const full = def.max && rows.length >= def.max
+  const fresh = () => isObject ? Object.fromEntries(def.of.map(f => [f.key, f.type === 'list' ? [] : f.type === 'number' ? (rows.length ? Number(rows.at(-1)?.start ?? 0) + 3 : 0) : ''])) : ''
+  const add = def.add
+    ? h('details', {class: 'add-menu'}, h('summary', {class: 'btn btn-small', 'aria-disabled': full ? 'true' : null}, def.addLabel || '+ Legg til'),
+        h('div', {class: 'add-menu-items'}, def.add.map(choice => h('button', {type: 'button', class: 'btn btn-small', disabled: full,
+          onclick: e => { e.target.closest('details').open = false; insert(choice.make()) }}, h('strong', {}, choice.label), choice.hint ? h('span', {class: 'hint'}, choice.hint) : ''))))
+    : h('button', {type: 'button', class: 'btn btn-small', disabled: full, onclick: () => insert(fresh())}, '+ Legg til')
   return h('fieldset', {class: 'group group-list', dataset: {path: path.join('.')}},
     h('legend', {}, def.label, h('span', {class: 'count'}, ` (${rows.length}${def.max ? ' av ' + def.max : ''})`)),
     def.hint ? h('p', {class: 'hint'}, def.hint) : '',
     h('p', {class: 'field-error', hidden: true}),
     listEl, add)
-}
-
-// Mouse/touch drag on the handle; the arrow buttons do the same from the keyboard.
-function dragRow(item, index, move) {
-  const handle = item.querySelector('.drag')
-  if (!handle) return
-  handle.addEventListener('pointerdown', () => { item.draggable = true })
-  item.addEventListener('dragstart', e => { e.dataTransfer.setData('text/x-row', String(index)); e.dataTransfer.effectAllowed = 'move'; item.classList.add('dragging') })
-  item.addEventListener('dragend', () => { item.draggable = false; item.classList.remove('dragging') })
-  item.addEventListener('dragover', e => { if (e.dataTransfer.types.includes('text/x-row')) { e.preventDefault(); item.classList.add('drop') } })
-  item.addEventListener('dragleave', () => item.classList.remove('drop'))
-  item.addEventListener('drop', e => {
-    e.preventDefault()
-    item.classList.remove('drop')
-    const from = Number(e.dataTransfer.getData('text/x-row'))
-    if (Number.isInteger(from) && from !== index) move(from, index)
-  })
 }
 
 // Puts schema errors next to their fields. Paths are relative to the document.

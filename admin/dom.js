@@ -45,6 +45,17 @@ export function dialog({title, body, buttons = [{label: 'OK', value: true, prima
   })
 }
 
+// Reads a short message to screen reader users, for example where a moved item landed.
+export function announce(message) {
+  let el = document.getElementById('sr-live')
+  if (!el) {
+    el = h('div', {id: 'sr-live', class: 'sr-only', 'aria-live': 'polite', role: 'status'})
+    document.body.append(el)
+  }
+  el.textContent = ''
+  setTimeout(() => { el.textContent = message }, 50)
+}
+
 let toastTimer
 export function toast(message, kind = 'info') {
   const el = $('#toast')

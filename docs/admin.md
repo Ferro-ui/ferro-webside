@@ -61,7 +61,16 @@ Velg en versjon for å se den i forhåndsvisningen. **Gjenopprett** legger den i
 - **+ Nytt prosjekt** lager et skjult prosjekt. Fyll ut, slå på «Vis på nettstedet» og publiser.
 - Slå av «Vis på nettstedet» for å skjule et prosjekt uten å slette det.
 - **Slett prosjektet** fjerner filen med en gang, etter at du har bekreftet. Gamle versjoner finnes i historikken på GitHub.
-- Pilene i listen endrer rekkefølgen på prosjektsiden.
+- Rekkefølgen i listen er rekkefølgen på prosjektsiden. Dra et prosjekt i håndtaket ⋮⋮, eller bruk pilene.
+- **Sorter** over listen viser prosjektene på en annen måte, bare i admin: «Nyeste bygg først», «Eldste bygg først», «Sist endret» eller «Navn A–Å». Du kan også vise én kategori eller søke på navn og sted.
+- Er listen sortert på en annen måte enn nettstedet, kan du ikke flytte prosjekter. Trykk **Bruk denne rekkefølgen på nettstedet** hvis prosjektsiden skal få den nye rekkefølgen. Det blir en vanlig endring som gjelder når du publiserer, og **Angre** setter den tilbake.
+- «Ferdigstilt» er året bygget sto ferdig, for eksempel 2023 eller 2026-10. Feltet vises ikke på nettstedet og brukes bare til sorteringen. Er det tomt, bruker admin det siste årstallet i «Byggetid» eller i faktaene. Prosjekter uten årstall kommer sist.
+- «Endret» på hvert prosjekt er datoen filen sist ble endret. Det du har endret i dag, kommer først.
+
+## Lister og rekkefølge
+
+- Alle lister med rader kan sorteres: ansatte, trinn, byggtyper, faktaer, avsnitt, menyen og så videre. Dra raden i håndtaket ⋮⋮ og slipp den der streken viser. Esc avbryter.
+- Pilene ↑ og ↓ gjør det samme fra tastaturet.
 - Et prosjekt som vises på forsiden eller i dronefilmen, må være publisert.
 
 ## Bilder

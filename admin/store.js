@@ -16,6 +16,7 @@ export const store = {
   uploads: new Map(),       // path -> {bytes, dataUrl, committed}
   repoUploads: new Set(),
   lastPublish: null,
+  changed: {},              // path -> date of the last commit, from the built site's content/index.json
 }
 
 const listeners = new Set()
@@ -54,6 +55,15 @@ export async function loadAll() {
     if (doc.current) store.docs.set(path, doc)
   }
   if (!store.docs.has(SITE_PATH)) throw new Error('content/site.json mangler i repoet.')
+  store.changed = await loadChangeDates()
+}
+
+// The build writes when each content file last changed. Read from the site itself; missing is fine.
+async function loadChangeDates() {
+  try {
+    const res = await fetch('../content/index.json', {cache: 'no-store'})
+    return res.ok ? (await res.json()).changed || {} : {}
+  } catch { return {} }
 }
 
 export const siteDoc = () => store.docs.get(SITE_PATH)
@@ -90,6 +100,7 @@ export function errorsFor(doc) {
 }
 
 export function change(doc, why) {
+  doc.touchedAt = new Date().toISOString()
   autosave.schedule(doc)
   emit(doc, why)
 }

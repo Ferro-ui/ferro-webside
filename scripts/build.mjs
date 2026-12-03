@@ -63,6 +63,15 @@ function changed(file) {
   return fs.statSync(abs(file)).mtime.toISOString().slice(0, 10)
 }
 
+// The same with the time of day, for the admin's «Sist endret».
+function changedAt(file) {
+  try {
+    const time = execFileSync('git', ['log', '-1', '--format=%cI', '--', file], {cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore']}).trim()
+    if (time) return new Date(time).toISOString()
+  } catch {}
+  return fs.statSync(abs(file)).mtime.toISOString()
+}
+
 // The content files a page is made from; the newest of them dates the page in sitemap.xml.
 function sourcesOf(page, live) {
   if (page.type === 'project') return [projectPath(page.slug)]
@@ -166,7 +175,9 @@ function build() {
   fs.mkdirSync(path.join(out, PROJECT_DIR), {recursive: true})
   fs.copyFileSync(abs(SITE_PATH), path.join(out, SITE_PATH))
   for (const {file} of content.projects) fs.copyFileSync(abs(file), path.join(out, file))
-  fs.writeFileSync(path.join(out, 'content/index.json'), JSON.stringify({files: [SITE_PATH, ...content.projects.map(p => p.file)]}, null, 2) + '\n')
+  // `changed` lets the admin sort projects by «Sist endret» without asking GitHub.
+  const files = [SITE_PATH, ...content.projects.map(p => p.file)]
+  fs.writeFileSync(path.join(out, 'content/index.json'), JSON.stringify({files, changed: Object.fromEntries(files.map(f => [f, changedAt(f)]))}, null, 2) + '\n')
 
   // Admin: plain modules, the shared lib/ and the template for the live preview.
   copy('admin')
