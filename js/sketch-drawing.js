@@ -1,5 +1,6 @@
-// Project the same concept geometry into an axonometric view, a plan or a gable elevation.
-function drawFerroSketch(drawing, model, view, angle, interactive=false) {
+// Project the same concept geometry into an axonometric view, a plan or a gable elevation. One building part:
+// drawFerroSketch below puts several parts on one sheet, each in its own frame (model.turn, model.shift, model.frame).
+function drawFerroBody(drawing, model, view, angle, interactive=false) {
   const {length, width, height, roof, elevationWall, placed, zones} = model;
   const studio=view==='volume';
   const {layer,level,wall,cover,tilt}=model;
@@ -9,9 +10,12 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
   const outlineView=view==='facade' || (studio && layer==='drawing');
   const dimensioned=studio && (layer==='drawing' || (layer==='shell' && model.measurements));
   const moduleWidth=1.1; // Sketch spacing of the sandwich panel seams.
-  const prefix=interactive?'ferro-live':'ferro-sheet-'+model.level;
+  const prefix=(interactive?'ferro-live':'ferro-sheet-'+model.level)+(model.idSuffix || '');
+  // compose: drawn as one part among several. The sheet's sky and ground, plan labels and person come from the caller.
+  const compose=!!model.compose, existing=model.existing===true;
   const finish={gable:'#e6edf6',side:'#f7f9fc',glass:'#d6ebf8',shutter:'#e4e8eb','roof-lit':'#fafbfd','roof-shade':'#e9eef4',seam:'#93a7ba'};
-  const wallHex=ferroColors.hex('wall',model.wallColor), roofHex=ferroColors.hex('roof');
+  // A building that stands there already is drawn light grey, without panel joints.
+  const wallHex=existing?'#dfe3e7':ferroColors.hex('wall',model.wallColor), roofHex=existing?'#c9ced4':ferroColors.hex('roof');
   function tone(hex,k) {
     const n=parseInt(hex.slice(1),16),f=v=>Math.max(0,Math.min(255,Math.round(v*k)));
     return 'rgb('+f(n>>16)+','+f(n>>8&255)+','+f(n&255)+')';
@@ -53,10 +57,12 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
   function label(x, y, value, size = 15, anchor = 'middle', fill = '#20395d') {
     return element('text', {x,y, fill, 'font-family':'Helvetica Neue,Arial,sans-serif', 'font-size':size, 'font-weight':600, 'text-anchor':anchor}, value);
   }
+  // A part in a composed sheet: its plan is turned by quarter turns and every view is moved by shift (sheet units before scaling).
+  const turn=model.turn || 0, [shiftU,shiftV]=model.shift || [0,0];
   function project(x, y, z) {
-    if (plan) return [x, y];
-    if (elevation) return [isSide ? (elevationWall==='sideA'?x:length-x) : (gableX===0?y:width-y), -z];
-    return [x*Math.cos(angle)-y*Math.sin(angle), (x*Math.sin(angle)+y*Math.cos(angle))*tilt-z*Math.sqrt(1-tilt*tilt)];
+    if (plan) {const q=[[x,y],[-y,x],[-x,-y],[y,-x]][turn];return [q[0]+shiftU,q[1]+shiftV];}
+    if (elevation) return [shiftU+(isSide ? (elevationWall==='sideA'?x:length-x) : (gableX===0?y:width-y)), -z];
+    return [shiftU+x*Math.cos(angle)-y*Math.sin(angle), shiftV+(x*Math.sin(angle)+y*Math.cos(angle))*tilt-z*Math.sqrt(1-tilt*tilt)];
   }
   const parts=ferroMassing.parts(model), frameGrid=ferroFrame.grid(model);
   const stations=frameGrid.frames, bays=stations.length-1, columns=frameGrid.columns;
@@ -99,7 +105,8 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
     }
   }
   const gap=Math.max(1.8,.05*Math.max(length,width));
-  const reach=side=>Math.max(0,...parts.filter(b=>b.side===side).map(b=>side.startsWith('side')?b.d:b.w));
+  // How far terraces, balconies and other building parts reach out past a wall (model.reach: other parts, by own wall).
+  const reach=side=>Math.max(model.reach?.[side] || 0,...parts.filter(b=>b.side===side).map(b=>side.startsWith('side')?b.d:b.w));
   // Each line stays outside the parts on its wall and outside a vehicle parked in front of it.
   const offset=side=>Math.max(gap+reach(side),vehicle?.wall===side?vehicle.depth+.6:0);
   const farY=width-nearY;
@@ -112,6 +119,7 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
   const inset = plan || elevation ? 0 : Math.max(0, Math.min(240, model.rightInset || 0));
   const dimEnds=()=>groundDims?[project(0,dimY,0),project(length,dimY,0),project(dimX,0,0),project(dimX,width,0),project(nearX,heightY,0),project(nearX,heightY,height)]:[];
   function fit() {
+    if(model.frame) return model.frame;
     const all=[...corners,...dimEnds()], xs=all.map(q=>q[0]), ys=all.map(q=>q[1]);
     const left=Math.min(...xs), right=Math.max(...xs), high=Math.min(...ys), low=Math.max(...ys);
     return {left,right,high,low,scale:Math.min(((dimensioned?470:550)-inset*.6)/(right-left),(dimensioned?225:265)/(low-high))};
@@ -127,8 +135,10 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
     dimY=nearY+sy*Math.max(offset(nearY?'sideA':'sideB'),reach(nearY?'sideA':'sideB')+(40*tagK+tagRow.numbers)/alongY);
     dimX=nearX+sx*Math.max(offset(nearX?'back':'front'),reach(nearX?'back':'front')+(40*tagK+tagRow.letters)/alongX);
   }
+  // measure: only the points the sheet has to hold, for the caller to fit several parts at once.
+  if(model.measure) return [...corners,...dimEnds()];
   const {left,right,high,low,scale}=fit();
-  const ox = 360-inset/2-(left+right)*scale/2, oy = 215-(high+low)*scale/2;
+  const ox = model.frame?model.frame.ox:360-inset/2-(left+right)*scale/2, oy = model.frame?model.frame.oy:215-(high+low)*scale/2;
   function p(x, y, z = 0) {
     const [u,v] = project(x,y,z);
     return [ox+u*scale,oy+v*scale];
@@ -145,7 +155,7 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
     define('radialGradient',{id:prefix+'-ground'},[['stop',{offset:0,'stop-color':'#d5dde6'}],['stop',{offset:.72,'stop-color':'#e4e9ef'}],['stop',{offset:1,'stop-color':'#e4e9ef','stop-opacity':0}]]);
   }
   // Paint the sheet inside the SVG so the editor and PDF share the white ground.
-  element('rect',{width:720,height:440,fill:scene?'url(#'+prefix+'-sky)':'#fff'});
+  if(!compose) element('rect',{width:720,height:440,fill:scene?'url(#'+prefix+'-sky)':'#fff'});
   function hull(points) {
     points=points.slice().sort((a,b)=>a[0]-b[0] || a[1]-b[1]);
     const cross=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]),lower=[],upper=[];
@@ -157,10 +167,10 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
   function groundShadow(boxes,opacity) {
     const c=Math.cos(angle),s=Math.sin(angle),sx=.62*c-.5*s,sy=-.62*s-.5*c,points=[];
     for(const [x,y,h] of boxes) points.push(p(x,y),p(x+sx*h,y+sy*h));
-    const shade=face(hull(points),'#1d3250','none',0);
+    const shade=face(hull(points),'#1d3250','none',0);shade.dataset.shadow='';
     shade.setAttribute('opacity',opacity);shade.setAttribute('filter','url(#'+prefix+'-blur)');shade.setAttribute('pointer-events','none');
   }
-  if(scene) {
+  if(scene && !compose) {
     const [cx,cy]=p(length/2,width/2);
     element('ellipse',{cx,cy:cy+18,rx:352,ry:298*tilt,fill:'url(#'+prefix+'-ground)','pointer-events':'none'});
   }
@@ -311,7 +321,7 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
     label(698,411,'Koter i m · relativt til gulv',13,'end',ink);
   }
   function drawCladding(side) {
-    if(wall==='other') return;
+    if(wall==='other' || existing) return;
     const end=side==='front' || side==='back';
     const span=end?width:length;
     const profile=end?folds:[0,span];
@@ -341,6 +351,7 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
   }
   // A grey plinth band at the foot of a wall; painted before the openings so gates and doors cut through it.
   function plinthBand(side) {
+    if(existing) return;
     const span=side.startsWith('side')?length:width,q=(t,z)=>wallPoint(side,t,z);
     face([q(0,0),q(span,0),q(span,plinth),q(0,plinth)],tone('#8f98a3',wallLight[side]),'none');
   }
@@ -703,10 +714,12 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
     const minX=Math.min(0,...parts.map(b=>b.x)),maxX=Math.max(length,...parts.map(b=>b.x+b.w));
     const minY=Math.min(0,...parts.map(b=>b.y)),maxY=Math.max(width,...parts.map(b=>b.y+b.d));
     const [x,y]=p(minX,minY),[ex,ey]=p(maxX,maxY);
-    label((x+ex)/2,ey+(model.showAxes?44:20),'Langside A',12,'middle','#445e75');
-    label((x+ex)/2,y-45,'Langside B',12,'middle','#445e75');
-    dimension([x,y-14],[ex,y-14],formatArea.format(maxX-minX)+' m');
-    dimension([ex+12,y],[ex+12,ey],formatArea.format(maxY-minY)+' m',true);
+    if(!compose) {
+      label((x+ex)/2,ey+(model.showAxes?44:20),'Langside A',12,'middle','#445e75');
+      label((x+ex)/2,y-45,'Langside B',12,'middle','#445e75');
+      dimension([x,y-14],[ex,y-14],formatArea.format(maxX-minX)+' m');
+      dimension([ex+12,y],[ex+12,ey],formatArea.format(maxY-minY)+' m',true);
+    }
   } else if (elevation) {
     if(isSide) longWall(elevationWall==='sideA'?width:0);
     else gable(gableX);
@@ -991,11 +1004,252 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
     }
     return best;
   }
-  drawing.replaceChildren(art);
+  if(!compose) drawing.replaceChildren(art);
+  // Outline of a wall on the sheet: the wall face in 3D and the facade, the wall line in the plan.
+  function wallShape(w) {
+    const span=spanOf(w);
+    if(plan) return [wallPoint(w,0),wallPoint(w,span)];
+    return [wallPoint(w,0,0),wallPoint(w,span,0),...[span,span/2,0].map(t=>wallPoint(w,t,ferroOpenings.wallTop(model,w,t)))];
+  }
+  const centre=plan?p(length/2,width/2):p(length/2,width/2,top(width/2));
   const onRoof=(sx,sy)=>roofShapes.some(poly=>{
     let hit=false;
     for(let i=0,j=poly.length-1;i<poly.length;j=i++){const [xi,yi]=poly[i],[xj,yj]=poly[j];if((yi>sy)!==(yj>sy) && sx<(xj-xi)*(sy-yi)/(yj-yi)+xi) hit=!hit;}
     return hit;
   });
-  return {scale,left:ox,top:oy,handles,away,body,toWall,onRoof,wallCentre,walls:visibleWalls};
+  return {scale,left:ox,top:oy,handles,away,body,toWall,onRoof,wallCentre,walls:visibleWalls,art,wallShape,centre};
+}
+// The whole building on one sheet. model.bodies lists every part ({...its fields, rect, turn, existing, label}) and
+// model.active is the part whose fields model carries: it alone takes clicks and shows its measurements.
+// Each part is drawn by drawFerroBody in its own frame; the parts are fitted together and painted back to front.
+// Without model.bodies this is drawFerroBody itself.
+function drawFerroSketch(drawing, model, view, angle, interactive=false) {
+  const list=model.bodies;
+  if(!list) return drawFerroBody(drawing,model,view,angle,interactive);
+  const plan=view==='plan', elevation=view==='facade', studio=view==='volume';
+  const active=Math.min(model.active || 0,list.length-1), tilt=model.tilt, kz=Math.sqrt(1-tilt*tilt);
+  const c=Math.cos(angle), s=Math.sin(angle);
+  const rects=list.map(b=>b.rect), box=ferroBodies.bounds(rects), side=model.elevationWall;
+  // In a facade: the distance from the left as the side is seen from outside.
+  const along=(x,y)=>side==='sideA'?x:side==='sideB'?box.x1-x:side==='front'?y:box.y1-y;
+  const NS='http://www.w3.org/2000/svg';
+  const make=(tag,attrs,text)=>{
+    const node=document.createElementNS(NS,tag);
+    for(const [k,v] of Object.entries(attrs)) node.setAttribute(k,v);
+    if(text!==undefined) node.textContent=text;
+    return node;
+  };
+  function shiftOf(b) {
+    const [ox,oy]=ferroBodies.origin(b.rect,b.turn);
+    if(plan) return [ox,oy];
+    if(elevation) {
+      const wall=ferroBodies.localWall(b.turn,side);
+      const left={sideA:[0,b.width],sideB:[b.length,0],front:[0,0],back:[b.length,b.width]}[wall];
+      return [along(...ferroBodies.toGlobal(b.rect,b.turn,left)),0];
+    }
+    return [ox*c-oy*s,(ox*s+oy*c)*tilt];
+  }
+  const single=list.length===1;
+  const parts=list.map((b,i)=>{
+    const own=i===active;
+    // How far the other parts reach past each of this part's walls, so its measurements go round them.
+    const reach={};
+    for(const sd of ferroBodies.sides) {
+      const R=b.rect, beyond=rects.filter((q,k)=>k!==i && q).map(q=>sd==='sideA'?q.y1-R.y1:sd==='sideB'?R.y0-q.y0:sd==='front'?R.x0-q.x0:q.x1-R.x1);
+      reach[ferroBodies.localWall(b.turn,sd)]=Math.max(0,...beyond);
+    }
+    const m=single?model:{...model,...b,...(own?{}:{selection:null,measurements:false,figureDraft:null,activeFigure:'',dragging:''}),
+      compose:true,reach,turn:b.turn,shift:shiftOf(b),idSuffix:'-b'+i,scaleFigures:model.scaleFigures && i===0,
+      elevationWall:elevation?ferroBodies.localWall(b.turn,side):model.elevationWall};
+    return {i,b,m,own,angle:studio?angle+b.turn*Math.PI/2:angle};
+  });
+  let frame, projections=[], order=parts.map(q=>q.i);
+  if(single) {
+    projections[0]=drawFerroBody(drawing,model,view,angle,interactive);
+    frame={scale:projections[0].scale,ox:projections[0].left,oy:projections[0].top};
+  } else {
+    const points=parts.flatMap(q=>drawFerroBody(drawing,{...q.m,measure:true},view,q.angle,q.own && interactive));
+    const dimensioned=studio && (model.layer==='drawing' || (model.layer==='shell' && model.measurements));
+    const inset=plan || elevation?0:Math.max(0,Math.min(240,model.rightInset || 0));
+    const xs=points.map(q=>q[0]), ys=points.map(q=>q[1]);
+    const left=Math.min(...xs), right=Math.max(...xs), high=Math.min(...ys), low=Math.max(...ys);
+    const scale=Math.min(((dimensioned?470:550)-inset*.6)/(right-left),(dimensioned?225:265)/(low-high));
+    frame={scale,ox:360-inset/2-(left+right)*scale/2,oy:215-(high+low)*scale/2};
+    if(elevation) {
+      const depth=r=>side==='sideA'?r.y1:side==='sideB'?-r.y0:side==='front'?-r.x0:r.x1;
+      order.sort((a,b)=>depth(rects[a])-depth(rects[b]));
+    } else if(plan) order=[...order.filter(i=>i!==active),active];
+    else {
+      // Square parts that touch: the one further from the camera along the axis that separates them is painted first.
+      const before=(a,b)=>{
+        const A=rects[a],B=rects[b];
+        if(A.x1<=B.x0+1e-6) return s>=0;
+        if(B.x1<=A.x0+1e-6) return s<0;
+        if(A.y1<=B.y0+1e-6) return c>=0;
+        if(B.y1<=A.y0+1e-6) return c<0;
+        return false;
+      };
+      const rest=order.slice();order=[];
+      while(rest.length) {const k=rest.findIndex(a=>!rest.some(b=>b!==a && before(b,a)));order.push(...rest.splice(Math.max(0,k),1));}
+    }
+    const defs=[], shadows=[], bodies=[];
+    for(const i of order) {
+      const q=parts[i], pr=drawFerroBody(drawing,{...q.m,frame},view,q.angle,q.own && interactive);
+      projections[i]=pr;
+      for(const node of [...(pr.art.childNodes || pr.art.children)]) {
+        if(node.tagName?.toLowerCase?.()==='defs' || node.tag==='defs') defs.push(node);
+        else if(node.dataset && 'shadow' in node.dataset) shadows.push(node);
+        else bodies.push(node);
+      }
+    }
+    const back=[];
+    const scene=studio && ['shell','steel'].includes(model.layer) && model.scene===true;
+    const id='ferro-all-'+(interactive?'live':'sheet');
+    if(scene) {
+      const d=make('defs',{});
+      const sky=make('linearGradient',{id:id+'-sky',x1:0,y1:0,x2:0,y2:1});
+      for(const [offset,color] of [[0,'#dfecf9'],[.6,'#f6f9fd'],[1,'#fff']]) sky.append(make('stop',{offset,'stop-color':color}));
+      const ground=make('radialGradient',{id:id+'-ground'});
+      for(const [offset,color,o] of [[0,'#d5dde6',1],[.72,'#e4e9ef',1],[1,'#e4e9ef',0]]) ground.append(make('stop',{offset,'stop-color':color,'stop-opacity':o}));
+      d.append(sky,ground);back.push(d);
+    }
+    back.push(make('rect',{width:720,height:440,fill:scene?'url(#'+id+'-sky)':'#fff'}));
+    if(scene) {
+      const [cx,cy]=g((box.x0+box.x1)/2,(box.y0+box.y1)/2,0);
+      back.push(make('ellipse',{cx,cy:cy+18,rx:352,ry:298*tilt,fill:'url(#'+id+'-ground)','pointer-events':'none'}));
+    }
+    drawing.replaceChildren(...back,...defs,...shadows,...bodies);
+  }
+  // Global ground coordinates (metres) to the sheet.
+  function g(x,y,z=0) {
+    if(plan) return [frame.ox+x*frame.scale,frame.oy+y*frame.scale];
+    if(elevation) return [frame.ox+along(x,y)*frame.scale,frame.oy-z*frame.scale];
+    return [frame.ox+(x*c-y*s)*frame.scale,frame.oy+((x*s+y*c)*tilt-z*kz)*frame.scale];
+  }
+  // The sheet to global ground coordinates; null in a facade.
+  function ground(sx,sy) {
+    if(elevation) return null;
+    const u=(sx-frame.ox)/frame.scale, v=(sy-frame.oy)/frame.scale;
+    if(plan) return [u,v];
+    const w=v/tilt;
+    return [u*c+w*s,-u*s+w*c];
+  }
+  const overlay=[];
+  const label=(x,y,text,size=12,anchor='middle',fill='#20395d')=>{
+    const t=make('text',{x,y,fill,'font-family':'Helvetica Neue,Arial,sans-serif','font-size':size,'font-weight':700,'text-anchor':anchor,
+      'paint-order':'stroke',stroke:'#fff','stroke-width':4,'stroke-linejoin':'round','pointer-events':'none'},text);
+    overlay.push(t);return t;
+  };
+  const line=(a,b,stroke,width,dash)=>{
+    const l=make('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke,'stroke-width':width,'pointer-events':'none'});
+    if(dash) l.setAttribute('stroke-dasharray',dash);
+    overlay.push(l);return l;
+  };
+  const fmt=new Intl.NumberFormat('nb-NO',{maximumFractionDigits:2});
+  // A dimension line; its figure sits on the outer side (flip: left of a vertical line, under a horizontal one).
+  const dimension=(a,b,value,vertical=false,flip=false)=>{
+    line(a,b,'#93b2c1',1);
+    for(const q of [a,b]) line([q[0]-4,q[1]+4],[q[0]+4,q[1]-4],'#678097',1);
+    const x=(a[0]+b[0])/2, y=(a[1]+b[1])/2;
+    if(vertical) label(x+(flip?-9:9),y+4,value,13,flip?'end':'start');
+    else label(x,y+(flip?17:-8),value,13);
+  };
+  if(!single && plan) {
+    // The building's outer line drawn strong; where two parts meet, a thin dashed junction line.
+    for(const e of ferroBodies.outline(rects)) line(g(...e.from),g(...e.to),'#20395d',2.4).setAttribute('stroke-linecap','square');
+    for(const j of ferroBodies.junctions(rects)) {
+      const a=ferroBodies.onSide(rects[j.a],j.side,j.lo), b=ferroBodies.onSide(rects[j.a],j.side,j.hi);
+      line(g(...a),g(...b),'#b4472f',2,'6 4');
+    }
+    list.forEach((b,i)=>{
+      const [x,y]=g(b.rect.x0,b.rect.y0);
+      if((b.rect.x1-b.rect.x0)*frame.scale>46 && (b.rect.y1-b.rect.y0)*frame.scale>20) label(x+6,y+15,b.label,12,'start',b.existing?'#5b6571':'#20395d');
+    });
+    const [x0,y0]=g(box.x0,box.y0),[x1,y1]=g(box.x1,box.y1);
+    label((x0+x1)/2,y1+48,'Langside A',12,'middle','#445e75');
+    label((x0+x1)/2,y0-58,'Langside B',12,'middle','#445e75');
+    dimension([x0,y0-34],[x1,y0-34],fmt.format(box.x1-box.x0)+' m');
+    dimension([x1+34,y0],[x1+34,y1],fmt.format(box.y1-box.y0)+' m',true);
+    // Each further part: its length along the wall it stands on, on its outer edge.
+    list.forEach((b,i)=>{
+      if(!i) return;
+      const r=b.rect, sd=b.attach.side, out=20;
+      const ends={sideA:[[r.x0,r.y1],[r.x1,r.y1],[0,out]],sideB:[[r.x0,r.y0],[r.x1,r.y0],[0,-out]],front:[[r.x0,r.y0],[r.x0,r.y1],[-out,0]],back:[[r.x1,r.y0],[r.x1,r.y1],[out,0]]}[sd];
+      const [a,bb,[dx,dy]]=ends, p0=g(...a), p1=g(...bb);
+      const vertical=sd==='front' || sd==='back';
+      dimension([p0[0]+dx,p0[1]+dy],[p1[0]+dx,p1[1]+dy],fmt.format(ferroBodies.along(b,sd))+' m',vertical,sd==='front' || sd==='sideA');
+    });
+  }
+  if(!plan && !single) list.forEach((b,i)=>{
+    if(!b.existing || elevation) return;
+    const at=projections[i]?.centre;
+    if(at) label(at[0],at[1]+4,b.label,13,'middle','#3e4954');
+  });
+  if(elevation && !single) list.forEach((b,i)=>{
+    if(!b.existing) return;
+    const wall=ferroBodies.localWall(b.turn,side), r=b.rect, mid=[(r.x0+r.x1)/2,(r.y0+r.y1)/2];
+    const at=g(...mid,b.height*.5);
+    label(at[0],at[1],b.label,13,'middle','#3e4954');
+    void wall;
+  });
+  // A selected part (its popover open): a dashed outline of its footprint.
+  if(interactive && model.selection?.kind==='body' && !single) {
+    const r=rects[active], pts=[[r.x0,r.y0],[r.x1,r.y0],[r.x1,r.y1],[r.x0,r.y1]].map(([x,y])=>g(x,y,0));
+    if(!elevation) for(const [color,weight] of [['#fff',5],['#20395d',2.4]]) {
+      const ring=make('polygon',{points:pts.map(q=>q.join(',')).join(' '),fill:'none',stroke:color,'stroke-width':weight,'stroke-dasharray':weight>3?'':'7 4','pointer-events':'none'});
+      ring.dataset.selection='';overlay.push(ring);
+    }
+  }
+  // Choosing the wall for a new part: every free wall of every part is a target, by pointer and by keyboard.
+  if(interactive && model.attaching) list.forEach((b,i)=>{
+    const pr=projections[i];if(!pr) return;
+    const covered=ferroBodies.covered(list,rects,i);
+    for(const w of pr.walls) {
+      const span=w.startsWith('side')?b.length:b.width, used=covered[w].reduce((n,[a,z])=>n+z-a,0);
+      if(span-used<ferroBodies.TOUCH) continue;
+      let shape=pr.wallShape(w);
+      if(plan) {
+        const [a,z]=shape, n=[{front:-1,back:1,sideA:0,sideB:0}[w],{front:0,back:0,sideA:1,sideB:-1}[w]];
+        const [nx,ny]=[[n[0],n[1]],[-n[1],n[0]],[-n[0],-n[1]],[n[1],-n[0]]][b.turn];
+        shape=[a,z,[z[0]+nx*14,z[1]+ny*14],[a[0]+nx*14,a[1]+ny*14]];
+      }
+      const name=ferroOpenings.walls[ferroBodies.globalSide(b.turn,w)];
+      overlay.push(make('polygon',{points:shape.map(q=>q.join(',')).join(' '),class:'attach-target',tabindex:0,role:'button','pointer-events':'none',
+        'aria-label':'Sett tilbygget mot '+name.toLowerCase()+(list.length>1?' på '+b.label:''),'data-key':'a:'+i+':'+w}));
+    }
+  });
+  // The other parts are reached by keyboard too: Enter selects one.
+  if(interactive && !single && !model.attaching) list.forEach((b,i)=>{
+    if(i===active) return;
+    const r=b.rect, h=elevation?b.height:0;
+    const pts=elevation?[[r.x0,r.y0,0],[r.x1,r.y1,0],[r.x1,r.y1,h],[r.x0,r.y0,h]]:[[r.x0,r.y0],[r.x1,r.y0],[r.x1,r.y1],[r.x0,r.y1]].map(([x,y])=>[x,y,0]);
+    overlay.push(make('polygon',{points:pts.map(q=>g(...q).join(',')).join(' '),fill:'transparent',stroke:'none','pointer-events':'none',tabindex:0,role:'button',
+      class:'hit-surface','aria-label':'Bygningsdel: '+b.label,'data-key':'b:'+i}));
+  });
+  drawing.append(...overlay);
+  // What a tap hits, nearest part first: {body, kind:'roof'|'wall'|'floor', wall, t, z}.
+  function pick(sx,sy,{walls=false}={}) {
+    if(plan) {
+      let best=null;
+      for(const i of order) {
+        const hit=projections[i].toWall(sx,sy);
+        if(hit && (!best || hit.d<best.d)) best={body:i,kind:'wall',...hit};
+      }
+      if(best || walls) return best;
+      const at=ground(sx,sy), i=rects.findIndex(r=>at[0]>=r.x0 && at[0]<=r.x1 && at[1]>=r.y0 && at[1]<=r.y1);
+      return i<0?null:{body:i,kind:'floor'};
+    }
+    for(const i of order.slice().reverse()) {
+      const pr=projections[i];
+      if(!walls && studio && pr.onRoof(sx,sy)) return {body:i,kind:'roof'};
+      const hit=pr.toWall(sx,sy);
+      if(hit) return {body:i,kind:'wall',...hit};
+    }
+    return null;
+  }
+  const own=projections[active];
+  // The sheet to the active part's own plan coordinates (metres).
+  const local=(sx,sy)=>{const at=ground(sx,sy);return at && ferroBodies.toLocal(rects[active],list[active].turn,at);};
+  const toSheet=(x,y,z=0)=>g(...ferroBodies.toGlobal(rects[active],list[active].turn,[x,y]),z);
+  return {...own,scale:frame.scale,left:frame.ox,top:frame.oy,pick,ground,local,toSheet,global:g,parts:projections,order};
 }

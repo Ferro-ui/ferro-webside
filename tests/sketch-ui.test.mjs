@@ -110,3 +110,16 @@ test('comment merge keeps the order and a new sketch keeps its own comment', () 
   assert.equal(plain(state.migrate(null)).comment, '')
   assert.equal(plain(state.migrate('tekst')).wall, 'horizontal')
 })
+
+test('a side wing from an older sketch becomes a building part with the same size and place', () => {
+  const old = {length: 20, width: 10, height: 5, wallColor: 'rod', parts: {
+    sideA: {type: 'wing', share: .5, position: 1, depth: 4, height: 3}, front: {type: 'wing', share: 1, position: 0, depth: 6, height: 4},
+    back: {type: 'terrace', share: .5, position: 0, depth: 3, height: 1}}}
+  const now = plain(state.migrate(old))
+  assert.deepEqual(Object.keys(now.parts), ['back'], 'the terrace stays a terrace')
+  assert.deepEqual(now.bodies.map(b => [b.attach.side, b.attach.offset, b.length, b.width, b.height, b.roof, b.turn]),
+    [['sideA', 10, 10, 4, 3, 'flat', 0], ['front', 0, 10, 6, 4, 'flat', 1]])
+  assert.ok(now.bodies.every(b => b.attach.to === 1 && b.existing === false && b.wallColor === 'rod'))
+  assert.equal(old.parts.sideA.type, 'wing', 'the saved sketch itself is left alone')
+  assert.ok(!('bodies' in plain(state.migrate({length: 9, width: 6, parts: {}}))))
+})

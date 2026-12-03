@@ -14,6 +14,24 @@ const ferroSketchState=(()=>{
     if(typeof saved?.comment==='string') return saved.comment.slice(0,LIMIT);
     return oldNotes.map(name=>typeof saved?.[name]==='string'?saved[name].trim():'').filter(Boolean).join('\n\n').slice(0,LIMIT);
   }
+  // A side wing (sidefløy) from an older sketch is a building part of its own today: same size and place,
+  // flat roof, standing against the same wall of the main building. Terraces and balconies stay as they are.
+  function wings(saved,out) {
+    const parts=saved?.parts, L=saved?.length, W=saved?.width;
+    if(!parts || typeof parts!=='object' || !(L>0 && W>0)) return;
+    const list=Array.isArray(out.bodies)?out.bodies.slice():[], keep={};
+    let id=Math.max(1,...list.map(b=>b?.id).filter(Number.isInteger))+1;
+    const round=n=>Math.round(n*1000)/1000;
+    for(const [side,s] of Object.entries(parts)) {
+      if(s?.type!=='wing') {keep[side]=s;continue;}
+      if(!['sideA','sideB','front','back'].includes(side) || ![s.share,s.position,s.depth,s.height].every(Number.isFinite)) continue;
+      const span=side.startsWith('side')?L:W, along=span*Math.max(.05,Math.min(1,s.share)), start=(span-along)*Math.max(0,Math.min(1,s.position));
+      list.push({id:id++,existing:false,attach:{to:1,side,offset:round(start)},turn:side.startsWith('side')?0:1,
+        length:round(along),width:round(s.depth),height:round(s.height),roof:'flat',cover:out.cover,wallColor:saved.wallColor,openings:[]});
+    }
+    out.parts=keep;
+    if(list.length) out.bodies=list;
+  }
   // Pure: what an older sketch means today. Unknown or removed fields are dropped; nothing throws.
   // A roof colour from an older sketch is dropped: the roof is always drawn dark.
   function migrate(saved) {
@@ -22,6 +40,7 @@ const ferroSketchState=(()=>{
     Object.assign(out,envelope);
     out.cover=cover(saved);
     out.comment=comment(saved);
+    wings(saved,out);
     return out;
   }
   return {envelope,covers,coverDefault,cover,comment,migrate,LIMIT};

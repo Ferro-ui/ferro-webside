@@ -30,6 +30,12 @@ ferroSketchLink.whenReady(linked => {
     zones:[{name:'Lager',share:100}]
   };
   const key = 'ferro.sketch.v2';
+  // A building is one or more parts (js/sketch-bodies.js). The part being edited, active, keeps its fields on state itself,
+  // so every popover and drag works on it unchanged; the others wait in bodies until they are selected.
+  // bodies[0] is the main building from step 1. Links and the summary read a canonical copy (exportState).
+  const BODY_KEYS=['length','width','height','roof','ridgeRise','cover','wallColor','openings','zones','zoneTree','figures','stories','parts'];
+  const bodies=[{id:1,turn:0,existing:false,attach:null}];
+  let active=0;
   const choices = {roof:['gable','mono','flat']};
   // Optional CMS hook: an in-memory preview sketch replaces the visitor's own saved sketch.
   const preview = window.ferroSketchPreview;
@@ -57,6 +63,8 @@ ferroSketchLink.whenReady(linked => {
       state.openings=saved.customOpenings===false?[]:ferroOpenings.restore(saved,state);
       if(ferroColors.valid('wall',saved.wallColor)) state.wallColor=saved.wallColor;
       state.cover=saved.cover;
+      state.addition=saved.addition===true;
+      for(const raw of ferroBodies.restore(saved.bodies,state)) bodies.push(restoreBody(raw));
       if (Array.isArray(saved.scope)) state.scope=scopeInputs.map(input=>input.value).filter(value=>saved.scope.includes(value));
       state.comment=saved.comment;
       if (Array.isArray(saved.zones) && saved.zones.length>=1 && saved.zones.length<=5 &&
@@ -66,6 +74,20 @@ ferroSketchLink.whenReady(linked => {
   } catch { /* The editor also works without browser storage. */ }
   state.zones=state.zones.map(normalizeZone);
   state.zoneTree=ferroZones.restore(state.zoneTree,state.zones.length);
+  // A further part from a link or a migrated side wing: the same checks as the main building's fields.
+  function restoreBody(raw) {
+    const zones=Array.isArray(raw.zones) && raw.zones.length>=1 && raw.zones.length<=5 && raw.zones.every(z=>z && names.includes(z.name) && Number.isInteger(z.share) && z.share>=5) &&
+      raw.zones.reduce((n,z)=>n+z.share,0)===100?raw.zones:[{name:state.zones[0]?.name || 'Lager',share:100}];
+    const b={id:raw.id,turn:raw.turn,existing:raw.existing===true,attach:{...raw.attach},
+      length:raw.length,width:raw.width,height:raw.height,roof:choices.roof.includes(raw.roof)?raw.roof:'flat',
+      ridgeRise:Number.isFinite(raw.ridgeRise) && raw.ridgeRise>=.1 && raw.ridgeRise<=30?raw.ridgeRise:null,
+      cover:ferroSketchState.cover(raw),wallColor:ferroColors.valid('wall',raw.wallColor)?raw.wallColor:state.wallColor,
+      stories:[1,2,3].includes(raw.stories)?raw.stories:1,parts:ferroMassing.restore(raw.parts),figures:ferroFigures.restore(raw.figures),
+      zones:zones.map(normalizeZone)};
+    b.zoneTree=ferroZones.restore(raw.zoneTree,b.zones.length);
+    b.openings=ferroOpenings.restore({openings:Array.isArray(raw.openings)?raw.openings:[]},b);
+    return b;
+  }
   let zoneGeometry,figureDraft=null,activeFigure='',figureMessage='';
   let layer='shell', level='ground', selected=0, tilt=.49;
   function persist() {}
@@ -139,6 +161,45 @@ ferroSketchLink.whenReady(linked => {
     return lines.join('\n');
   }
   function update() {render();persist();}
+  // Puts the active part's fields back in its place in bodies.
+  function stash() {const b=bodies[active];for(const k of BODY_KEYS) b[k]=state[k];}
+  // Every part with its own fields, the active one included.
+  function allBodies() {stash();return bodies;}
+  // Makes part i the one being edited: its fields move onto state and the fields on the page follow.
+  function activate(i) {
+    if(i===active || !bodies[i]) return;
+    stash();active=i;
+    for(const k of BODY_KEYS) state[k]=bodies[i][k];
+    for(const [prop,name] of dimensions) field(name).value=state[prop];
+    field('ridgeRise').value=state.ridgeRise ?? '';
+    field('stories').value=state.stories;
+    for(const input of root.querySelectorAll('[name=wallColor]')) input.checked=input.value===state.wallColor;
+    selected=0;level='ground';roomPath='';figureDraft=null;activeFigure='';figureMessage='';section='all';
+    buildRoomEditor();
+  }
+  const bodyLabel=i=>bodies[i].existing?'Eksisterende bygg':'Del '+(i+1);
+  // The sketch as it is saved and shared: the main building's fields at the top, as before, and the further parts in bodies.
+  function exportState() {
+    const list=allBodies(), main=list[0];
+    const out={...state};
+    for(const k of BODY_KEYS) out[k]=main[k];
+    delete out.bodies;
+    if(list.length>1) out.bodies=list.slice(1).map(b=>({...b,attach:{...b.attach}}));
+    return out;
+  }
+  // The parts for the drawing: each with its rectangle, turn and what the drawing needs to place openings and rooms.
+  function drawnBodies() {
+    const list=allBodies(), rects=ferroBodies.layout(list);
+    return list.map((b,i)=>{
+      const covered=ferroBodies.covered(list,rects,i);
+      // The active part's own fields already ride on the drawing model.
+      if(i===active) return {id:b.id,turn:b.turn,existing:b.existing,attach:b.attach,length:b.length,width:b.width,height:b.height,roof:b.roof,rect:rects[i],covered,label:bodyLabel(i)};
+      const geometry=ferroZones.layout(b.zoneTree,b.zones,b.length,b.width);
+      const full={...b,zoneGeometry:geometry};
+      geometry.loftRuns=ferroRooms.loftRuns(full);
+      return {...full,rect:rects[i],covered,label:bodyLabel(i),placed:ferroOpenings.layout(full).placed,zones:b.zones.map((z,k)=>({...z,color:colors[k]}))};
+    });
+  }
   scopeInputs.forEach(input=>{
     input.checked=state.scope.includes(input.value);
     input.onchange=()=>{
@@ -518,7 +579,9 @@ ferroSketchLink.whenReady(linked => {
 
     const preview=figureUI();
     const focusKey=drawing.contains(document.activeElement)?document.activeElement.dataset.key:'';
-    drawingModel={...state,figureDraft:preview,activeFigure,measurements:measurements && view==='volume' && layer==='shell',showAxes,zoneGeometry,roomPath,section,layer,level,tilt,selected,placed:openingLayout.placed,elevationWall:field('elevation').value,zones:zones.map((z,i)=>({...z,color:colors[i]}))};
+    drawingModel={...state,figureDraft:preview,activeFigure,measurements:measurements && view==='volume' && layer==='shell',showAxes,zoneGeometry,roomPath,section,layer,level,tilt,selected,placed:openingLayout.placed,elevationWall:field('elevation').value,zones:zones.map((z,i)=>({...z,color:colors[i]})),
+      bodies:drawnBodies(),active,existing:bodies[active].existing,covered:null};
+    drawingModel.covered=drawingModel.bodies[active].covered;
     drawnInset=levelInset();drawnWidth=drawing.clientWidth;
     projection=drawFerroSketch(drawing,{...drawingModel,assemble,scene:true,scaleFigures,tagScale:520/(drawing.clientWidth || 720),scaleVehicle:scaleFigures && !narrow.matches,rightInset:drawnInset,selection:sel || pop,hit:hitSize(),dragging:drag?.kind==='opening' && drag.moved?drag.wall:''},view,angle,true);
     assemble=false;
@@ -1413,7 +1476,7 @@ ferroSketchLink.whenReady(linked => {
   }
   // A link to this sketch for the e-mail; '' when it does not fit or cannot be made.
   async function sketchLink() {
-    try {return await ferroSketchLink.url(state,location.origin+location.pathname);} catch {return '';}
+    try {return await ferroSketchLink.url(exportState(),location.origin+location.pathname);} catch {return '';}
   }
   function showSendDraft(message,reason) {
     const recipient=ferroInquiry.recipient();
