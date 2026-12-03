@@ -1337,7 +1337,7 @@ ferroSketchLink.whenReady(linked => {
     // Bots fill the hidden field; they get the thank-you without anything being sent.
     if(sendForm.elements._honey.value) {showSent(sketchMessage(),true);return;}
     const slowText=ferroInquiry.canAttach()?'Sender skissen med PDF til Ferro. Det kan ta et par minutter …':'Sender skissen til Ferro. Det kan ta opptil ett minutt …';
-    const endpoint=ferroInquiry.endpoint(), restore=()=>{sendButton.disabled=false;sendButton.textContent='Send til Ferro →';};
+    const endpoint=ferroInquiry.endpoint(), restore=()=>{sendButton.disabled=false;sendButton.innerHTML='Send til Ferro <span aria-hidden="true">→</span>';};
     sendButton.disabled=true;sendButton.textContent='Sender …';sendStatus.textContent=endpoint?'Sender skissen til Ferro …':slowText;
     const link=await sketchLink();
     let pdf=null;
@@ -1358,13 +1358,13 @@ ferroSketchLink.whenReady(linked => {
       if(pdf && pdf.blob.size<=ferroInquiry.FILE_LIMIT) {
         const message=sketchMessage({link,attached:true});
         const result=await ferroInquiry.sendWithFiles(recipient,message,[pdf],{url:location.href});
-        if(result.ok) {sendButton.disabled=false;sendButton.textContent='Send til Ferro →';showSent(message,true);return;}
+        if(result.ok) {sendButton.disabled=false;sendButton.innerHTML='Send til Ferro <span aria-hidden="true">→</span>';showSent(message,true);return;}
         sendStatus.textContent='Fikk ikke sendt PDF-en. Sender skissen uten vedlegg …';
       }
     }
     const message=sketchMessage({link});
     const result=await ferroInquiry.send(recipient,message,{url:location.href});
-    sendButton.disabled=false;sendButton.textContent='Send til Ferro →';
+    sendButton.disabled=false;sendButton.innerHTML='Send til Ferro <span aria-hidden="true">→</span>';
     if(result.ok) showSent(message,false);
     else {sendStatus.textContent='';showSendDraft(message,result.reason);}
   };

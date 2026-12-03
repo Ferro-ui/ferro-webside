@@ -35,7 +35,7 @@
   <div class="home26">
     <header class="h26-header h26-shell">
       <a class="h26-brand" href="#hjem" aria-label="Ferro – hjem"><img src="assets/img/ferro-logo.svg" width="116" height="77" alt="Ferro Stålentreprenør"></a>
-      <button class="site-menu-toggle" type="button" data-menu-toggle aria-expanded="false" aria-controls="ferro-menu">Meny ☰</button>
+      <button class="site-menu-toggle" type="button" data-menu-toggle aria-expanded="false" aria-controls="ferro-menu">Meny <span aria-hidden="true">☰</span></button>
       <nav id="ferro-menu" aria-label="Hovedmeny">
         <a href="#bygg">Hva vi bygger</a><a href="#prosjekter" data-nav="prosjekter">Prosjekter</a>
         <a href="#prosess">Slik jobber vi</a><a href="#om-oss" data-nav="omoss">Om oss</a>
@@ -113,7 +113,7 @@
         <section class="h26-build-section"><div class="h26-section h26-shell"><div class="h26-section-head"><h2>Kundene våre</h2></div><div class="voice-grid"><figure><blockquote>«Den tette oppfølgingen, de gode løsningene vi fikk servert og hvor engasjerte Vegard og Ingar var, gjorde at vi raskt kunne flytte inn i et nytt og fremtidsrettet lokale.»</blockquote><figcaption><a href="#prosjekt/skiensvegen-740">Reidar Brauti · NTT AS</a></figcaption></figure>
 <figure><blockquote>«Tett oppfølging, tålmodige og på ballen. De er gode rådgivere og passer på at vi får det vi trenger.»</blockquote><figcaption><a href="#prosjekt/tokke-teknologipark">Hermann Betten · Dalen Mekaniske AS</a></figcaption></figure>
 <figure><blockquote>«Vi er også svært godt fornøyd med det arbeidet som denne entreprenøren utførte for oss og i tillegg var prisene meget konkurransedyktige.»</blockquote><figcaption><a href="#prosjekt/folkestadvegen-3">Einar Forberg · Forberg Eiendomsselskap AS</a></figcaption></figure></div></div></section>
-        <section class="h26-section h26-shell"><div class="h26-section-head"><h2>Fra byggeplassen</h2><a class="archive-link" href="https://www.facebook.com/profile.php?id=100063960077172">Følg oss på Facebook ↗</a></div>
+        <section class="h26-section h26-shell"><div class="h26-section-head"><h2>Fra byggeplassen</h2><a class="archive-link" href="https://www.facebook.com/profile.php?id=100063960077172" target="_blank" rel="noopener" data-contact="facebook">Følg oss på Facebook <span aria-hidden="true">↗</span><span class="visually-hidden"> (åpnes i ny fane)</span></a></div>
           <div class="news-list"><a href="#prosjekt/lave-melum"><h3>Låve på 800 m² i Melum</h3><p>Låven får korntørke og verksted med traverskran.</p></a>
           <a href="#prosjekt/glitra-moss"><h3>Ny vaskehall for Glitra i Moss</h3><p>Vaskehallen i Moss er åpnet.</p></a>
           <a href="#prosjekt/rugtvedt-lagerbygg"><h3>Rugtvedt Lagerbygg i Bamble</h3><p>Her blir det 16 selveierseksjoner med kort vei til E18.</p></a></div></section>
@@ -144,17 +144,17 @@
             <li><button type="button" data-step="3"><b>3</b><span>Send til Ferro</span></button></li>
           </ol></nav>
           <form class="sketch-start">
-            <h3>Hva skal du bygge?</h3>
+            <h2>Hva skal du bygge?</h2>
             <label>Byggtype<select name="purpose"><option>Lager</option><option>Verksted</option><option>Butikk</option><option>Kontor</option><option>Produksjon</option><option>Annet</option></select></label>
             <label>Lengde (m)<input name="length" type="number" min="3" max="200" step="1" value="10" required></label>
             <label>Bredde (m)<input name="width" type="number" min="3" max="200" step="1" value="8" required></label>
             <label>Vegghøyde (m)<input name="height" type="number" min="2" max="20" step="0.5" value="4" required></label>
-            <button type="submit">Vis i 3D →</button>
+            <button type="submit">Vis i 3D <span aria-hidden="true">→</span></button>
           </form>
           <div class="sketch-workbench" hidden>
             <div class="sketch-sheet">
               <div class="sketch-toolbar"><button type="button" data-reset-sketch>Start på nytt</button><img class="sketch-brand" src="assets/img/ferro-logo.svg" alt="Ferro Stålentreprenør" width="72" height="48"><div role="group" aria-label="Visning"><button type="button" data-view="volume" aria-pressed="true">3D</button><button type="button" data-view="plan" aria-pressed="false">Plan</button><button type="button" data-view="facade" aria-pressed="false">Fasade</button></div><button type="button" data-rotate aria-label="Roter bygget 45 grader"><span class="rotate-label">Roter </span><span aria-hidden="true">↻</span></button><button type="button" class="tool-toggle" data-tools-toggle aria-label="Vis innstillinger for bygget" title="Bygget" aria-expanded="false" aria-controls="sketch-tools"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h7m4 0h7M3 12h12m4 0h2M3 18h2m4 0h12"/><circle cx="12" cy="6" r="2"/><circle cx="17" cy="12" r="2"/><circle cx="7" cy="18" r="2"/></svg></button></div>
-              <div class="sketch-layer" data-model-tools role="group" aria-label="Modellvisning"><button data-layer="shell" aria-pressed="true">Utvendig</button><button data-layer="open" aria-pressed="false">Åpen modell</button><button data-layer="steel" aria-pressed="false">Stålramme</button><button type="button" data-measurements aria-pressed="false">Vis mål</button><button type="button" data-figures aria-pressed="true">Målestokk</button><button type="button" data-tilt>Vipp ↕</button></div>
+              <div class="sketch-layer" data-model-tools role="group" aria-label="Modellvisning"><button data-layer="shell" aria-pressed="true">Utvendig</button><button data-layer="open" aria-pressed="false">Åpen modell</button><button data-layer="steel" aria-pressed="false">Stålramme</button><button type="button" data-measurements aria-pressed="false">Vis mål</button><button type="button" data-figures aria-pressed="true">Målestokk</button><button type="button" data-tilt>Vipp <span aria-hidden="true">↕</span></button></div>
               <label class="sketch-layer elevation-picker" data-section-tools hidden>Vis til og med <select name="cutFloor"></select></label>
               <div class="sketch-layer" data-plan-tools role="group" aria-label="Plannivå" hidden><button data-level="ground" aria-pressed="true">1. etasje</button><button data-level="deck" aria-pressed="false">Mesanin</button><button data-level="second">2. etasje</button><button data-level="third">3. etasje</button><button data-level="loft" hidden>Loft</button></div>
               <details class="plan-figures" data-figure-tools hidden>
@@ -194,7 +194,7 @@
               <p class="sheet-note" data-gesture></p>
               <div class="sketch-overview" data-overview></div>
               <div class="model-footer" data-actions-home><span class="model-area">Grunnflate <strong data-total></strong></span>
-              <button type="button" class="step-next" data-step-go="3">Neste: Send til Ferro →</button>
+              <button type="button" class="step-next" data-step-go="3">Neste: Send til Ferro <span aria-hidden="true">→</span></button>
               </div>
             </div>
             <div class="sketch-panel" id="sketch-tools" aria-labelledby="inspector-title">
@@ -270,7 +270,7 @@
                   <label class="sketch-field">Bredde (m)<input name="roomD" type="number" min="0.5" max="200" step="0.1" required></label>
                 </div>
                 <p class="inspector-note"><output data-room-size></output></p>
-                <div class="inspect-actions"><button type="button" data-split="x">Del på langs ↔</button><button type="button" data-split="y">Del på tvers ↕</button><button type="button" class="danger" data-room-delete>Slett</button></div>
+                <div class="inspect-actions"><button type="button" data-split="x">Del på langs <span aria-hidden="true">↔</span></button><button type="button" data-split="y">Del på tvers <span aria-hidden="true">↕</span></button><button type="button" class="danger" data-room-delete>Slett</button></div>
                 <details class="wall-row-tool"><summary>Sett inn rom på rekke</summary><div class="sketch-pair"><label class="sketch-field">Legg rom langs<select name="rowWall"><option value="sideA">Langside A</option><option value="sideB">Langside B</option><option value="front">Fremre gavlside</option><option value="back">Bakre gavlside</option></select></label>
                   <label class="sketch-field">Antall rom<select name="rowCount"><option>2</option><option selected>3</option><option>4</option><option>5</option><option>6</option></select></label></div>
                   <button type="button" data-row>Sett inn rom på rekke</button></details>
@@ -280,7 +280,7 @@
             </div>
           </div>
           <div class="sketch-review" data-review hidden>
-            <div class="review-head"><h2 tabindex="-1">Se over og send til Ferro</h2><button type="button" data-step-go="2">← Tilbake til skissen</button></div>
+            <div class="review-head"><h2 tabindex="-1">Se over og send til Ferro</h2><button type="button" data-step-go="2"><span aria-hidden="true">←</span> Tilbake til skissen</button></div>
             <div class="review-body">
               <svg class="review-model" data-review-model viewBox="0 0 720 440" role="img" aria-label="Bygget sett utenfra"></svg>
               <div class="sketch-overview" data-review-overview></div>
@@ -304,14 +304,14 @@
                 <p>Vi svarer deg på <strong data-sent-email></strong> så snart vi har sett på den. Last gjerne ned PDF-en, så har du skissen selv.</p>
                 <p data-sent-note hidden></p>
               </div>
-              <div class="sketch-actions"><button type="submit" class="send-button" data-send>Send til Ferro →</button><button type="button" data-download>Last ned komplett PDF ↓</button></div>
+              <div class="sketch-actions"><button type="submit" class="send-button" data-send>Send til Ferro <span aria-hidden="true">→</span></button><button type="button" data-download>Last ned komplett PDF <span aria-hidden="true">↓</span></button></div>
               <p class="send-status" data-send-status role="status"></p>
               <div data-pdf-status role="status"></div>
               <div class="review-draft" data-send-draft hidden>
                 <h3 tabindex="-1">Vi fikk ikke sendt skissen</h3>
                 <p data-draft-text>Vi har tatt vare på det du skrev. Åpne e-postutkastet og send det selv, eller kopier teksten.</p>
                 <textarea rows="8" aria-label="Tekst til e-post" readonly></textarea>
-                <div class="sketch-actions"><a data-send-compose href="mailto:">Åpne e-postprogram ↗</a><button type="button" data-send-copy>Kopier teksten</button></div>
+                <div class="sketch-actions"><a data-send-compose href="mailto:">Åpne e-postprogram <span aria-hidden="true">↗</span></a><button type="button" data-send-copy>Kopier teksten</button></div>
               </div>
             </form>
           </div>
@@ -327,7 +327,8 @@
         </div>
         <p>Et utvalg bygg vi har levert. Stål og sandwichelementer gir fleksible løsninger både i funksjon og utseende.</p>
       </header>
-      <section class="h26-section h26-shell" aria-label="Alle prosjekter">
+      <section class="h26-section h26-shell" aria-labelledby="all-projects-title">
+        <h2 class="visually-hidden" id="all-projects-title">Alle prosjekter</h2>
         <nav class="portfolio-categories" aria-label="Prosjektkategorier"><a href="#prosjekter" data-category="">Alle</a><a href="#prosjekter/handel" data-category="handel">Handel og næring</a><a href="#prosjekter/kontor" data-category="kontor">Kontor</a><a href="#prosjekter/industri" data-category="industri">Industri og verksted</a><a href="#prosjekter/lager" data-category="lager">Lager</a><a href="#prosjekter/vask" data-category="vask">Vaskehaller</a><a href="#prosjekter/landbruk" data-category="landbruk">Landbruk</a><a href="#prosjekter/bolig" data-category="bolig">Bolig</a></nav>
         <div class="portfolio-tools"><label for="project-search">Finn et prosjekt</label><input id="project-search" type="search" placeholder="Søk etter navn, sted eller byggtype"><output data-result-count for="project-search" aria-live="polite"></output></div>
         <div class="h26-project-list" data-proj-grid></div>
@@ -421,7 +422,7 @@
           </div>
         </div>
       </section>
-      <section class="h26-section h26-shell h26-build-layout"><img class="office-photo" src="assets/photos/reportasje/ferrobygget.webp" width="405" height="543" loading="lazy" alt="Møterom i Ferrobygget"><div><h2>Ferrobygget på Ulefoss</h2><p>Vi holder til i Ringsevja 3 på Ulefoss. Bygget er totalrenovert og rommer også et kontorfellesskap.</p><a class="h26-text-link" href="#kontakt">Finn veien til oss →</a></div></section>
+      <section class="h26-section h26-shell h26-build-layout"><img class="office-photo" src="assets/photos/reportasje/ferrobygget.webp" width="405" height="543" loading="lazy" alt="Møterom i Ferrobygget"><div><h2>Ferrobygget på Ulefoss</h2><p>Vi holder til i Ringsevja 3 på Ulefoss. Bygget er totalrenovert og rommer også et kontorfellesskap.</p><a class="h26-text-link" href="#kontakt">Finn veien til oss <span aria-hidden="true">→</span></a></div></section>
       <section class="h26-section h26-shell h26-build-layout"><div><h2>Før første samtale</h2><p>Har du en idé til et bygg? Dette hjelper oss å gi konkrete råd.</p></div><ul class="h26-build-list"><li>Hvor skal bygget stå?</li><li>Hva skal du bruke bygget til?</li><li>Omtrent hvor stor plass trenger du?</li><li>Har du en skisse eller et bilde av tomten?</li></ul></section>
       <section class="h26-contact" aria-labelledby="h26-omoss-contact-title">
         <div class="h26-section h26-shell h26-contact-layout">
@@ -446,11 +447,11 @@
         <dl class="h26-facts">
           <div><dt>Telefon</dt><dd><a href="tel:+4795837123">958 37 123</a></dd></div>
           <div><dt>E-post</dt><dd><a href="mailto:vegard@ferrostal.no">vegard@ferrostal.no</a></dd></div>
-          <div><dt>Adresse</dt><dd><a href="https://www.google.com/maps/search/?api=1&amp;query=Ringsevja+3+3830+Ulefoss" target="_blank" rel="noopener">Ringsevja 3, 3830 Ulefoss ↗</a></dd></div>
+          <div><dt>Adresse</dt><dd><a href="https://www.google.com/maps/search/?api=1&amp;query=Ringsevja+3+3830+Ulefoss" target="_blank" rel="noopener">Ringsevja 3, 3830 Ulefoss <span aria-hidden="true">↗</span><span class="visually-hidden"> (åpnes i ny fane)</span></a></dd></div>
           <div><dt>Org.nr.</dt><dd>926 542 680</dd></div>
-          <div><dt>Facebook</dt><dd><a href="https://www.facebook.com/profile.php?id=100063960077172" target="_blank" rel="noopener">Ferro Stålentreprenør ↗</a></dd></div>
-          <div><dt>Ansatte</dt><dd><a href="#ansatte">Se kontaktpersonene våre →</a></dd></div>
-          <div><dt>Brosjyre</dt><dd><a href="https://www.visbrosjyre.no/Ferro_Staalentreprenor/MailView/" target="_blank" rel="noopener">Les brosjyren vår ↗</a></dd></div>
+          <div><dt>Facebook</dt><dd><a href="https://www.facebook.com/profile.php?id=100063960077172" target="_blank" rel="noopener">Ferro Stålentreprenør <span aria-hidden="true">↗</span><span class="visually-hidden"> (åpnes i ny fane)</span></a></dd></div>
+          <div><dt>Ansatte</dt><dd><a href="#ansatte">Se kontaktpersonene våre <span aria-hidden="true">→</span></a></dd></div>
+          <div><dt>Brosjyre</dt><dd><a href="https://www.visbrosjyre.no/Ferro_Staalentreprenor/MailView/" target="_blank" rel="noopener">Les brosjyren vår <span aria-hidden="true">↗</span><span class="visually-hidden"> (åpnes i ny fane)</span></a></dd></div>
         </dl>
         <form class="h26-form" id="inquiry">
           <h2 class="h26-form-title">Fortell om prosjektet</h2>
@@ -477,7 +478,7 @@
             <p data-draft-instructions>Åpne utkastet og send det. Du kan også kopiere teksten og sende den til marian@ferrostal.no.</p>
             <textarea rows="6" aria-label="Tekst til e-post" readonly></textarea>
             <button type="button" class="h26-button h26-button-dark" id="download-email" hidden>Last ned e-post med vedlegg (.eml)</button><p data-drawing-error role="status"></p>
-            <a class="h26-button h26-button-dark" id="compose">Åpne e-postprogram ↗</a>
+            <a class="h26-button h26-button-dark" id="compose">Åpne e-postprogram <span aria-hidden="true">↗</span></a>
           </div>
         </form>
       </section>
@@ -499,19 +500,19 @@
           <a class="site-footer__link" href="#prosess">Slik jobber vi</a>
           <a class="site-footer__link" href="#byggskisse">Skisser ditt bygg</a>
           <a class="site-footer__link" href="#prosjekter">Prosjekter</a>
-          <a class="site-footer__link" href="#omoss">Om oss</a>
+          <a class="site-footer__link" href="#om-oss">Om oss</a>
           <a class="site-footer__link" href="#kontakt">Kontakt oss</a>
         </nav>
         <div class="site-footer__col">
           <p class="site-footer__heading">Kontakt</p>
           <a class="site-footer__link" href="tel:+4795837123" data-contact="phone">958 37 123</a>
           <a class="site-footer__link" href="mailto:vegard@ferrostal.no" data-contact="email">vegard@ferrostal.no</a>
-          <a class="site-footer__link" href="https://www.facebook.com/profile.php?id=100063960077172" target="_blank" rel="noopener" data-contact="facebook">Facebook ↗</a>
+          <a class="site-footer__link" href="https://www.facebook.com/profile.php?id=100063960077172" target="_blank" rel="noopener" data-contact="facebook">Facebook <span aria-hidden="true">↗</span><span class="visually-hidden"> (åpnes i ny fane)</span></a>
         </div>
         <div class="site-footer__badge">
           <p class="site-footer__heading">Besøk oss</p>
           <a class="site-footer__link" href="#kontakt" data-contact="address">Ringsevja 3, 3830 Ulefoss</a>
-          <a class="site-footer__link" href="https://www.visbrosjyre.no/Ferro_Staalentreprenor/MailView/" data-contact="brochure">Les brosjyren ↗</a>
+          <a class="site-footer__link" href="https://www.visbrosjyre.no/Ferro_Staalentreprenor/MailView/" target="_blank" rel="noopener" data-contact="brochure">Les brosjyren <span aria-hidden="true">↗</span><span class="visually-hidden"> (åpnes i ny fane)</span></a>
           <img src="assets/photos/2024/08/SG_GULL_MORKBAKGRUNN.webp" alt="Sentralt godkjent" width="78" height="78" loading="lazy" decoding="async">
         </div>
       </div>
@@ -525,7 +526,7 @@
 
   <!-- ============ LIGHTBOX ============ -->
   <dialog class="lightbox" data-lightbox aria-label="Prosjektbilder">
-    <button class="lightbox__close" aria-label="Lukk galleriet" type="button">✕</button>
+    <button class="lightbox__close" aria-label="Lukk galleriet" type="button"><span aria-hidden="true">✕</span></button>
     <img class="lightbox__img" data-lightbox-img alt="">
     <div class="gallery-controls">
       <button type="button" data-prev aria-label="Forrige bilde">←</button>

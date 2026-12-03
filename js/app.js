@@ -117,7 +117,17 @@
      Render: project grid (/prosjekter)
      ============================================================ */
   // srcset, width and height come from js/projects.js (ferroImageSets), when the build knows them.
-  var SIZES = {card:'(max-width: 490px) 100vw, (max-width: 760px) 50vw, 33vw', wide:'(max-width: 1520px) 94vw, 1440px'};
+  var SIZES = {card:'(max-width: 490px) 100vw, (max-width: 760px) 50vw, 33vw', wide:'(max-width: 1520px) 94vw, 1440px', small:'(max-width: 760px) 92vw, 560px'};
+  // Gallery tiles: the column count follows the number of photos (see .h26-gallery in css/home-2026.css).
+  function gallerySizes(count, i) {
+    var full='92vw', half='46vw';
+    var phone=count===1 || (i===0 && (count===3 || count===5 || count===7)) ? full : half;
+    var tablet=(count===7 || count===8) ? (i===0 && count===7 ? full : half) : null;
+    var cols=count===1 ? 1.5 : (count===2 || count===4) ? 2 : (count===7 || count===8) ? 4 : 3;
+    var span=i===0 && (count===5 || count===7) ? 2 : 1;
+    var share=span/cols, vw=Math.round(94*share), px=Math.round(1440*share);
+    return '(max-width: 760px) '+phone+(tablet?', (max-width: 979px) '+tablet:'')+', (max-width: 1520px) '+vw+'vw, '+px+'px';
+  }
   function picAttrs(url, sizes) {
     var set = (typeof ferroImageSets !== 'undefined' && ferroImageSets[url]) || {};
     return 'src="'+esc(url)+'"'+(set.srcset?' srcset="'+esc(set.srcset)+'" sizes="'+sizes+'"':'')+(set.w?' width="'+set.w+'" height="'+set.h+'"':'');
@@ -153,24 +163,26 @@
     const extra=d.facts||{};
     const facts={Sted:d.sted,...(Object.hasOwn(extra,'Bruk')?{}:{Kategori:projectCategories[d.category]}),...(d.client?{Byggherre:d.client}:{}),...extra,...(d.byggetid?{Byggetid:d.byggetid}:{})};
     const factRows=Object.entries(facts).map(([k,v])=>'<div><dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd></div>').join('');
-    const categoryLink='<a class="h26-text-link" href="#prosjekter/'+d.category+'">Flere bygg i kategorien '+esc(projectCategories[d.category])+' →</a>';
+    const categoryLink='<a class="h26-text-link" href="#prosjekter/'+d.category+'">Flere bygg i kategorien '+esc(projectCategories[d.category])+' <span aria-hidden="true">→</span></a>';
     const heroSet=(typeof ferroImageSets!=='undefined' && ferroImageSets[d.hero]) || {};
     const small=heroSet.w && heroSet.w<1000; // a small upload is shown at its own size, not stretched to the page width
     const hasText=(d.body && d.body.length) || (d.specs && d.specs.length);
+    const heroImg=d.hero?'<img class="h26-detail-hero'+(small?' h26-detail-hero--small':'')+'" '+picAttrs(d.hero,small?SIZES.small:SIZES.wide)+' alt="'+esc(d.heroAlt || d.title+' i '+d.sted)+'" decoding="async" fetchpriority="high">':'';
+    const photo=d.hero && small?'<div class="h26-detail-photo">'+heroImg+'</div>':'', withPhoto=photo?' h26-detail-body--with-photo':'';
     const rank=p=>Number(p.category===d.category)*2+Number(!!p.hero);
     const related=ferroProjects.filter(p=>p!==d).sort((a,b)=>rank(b)-rank(a)).slice(0,3);
     return '<nav class="h26-shell h26-detail-top path-links" aria-label="Brødsmuler"><a href="#hjem">Forside</a> / <a href="#prosjekter">Prosjekter</a> / <span aria-current="page">'+esc(d.title)+'</span></nav>'+
       '<header class="h26-page-head h26-shell"><h1>'+esc(d.headline || d.title)+'</h1><p>'+esc(d.lead)+'</p></header>'+
-      (d.hero?'<div class="h26-shell"><img class="h26-detail-hero'+(small?' h26-detail-hero--small':'')+'" '+picAttrs(d.hero,SIZES.wide)+' alt="'+esc(d.heroAlt || d.title+' i '+d.sted)+'" decoding="async" fetchpriority="high"></div>':'')+
+      (d.hero && !small?'<div class="h26-shell">'+heroImg+'</div>':'')+
       (hasText
-        ? '<section class="h26-section h26-shell h26-detail-body"><div class="h26-detail-text">'+(d.body || []).map(p=>'<p>'+esc(p)+'</p>').join('')+
+        ? '<section class="h26-section h26-shell h26-detail-body'+withPhoto+'">'+photo+'<div class="h26-detail-text">'+(d.body || []).map(p=>'<p>'+esc(p)+'</p>').join('')+
           (d.specs && d.specs.length?'<h2>Leveransen</h2><ul class="h26-build-list h26-spec-list">'+d.specs.map(s=>'<li>'+esc(s)+'</li>').join('')+'</ul>':'')+
           categoryLink+'</div><aside><h2>Fakta</h2><dl class="h26-facts">'+factRows+'</dl></aside></section>'
-        : '<section class="h26-section h26-shell h26-detail-body h26-detail-body--compact" aria-label="Fakta"><dl class="h26-facts h26-facts--row">'+factRows+'</dl>'+categoryLink+'</section>')+
-      (d.gallery?'<section class="h26-shell h26-detail-gallery" aria-label="Bildegalleri"><h2>Bildegalleri</h2><div class="h26-gallery" data-count="'+d.gallery.length+'">'+d.gallery.map((u,i)=>'<button type="button" class="h26-gallery-item" data-gallery-img data-src="'+esc(u)+'" aria-label="Vis bilde '+(i+1)+' fra '+esc(d.title)+'"><img '+picAttrs(u,SIZES.card)+' alt="" loading="lazy" decoding="async"></button>').join('')+'</div></section>':'')+
+        : '<section class="h26-section h26-shell h26-detail-body h26-detail-body--compact'+withPhoto+'" aria-label="Fakta">'+photo+'<div class="h26-facts-block"><dl class="h26-facts h26-facts--row">'+factRows+'</dl>'+categoryLink+'</div></section>')+
+      (d.gallery?'<section class="h26-shell h26-detail-gallery" aria-label="Bildegalleri"><h2>Bildegalleri</h2><div class="h26-gallery" data-count="'+d.gallery.length+'">'+d.gallery.map((u,i)=>'<button type="button" class="h26-gallery-item" data-gallery-img data-src="'+esc(u)+'" aria-label="Vis bilde '+(i+1)+' fra '+esc(d.title)+'"><img '+picAttrs(u,gallerySizes(d.gallery.length,i))+' alt="" loading="lazy" decoding="async"></button>').join('')+'</div></section>':'')+
       (d.quote?'<figure class="h26-shell detail-quote"><blockquote>«'+esc(d.quote.text)+'»</blockquote><figcaption>'+esc(d.quote.name)+' · '+esc(d.quote.org)+'</figcaption></figure>':'')+
-      '<section class="h26-section h26-shell"><div class="h26-section-head"><h2>Flere prosjekter</h2><a class="archive-link" href="#prosjekter">Se alle prosjekter →</a></div><div class="h26-project-list">'+related.map(card).join('')+'</div></section>'+
-      '<section class="h26-contact"><div class="h26-section h26-shell h26-contact-layout"><h2>Har du et lignende prosjekt?</h2><div class="h26-contact-links"><a class="h26-button h26-button-light" href="#byggskisse">Skisser ditt bygg →</a><a class="h26-button h26-button-quiet" href="tel:+4795837123" data-contact="phone" data-prefix="Ring ">Ring 958 37 123</a></div></div></section>';
+      '<section class="h26-section h26-shell"><div class="h26-section-head"><h2>Flere prosjekter</h2><a class="archive-link" href="#prosjekter">Se alle prosjekter <span aria-hidden="true">→</span></a></div><div class="h26-project-list">'+related.map(card).join('')+'</div></section>'+
+      '<section class="h26-contact"><div class="h26-section h26-shell h26-contact-layout"><h2>Har du et lignende prosjekt?</h2><div class="h26-contact-links"><a class="h26-button h26-button-light" href="#byggskisse">Skisser ditt bygg <span aria-hidden="true">→</span></a><a class="h26-button h26-button-quiet" href="tel:+4795837123" data-contact="phone" data-prefix="Ring ">Ring 958 37 123</a></div></div></section>';
   }
 
   function renderDetail(i) {
@@ -201,7 +213,7 @@
     else {category='';renderGrid();}
   });
   const nav=$('#ferro-menu'),menuToggle=$('[data-menu-toggle]');
-  function setMenuLabel(open){menuToggle.textContent=open?'Lukk ✕':'Meny ☰';}
+  function setMenuLabel(open){menuToggle.innerHTML=open?'Lukk <span aria-hidden="true">✕</span>':'Meny <span aria-hidden="true">☰</span>';}
   function closeMenu(){nav.classList.remove('menu-open');menuToggle.setAttribute('aria-expanded','false');setMenuLabel(false);}
   menuToggle.onclick=()=>{
     const open=nav.classList.toggle('menu-open');menuToggle.setAttribute('aria-expanded',open);setMenuLabel(open);
