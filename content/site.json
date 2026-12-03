@@ -1,8 +1,8 @@
 {
   "settings": {
     "siteUrl": "https://ferro-ui.github.io/ferro-webside/",
-    "title": "Stålbygg for næring og landbruk | Ferro Stålentreprenør",
-    "description": "Ferro leverer stålbygg til næring og landbruk i hele Norge. Se lagerbygg, verksteder og driftsbygninger, eller skisser ditt eget bygg i 3D.",
+    "title": "Ferro Stålentreprenør – stålbygg fra Ulefoss i Telemark",
+    "description": "Ferro på Ulefoss bygger stålbygg for næring og landbruk: lagerbygg, verksteder, vaskehaller og driftsbygninger. Se prosjekter eller skisser ditt bygg i 3D.",
     "ogImage": "assets/img/share-1200x630.jpg",
     "ogImageAlt": "Dronebilde av et stålbygg fra Ferro i Telemark"
   },
@@ -89,7 +89,7 @@
     ],
     "building": {
       "heading": "Hva vi bygger",
-      "intro": "Et stålbygg kan formes etter bruken. Vi tilpasser størrelse, planløsning og fasade til det du skal ha i bygget.",
+      "intro": "Et stålbygg kan formes etter bruken. Vi tilpasser størrelse, planløsning og fasade til det du skal ha i bygget. Vi har bygget i Telemark, fra Dalen til Bamble, og i Larvik, Drammen, Modum, Oslo, Moss og Tvedestrand.",
       "items": [
         {
           "label": "Næring og handel",
@@ -144,7 +144,7 @@
   },
   "about": {
     "heading": "Et lite team med tett oppfølging",
-    "intro": "Vi leverer skreddersydde stålbygg til næring og landbruk over hele Norge.",
+    "intro": "Vi leverer skreddersydde stålbygg til næring og landbruk over hele Norge. Ferro Stålentreprenør AS er sentralt godkjent.",
     "heroImage": "assets/photos/2024/09/image9.webp",
     "heroAlt": "Teamet foran Eika-bygget",
     "teamHeading": "Våre ansatte",
@@ -200,7 +200,7 @@
     "joinText": "Bli en del av teamet.",
     "joinEmail": "vegard@ferrostal.no",
     "officeHeading": "Ferrobygget på Ulefoss",
-    "officeText": "Vi holder til i Ringsevja 3 på Ulefoss. Bygget er totalrenovert og rommer også et kontorfellesskap.",
+    "officeText": "Vi holder til i Ringsevja 3 på Ulefoss. Bygget er totalrenovert og rommer også et kontorfellesskap. Herfra har vi bygget i Telemark, fra Dalen til Bamble, og i Larvik, Drammen, Modum, Oslo, Moss og Tvedestrand.",
     "officePhoto": "assets/photos/reportasje/ferrobygget.webp",
     "officeAlt": "Møterom i Ferrobygget",
     "closingHeading": "Teamet vårt står klare for en prat.",
@@ -252,5 +252,42 @@
     "vask": "Vaskehaller",
     "landbruk": "Landbruk",
     "bolig": "Bolig"
-  }
+  },
+  "categoryPages": [
+    {
+      "category": "handel",
+      "heading": "Næringsbygg og butikker",
+      "intro": "Her er næringsbygg vi har bygget for handel. Coop Extra i Lunde og i Bø fikk nye butikker, og på Finstadjordet bygger vi ut en eksisterende Coop Extra. Bygget i Bø har også kontorer og parkeringskjeller. Eika Maskinsalg fikk et næringsbygg med lager, verksted og kontor."
+    },
+    {
+      "category": "kontor",
+      "heading": "Kontorbygg",
+      "intro": "Her er nye kontorbygg og bygg vi har gjort om til kontorer. I Nome og Dalen har vi bygget i stål med sandwichelementer, over to etasjer med hulldekker i etasjeskillet. I Larvik bygde vi om et lagerbygg til kontorer for Reis Gruppen. Ferrobygget på Ulefoss er vårt eget kontorbygg, totalrehabilitert og med 21 kontorer."
+    },
+    {
+      "category": "industri",
+      "heading": "Industribygg og verksteder",
+      "intro": "Her er industribygg og verksteder vi har bygget. Dalen Mekaniske Produksjon fikk et produksjonsbygg på ca. 2 100 m² med sandwichelementer og epoxygulv. I Gvarv bygde vi et verkstedtilbygg på 550 m² med fire porter for Bård Langkaas Transport. I Sauland bygde vi opp igjen et bygg etter brann, og i dag leier Mesta det til kontorer og verksted."
+    },
+    {
+      "category": "lager",
+      "heading": "Lagerbygg",
+      "intro": "Her er lagerbygg vi har bygget. Rugtvedt Lagerbygg i Bamble har 16 lagerseksjoner på 84 m², hver med mesanin og opptil 6 meter takhøyde. Der leverte vi fundamenter, stål, sandwichelementer, TRP-tak, porter og dører. I Dalen bygde vi nytt lager og ny fasade på et eksisterende bygg for G7 Eiendom."
+    },
+    {
+      "category": "vask",
+      "heading": "Vaskehaller",
+      "intro": "Her er vaskehaller vi har bygget eller bygger nå. Glitra har fått haller i Drammen, Moss og på Geithus, og i Oslo og Tvedestrand er nye haller på vei. Alltidrenbil fikk en vaskehall på Herøya. Flere av hallene er i stål med sandwichelementer og kledd med trepanel eller Møre Royal, og det er både enkle og doble haller."
+    },
+    {
+      "category": "landbruk",
+      "heading": "Driftsbygninger for landbruket",
+      "intro": "Her er landbruksbygg vi har bygget. På en gård i Melum satte vi opp en driftsbygning på 25 x 30 meter med korntørke og verksted. Traverskranen i verkstedet løfter inntil 10 tonn. Vegger og tak har 120 mm PIR-sandwichpaneler, så bygget er godt isolert."
+    },
+    {
+      "category": "bolig",
+      "heading": "Boligbygg",
+      "intro": "Her er boligprosjektet i Ringsevja 9 på Ulefoss, med nye leiligheter. Det ligger i samme gate som kontoret vårt."
+    }
+  ]
 }

@@ -137,7 +137,14 @@ test('the project list has every card in the HTML, with words for the search box
   assert.match(vask, /<h1>Vaskehaller<\/h1>/)
   assert.match(vask, /<a href="\/ferro-webside\/prosjekter\/kategori\/vask\/" aria-current="page">Vaskehaller<\/a>/)
   assert.doesNotMatch(vask.match(/data-proj-grid>[\s\S]*?<\/section>/)[0], /skiensvegen-740/)
-  assert.match(vask, /<title>Vaskehaller \| Prosjekter \| Ferro Stålentreprenør<\/title>/)
+  assert.match(vask, /<title>Vaskehaller \| Ferro Stålentreprenør<\/title>/)
+  // With a heading and intro in content, the category page shows them and uses them in search results.
+  const site = structuredClone(seed.site)
+  site.categoryPages = [{category: 'vask', heading: 'Vaskehaller i stål', intro: 'Første setning. Andre setning.'}]
+  const own = render({type: 'category', key: 'vask'}, {...seed, site})
+  assert.match(own, /<h1>Vaskehaller i stål<\/h1>\s*<\/div>\s*<p>Første setning\. Andre setning\.<\/p>/)
+  assert.match(own, /<title>Vaskehaller i stål \| Ferro Stålentreprenør<\/title>/)
+  assert.match(own, /<meta name="description" content="Første setning\. Andre setning\.">/)
 })
 
 test('unpublished projects and their cards leave the site', () => {

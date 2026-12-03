@@ -90,3 +90,9 @@ test('contact.inquiryEndpoint is optional and must be an https address', () => {
   delete site.contact.inquiryEndpoint
   assert.deepEqual(validateSite(site, ctx), [])
 })
+
+test('category page texts must point at a category that exists', () => {
+  const site = structuredClone(seed.site)
+  site.categoryPages = [{category: 'vask', heading: 'Vaskehaller', intro: 'Tekst.'}, {category: 'finnes-ikke', heading: 'X'}]
+  assert.deepEqual(validateSite(site, ctx).map(e => e.path.join('.')), ['categoryPages.1.category'])
+})

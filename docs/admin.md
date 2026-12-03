@@ -79,7 +79,7 @@ Bildet lastes opp sammen med neste utkast eller publisering. Til da ligger det b
 - Det tar omtrent ett minutt fra du publiserer til nettstedet er oppdatert.
 - `robots.txt` virker bare på roten av et domene. Med eget domene begynner den å virke.
 - Byggingen stopper hvis innholdet har feil. Da blir den forrige versjonen av nettstedet stående. Feilen står i loggen under Actions på GitHub.
-- Kategoriene for prosjekter, «Hva vi bygger», «Slik jobber vi», kundesitatene og bunnteksten endres fortsatt i `index.html`.
+- Navnene på prosjektkategoriene, kundesitatene og bunnteksten endres fortsatt i koden (`content/site.json` og `index.html`). Overskriften og innledningen på hver kategoriside endrer du under **Kategorier**.
 - Bare én person bør redigere den samme delen om gangen.
 - Skjemaet på kontaktsiden og steg 3 i «Skisser ditt bygg» sender henvendelsen via FormSubmit (formsubmit.co) til «Mottaker for forespørsler» under Kontakt. Nettstedet lagrer ingenting selv; FormSubmit oppbevarer innsendinger i 30 dager. En ny mottakeradresse må bekreftes én gang via e-posten FormSubmit sender. Feiler sendingen, eller har den besøkende lagt ved tegninger, får hun et e-postutkast i stedet.
 

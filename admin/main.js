@@ -15,12 +15,13 @@ import {homeSection} from './forms/home.js'
 import {aboutSection} from './forms/about.js'
 import {contactSection} from './forms/contact.js'
 import {settingsSection} from './forms/settings.js'
+import {categoriesSection} from './forms/categories.js'
 import {renderProjectList, renderProjectEdit, confirmDelete, badges} from './forms/projects.js'
 import {toFileText} from '../lib/util.mjs'
 import {isProjectPath} from '../lib/content.mjs'
 
-const SITE_SECTIONS = [homeSection, aboutSection, contactSection, settingsSection]
-const NAV = [homeSection, {id: 'prosjekter', label: 'Prosjekter'}, aboutSection, contactSection, settingsSection]
+const SITE_SECTIONS = [homeSection, aboutSection, contactSection, categoriesSection, settingsSection]
+const NAV = [homeSection, {id: 'prosjekter', label: 'Prosjekter'}, categoriesSection, aboutSection, contactSection, settingsSection]
 const mock = new URLSearchParams(location.search).has('mock')
 const app = $('#app')
 
@@ -279,7 +280,7 @@ async function publishDialog() {
 }
 
 function sectionFor(path) {
-  const map = {home: 'forside', about: 'om-oss', contact: 'kontakt', settings: 'innstillinger', nav: 'innstillinger'}
+  const map = {home: 'forside', about: 'om-oss', contact: 'kontakt', categoryPages: 'kategorier', settings: 'innstillinger', nav: 'innstillinger'}
   return map[path[0]] || 'forside'
 }
 
