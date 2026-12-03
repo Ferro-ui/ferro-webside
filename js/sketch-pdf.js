@@ -24,6 +24,8 @@ async function ferroSketchPdf(model,angle,brief,files,brand,review={rows:[],hint
     logo=await png(mark);
   }
   const fmt=new Intl.NumberFormat('nb-NO',{maximumFractionDigits:2});
+  // A building of several parts brings its new floor area and a caption for the sheet heads (js/sketch.js).
+  const area=Number.isFinite(model.area)?model.area:ferroMassing.enclosedArea(model);
   function perspectiveSheet(picture) {
     const mm=72/25.4, h=297;
     const page=pdf.addPage([420*mm,h*mm]);
@@ -52,7 +54,7 @@ async function ferroSketchPdf(model,angle,brief,files,brand,review={rows:[],hint
     box(335,165,75,16,ink);
     text(339,172,'IDÉSKISSE',12,bold,rgb(1,1,1));
     text(339,178,'Ikke for bygging',9,regular,rgb(1,1,1));
-    field(181,'PROSJEKT','Byggskisse · '+fmt.format(ferroMassing.enclosedArea(model))+' m²');
+    field(181,'PROSJEKT','Byggskisse · '+fmt.format(area)+' m²');
     field(200,'TEGNING','3D-perspektiv');
     field(219,'MÅLESTOKK','Ikke i målestokk');
     field(238,'TEGNET','Ferro');
@@ -123,7 +125,7 @@ async function ferroSketchPdf(model,angle,brief,files,brand,review={rows:[],hint
     box(335,165,75,16,ink);
     text(339,172,'IDÉSKISSE',12,bold,rgb(1,1,1));
     text(339,178,'Idéskisse – ikke for bygging',9,regular,rgb(1,1,1));
-    field(181,'PROSJEKT','Byggskisse · '+fmt.format(ferroMassing.enclosedArea(model))+' m²');
+    field(181,'PROSJEKT','Byggskisse · '+fmt.format(area)+' m²');
     field(200,'TEGNING','Oppsummering');
     field(219,'DATO',new Date().toLocaleDateString('nb-NO',{day:'2-digit',month:'2-digit',year:'numeric'}));
     field(238,'TEGNET','Ferro');
@@ -135,7 +137,7 @@ async function ferroSketchPdf(model,angle,brief,files,brand,review={rows:[],hint
     if(logo) page.drawImage(logo,{x:margin,y:height-54,width:57,height:38});
     else page.drawText('FERRO',{x:margin,y:height-39,size:16,font:bold,color:ink});
     page.drawText(title,{x:margin+80,y:height-39,size:21,font:bold,color:ink});
-    const dimensions='Hovedbygg '+[model.length,model.width,model.height].map(n=>fmt.format(n)).join(' × ')+' m';
+    const dimensions=model.caption || 'Hovedbygg '+[model.length,model.width,model.height].map(n=>fmt.format(n)).join(' × ')+' m';
     page.drawText(dimensions,{x:width-margin-regular.widthOfTextAtSize(dimensions,11),y:height-38,size:11,font:regular,color:muted});
     page.drawLine({start:{x:margin,y:height-66},end:{x:width-margin,y:height-66},thickness:.8,color:muted});
     return page;
@@ -144,7 +146,7 @@ async function ferroSketchPdf(model,angle,brief,files,brand,review={rows:[],hint
     {view:'volume',title:'Oppsummering',layer:'shell',summary:true,measurements:false,figureDraft:null},
     {view:'volume',title:'Tegningsvisning',layer:'drawing'},
     ...[['open','Åpen modell']].map(([layer,title])=>({view:'volume',title,layer})),
-    ...Object.entries(ferroRooms.titles).filter(([level])=>model.zones.some(z=>ferroRooms.levels(z,model).includes(level)))
+    ...Object.entries(ferroRooms.titles).filter(([level])=>[model,...(model.bodies || []).filter(b=>b.zones)].some(m=>m.zones.some(z=>ferroRooms.levels(z,m).includes(level))))
       .map(([level,name])=>({view:'plan',title:'Plan · '+name,level})),
     ...Object.entries(ferroOpenings.walls).map(([elevationWall,name])=>({view:'facade',title:'Fasade · '+name,elevationWall}))
   ];

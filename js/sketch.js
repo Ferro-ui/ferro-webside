@@ -115,37 +115,58 @@ ferroSketchLink.whenReady(linked => {
     return 'Høyde til taklinjen: '+fmt.format(peak*(1-zone.loftWidth/100))+' m ved sideveggene, '+fmt.format(peak)+' m ved mønet';
   }
   // withComment: false for the e-mail, which carries the comment in its own field.
+  // A building of several parts is described part by part: the new parts with their own openings and rooms, the existing building last.
   function summary({withComment=true}={}) {
-    const lines=[
-      'Byggtype: '+(state.purpose || 'Lager'),
-      'Hovedbygg · '+state.length+' × '+state.width+' m · '+fmt.format(state.length*state.width)+' m²',
-      'Vegghøyde '+fmt.format(state.height)+' m · '+roofNames[state.roof],
-      ...(state.roof==='gable'?['Fra raft til møne · '+fmt.format(ferroRooms.ridgeRise(state))+' m']:[]),
-      'Forespørsel: '+(state.scope.join(', ') || 'Avklares'),
-      'Vegger · Sandwichpanel (SW)',
-      'Tak · '+ferroSketchState.covers[state.cover],
-      // A colour is mentioned only when the visitor picked one; the default is just how the sketch is painted.
-      ...(state.wallColor?['Farge vegg · '+ferroColors.name('wall',state.wallColor)]:[]),
-      ...state.openings.map(g=>ferroOpenings.types[g.type]+' · '+g.count+' stk. · '+fmt.format(g.width)+' × '+fmt.format(g.height)+' m · '+ferroOpenings.walls[g.wall]+
-        (Number.isFinite(g.x)?' · '+fmt.format(Math.round(ferroOpenings.fromLeft(state,g.wall,g.x,g.width)*100)/100)+' m fra venstre hjørne':'')+
-        (Number.isFinite(g.sill)?(g.type==='window'?' · brystning ':' · terskel ')+fmt.format(g.sill)+' m':'')),
-      ...(openingLayout?.issues || [])
-    ];
-    for(const part of ferroMassing.parts(state)){
-      lines.push(ferroMassing.types[part.type]+' · '+ferroOpenings.walls[part.side]+' · '+fmt.format(part.along)+' × '+fmt.format(part.depth)+' m · '+fmt.format(part.area)+' m² · start '+fmt.format(part.start)+' m'+
+    const list=allBodies(), rects=ferroBodies.layout(list), several=list.length>1;
+    const lines=['Byggtype: '+(state.purpose || 'Lager')];
+    if(list.some(b=>b.existing)) lines.push('Tilbygg til eksisterende bygg');
+    if(several) lines.push('Grunnflate, nye bygningsdeler: '+fmt.format(newArea())+' m²');
+    list.forEach((b,i)=>{if(!b.existing) lines.push(...bodyLines(list,rects,i,several));});
+    for(const [i,b] of list.entries()) if(b.existing) lines.push('Eksisterende bygg · '+fmt.format(b.length)+' × '+fmt.format(b.width)+' m · vegghøyde '+fmt.format(b.height)+' m · '+roofNames[b.roof]+' · '+standsAgainst(list,i));
+    if(withComment && state.comment.trim()) lines.push('Kommentar: '+state.comment.trim());
+    return lines.join('\n');
+  }
+  // Where a part stands: against which wall of which part, and how far from that wall's left corner.
+  function standsAgainst(list,i) {
+    const b=list[i], p=list.findIndex(q=>q.id===b.attach.to), r=ferroBodies.layout(list)[p], side=b.attach.side;
+    const length=ferroBodies.along(b,side), span=ferroBodies.span(r,side);
+    const left=side==='sideB' || side==='back'?span-length-b.attach.offset:b.attach.offset;
+    return 'står mot '+lower(ferroOpenings.walls[side])+' av '+(p===0?(list.some(q=>q.existing)?'tilbygget':'hovedbygget'):lower(bodyLabel(p)))+', '+fmt.format(Math.round(left*100)/100)+' m fra venstre hjørne';
+  }
+  function bodyLines(list,rects,i,several) {
+    const b=list[i], m={...state,...b};
+    const geometry=ferroZones.layout(b.zoneTree,b.zones,b.length,b.width), full={...m,zoneGeometry:geometry};
+    geometry.loftRuns=ferroRooms.loftRuns(full);
+    const layout=ferroOpenings.layout({...m,covered:ferroBodies.covered(list,rects,i)});
+    const side=w=>ferroOpenings.walls[ferroBodies.globalSide(b.turn || 0,w)];
+    const name=i===0?(list.some(q=>q.existing)?'Tilbygg':'Hovedbygg'):bodyLabel(i);
+    const lines=several?[name+' · '+[b.length,b.width,b.height].map(n=>fmt.format(n)).join(' × ')+' m · '+roofNames[b.roof]+' · '+fmt.format(b.length*b.width)+' m²',
+      ...(i?[name+' '+standsAgainst(list,i)]:[])]:
+      ['Hovedbygg · '+b.length+' × '+b.width+' m · '+fmt.format(b.length*b.width)+' m²','Vegghøyde '+fmt.format(b.height)+' m · '+roofNames[b.roof]];
+    if(b.roof==='gable') lines.push('Fra raft til møne · '+fmt.format(ferroRooms.ridgeRise(m))+' m');
+    if(!several || i===0) lines.push('Forespørsel: '+(state.scope.join(', ') || 'Avklares'));
+    lines.push('Vegger · Sandwichpanel (SW)','Tak · '+ferroSketchState.covers[b.cover]);
+    // A colour is mentioned only when the visitor picked one; the default is just how the sketch is painted.
+    if(b.wallColor) lines.push('Farge vegg · '+ferroColors.name('wall',b.wallColor));
+    for(const g of b.openings) lines.push(ferroOpenings.types[g.type]+' · '+g.count+' stk. · '+fmt.format(g.width)+' × '+fmt.format(g.height)+' m · '+side(g.wall)+
+      (Number.isFinite(g.x)?' · '+fmt.format(Math.round(ferroOpenings.fromLeft(m,g.wall,g.x,g.width)*100)/100)+' m fra venstre hjørne':'')+
+      (Number.isFinite(g.sill)?(g.type==='window'?' · brystning ':' · terskel ')+fmt.format(g.sill)+' m':''));
+    lines.push(...layout.issues);
+    for(const part of ferroMassing.parts(m)){
+      lines.push(ferroMassing.types[part.type]+' · '+side(part.side)+' · '+fmt.format(part.along)+' × '+fmt.format(part.depth)+' m · '+fmt.format(part.area)+' m² · start '+fmt.format(part.start)+' m'+
         (part.type==='wing'?' · flatt tak +'+fmt.format(part.height)+' m':part.type==='balcony'?' · gulv +'+fmt.format(part.floor)+' m':' · på terreng'));
     }
-    lines.push('Samlet lukket grunnflate: '+fmt.format(ferroMassing.enclosedArea(state))+' m²');
-    for(const [i,z] of state.zones.entries()) {
-      const box=zoneGeometry.boxes[i];
-      lines.push((i+1)+'. '+(z.layouts.ground.name || z.name)+' · '+zoneArea(z)+' ('+z.share+' %)',
+    if(!several) lines.push('Samlet lukket grunnflate: '+fmt.format(ferroMassing.enclosedArea(m))+' m²');
+    const peak=ferroRooms.ridgeRise(m);
+    for(const [k,z] of b.zones.entries()) {
+      const box=geometry.boxes[k];
+      lines.push((k+1)+'. '+(z.layouts.ground.name || z.name)+' · '+fmt.format(b.length*b.width*z.share/100)+' m² ('+z.share+' %)',
         'Soneplassering · '+fmt.format(box.x)+' m fra fremre gavl · '+fmt.format(box.y)+' m fra langside B');
-      for(const floor of ferroRooms.levels(z,state)) {
-        const surface=ferroRooms.surface({...state,zoneGeometry},i,floor);
-        const area=surface.w*surface.h;
+      for(const floor of ferroRooms.levels(z,m)) {
+        const surface=ferroRooms.surface(full,k,floor), area=surface.w*surface.h;
         if(floor==='deck') lines.push('Mesaninplassering · '+fmt.format(surface.x-box.x)+' m fra sonestart · '+fmt.format(surface.y)+' m fra langside B');
         lines.push(ferroRooms.titles[floor]+' · '+fmt.format(area)+' m²'+(floor==='loft'?' gulvflate under skråtak · Isolering: '+z.loftInsulation:''));
-        if(floor==='loft') lines.push('Loft under mønet · '+fmt.format(surface.w)+' × '+fmt.format(surface.h)+' m · '+heightDescription(z));
+        if(floor==='loft') lines.push('Loft under mønet · '+fmt.format(surface.w)+' × '+fmt.format(surface.h)+' m · Høyde til taklinjen: '+fmt.format(peak*(1-z.loftWidth/100))+' m ved sideveggene, '+fmt.format(peak)+' m ved mønet');
         for(const cell of ferroRooms.cells(z.layouts[floor])) {
           const w=surface.w*cell.w, h=surface.h*cell.h;
           lines.push('  '+(cell.node.name || z.name)+' · '+fmt.format(w)+' × '+fmt.format(h)+' m · '+fmt.format(area*cell.w*cell.h)+' m²');
@@ -153,12 +174,11 @@ ferroSketchLink.whenReady(linked => {
       }
     }
     for(const floor of Object.keys(ferroRooms.titles)) {
-      for(const {shape,box} of ferroFigures.entries({...state,zoneGeometry},floor)) {
+      for(const {shape,box} of ferroFigures.entries(full,floor)) {
         lines.push('Figur · '+ferroRooms.titles[floor]+' · '+shape.name+' · '+fmt.format(ferroFigures.area(shape.points)*box.w*box.h)+' m²');
       }
     }
-    if(withComment && state.comment.trim()) lines.push('Kommentar: '+state.comment.trim());
-    return lines.join('\n');
+    return lines;
   }
   function update() {render();persist();}
   // Puts the active part's fields back in its place in bodies.
@@ -764,7 +784,8 @@ ferroSketchLink.whenReady(linked => {
     const preview=figureUI();
     const focusKey=drawing.contains(document.activeElement)?document.activeElement.dataset.key:'';
     drawingModel={...state,figureDraft:preview,activeFigure,measurements:measurements && view==='volume' && layer==='shell',showAxes,zoneGeometry,roomPath,section,layer,level,tilt,selected,placed:openingLayout.placed,elevationWall:field('elevation').value,zones:zones.map((z,i)=>({...z,color:colors[i]})),
-      bodies:drawnBodies(),active,existing:bodies[active].existing,covered:null,attaching,frameLock:drag?.kind==='body' && drag.moved?drag.frame:null};
+      bodies:drawnBodies(),active,existing:bodies[active].existing,covered:null,attaching,area:newArea(),
+      caption:bodies.length>1?(bodies.some(b=>b.existing)?'Tilbygg til eksisterende bygg':bodies.length+' bygningsdeler')+' · grunnflate '+fmt.format(newArea())+' m²':'',frameLock:drag?.kind==='body' && drag.moved?drag.frame:null};
     drawingModel.covered=drawingModel.bodies[active].covered;
     drawnInset=levelInset();drawnWidth=drawing.clientWidth;
     projection=drawFerroSketch(drawing,{...drawingModel,assemble,scene:true,scaleFigures,tagScale:520/(drawing.clientWidth || 720),scaleVehicle:scaleFigures && !narrow.matches,rightInset:drawnInset,selection:sel || pop,hit:hitSize(),dragging:drag?.kind==='opening' && drag.moved?drag.wall:''},view,angle,true);
@@ -814,11 +835,32 @@ ferroSketchLink.whenReady(linked => {
     }
     return [summaryPart,checkPart];
   }
+  // The summary table and the checks; with several parts, part by part, with the openings counted for each.
+  let summaryRows=[];
+  function overviewOf() {
+    const list=allBodies();
+    if(list.length<2) {const model={...state,zoneGeometry}, o=ferroChecks.overview(model);return {rows:ferroChecks.rows(o),checks:ferroChecks.run(model,o)};}
+    const rects=ferroBodies.layout(list), m2=n=>fmt.format(n)+' m²', rows=[{label:'Grunnflate',value:m2(newArea()),depth:0}], checks=[];
+    if(list.some(b=>b.existing)) rows.push({label:'Tilbygg til eksisterende bygg',value:'Ja',depth:0});
+    list.forEach((b,i)=>{
+      const size=[b.length,b.width,b.height].map(n=>fmt.format(n)).join(' × ')+' m';
+      if(b.existing) {rows.push({label:'Eksisterende bygg · '+size,value:roofNames[b.roof],depth:0});return;}
+      const name=i===0?(list.some(q=>q.existing)?'Tilbygg':'Hovedbygg'):bodyLabel(i);
+      const model={...state,...b,covered:ferroBodies.covered(list,rects,i)};
+      model.zoneGeometry=ferroZones.layout(b.zoneTree,b.zones,b.length,b.width);model.zoneGeometry.loftRuns=ferroRooms.loftRuns(model);
+      const o=ferroChecks.overview(model);
+      rows.push({label:name+' · '+size,value:roofNames[b.roof],depth:0});
+      for(const r of ferroChecks.rows(o).slice(1)) rows.push({...r,depth:r.depth+1});
+      for(const h of ferroChecks.run(model,o)) if(h.id!=='no-door') checks.push({...h,id:i+'-'+h.id,text:name+': '+h.text,target:{...h.target,body:i}});
+    });
+    if(!list.some(b=>!b.existing && b.openings.some(g=>g.type==='door'))) checks.push({id:'no-door',level:'tips',text:'Bygget har ingen dør. Legg til en dør for inngang og rømning.',target:{tab:'openings',add:'door'}});
+    return {rows,checks};
+  }
   function renderOverview() {
-    const model={...state,zoneGeometry};
-    const o=ferroChecks.overview(model);
-    hints=[...ferroChecks.run(model,o),...bodyHints()].sort((a,b)=>(a.level==='viktig'?0:1)-(b.level==='viktig'?0:1));
-    const rows=ferroChecks.rows(o), key=JSON.stringify([rows,hints]);
+    const {rows,checks}=overviewOf();
+    hints=[...checks,...bodyHints()].sort((a,b)=>(a.level==='viktig'?0:1)-(b.level==='viktig'?0:1));
+    summaryRows=rows;
+    const key=JSON.stringify([rows,hints]);
     const sendStep=find('[data-step="3"]');
     sendStep.dataset.count=hints.length || '';
     // The count is drawn by CSS only, so give screen readers the same number.
@@ -833,6 +875,8 @@ ferroSketchLink.whenReady(linked => {
   function openHint(hint) {
     const t=hint.target;
     if(step!==2) showStep(2,false);
+    // A check on another part: that part becomes the active one first.
+    if(t.body!==undefined && t.tab!=='body' && t.body!==active) {closePop(false);activate(t.body);render();}
     let focus;
     if(t.tab==='body') {if(view==='facade') view='volume';selectBody(t.body);drawing.scrollIntoView({block:'center',behavior:smooth()});return;}
     if(t.tab==='openings') {
@@ -1750,7 +1794,7 @@ ferroSketchLink.whenReady(linked => {
   async function sketchPdf() {
     const model=structuredClone(drawingModel);
     const brief=summary(), files=inquiryDrawings.selected(), rotation=angle;
-    const blob=await ferroSketchPdf(model,rotation,brief,files,find('.sketch-brand'),{rows:ferroChecks.rows(ferroChecks.overview(model)),hints:hints.map(h=>ferroChecks.levels[h.level]+': '+h.text)});
+    const blob=await ferroSketchPdf(model,rotation,brief,files,find('.sketch-brand'),{rows:summaryRows,hints:hints.map(h=>ferroChecks.levels[h.level]+': '+h.text)});
     return {blob,name:'Ferro-byggskisse-'+model.length+'x'+model.width+'.pdf'};
   }
   downloadButton.onclick=async()=>{
@@ -1792,7 +1836,7 @@ ferroSketchLink.whenReady(linked => {
   function sketchMessage(extra={}) {
     const f=sendForm.elements;
     return ferroInquiry.buildMessage({name:f.contactName.value,email:f.contactEmail.value,phone:f.contactPhone.value,company:f.contactCompany.value,
-      place:f.contactPlace.value,comment:state.comment,buildingType:state.purpose,size:fmt.format(state.length)+'×'+fmt.format(state.width)+' m',
+      place:f.contactPlace.value,comment:state.comment,buildingType:state.purpose,size:bodies.length>1?fmt.format(newArea())+' m²'+(bodies.some(b=>b.existing)?' · tilbygg til eksisterende bygg':' · '+bodies.length+' bygningsdeler'):fmt.format(state.length)+'×'+fmt.format(state.width)+' m',
       summary:summary({withComment:false}),hints:hints.map(h=>ferroChecks.levels[h.level]+': '+h.text),files:inquiryDrawings.names(),test:window.ferroInquiryTest===true,...extra});
   }
   // A link to this sketch for the e-mail; '' when it does not fit or cannot be made.
