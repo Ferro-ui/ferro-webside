@@ -1,0 +1,153 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import vm from 'node:vm'
+import {read} from './helpers.mjs'
+
+const files = ['js/openings.js', 'js/zone-plan.js', 'js/room-plan.js', 'js/sketch-massing.js', 'js/sketch-stairs.js', 'js/sketch-checks.js', 'js/sketch-link.js']
+const ctx = {TextEncoder, TextDecoder, CompressionStream, DecompressionStream, Response, Blob, btoa, atob, URL, URLSearchParams}
+vm.runInNewContext(files.map(read).join('\n;\n') + ';this.rooms=ferroRooms;this.zones=ferroZones;this.stairs=ferroStairs;this.checks=ferroChecks;this.link=ferroSketchLink', ctx)
+const {rooms, zones, stairs, checks, link} = ctx
+const plain = v => JSON.parse(JSON.stringify(v))
+const hall = (extra = {}) => ({length: 20, width: 10, height: 4, roof: 'gable', rooms: [], ...extra})
+const room = (id, x, y, w, d, extra = {}) => ({id, level: 'ground', x, y, w, d, name: '', use: 'Kontor', ...extra})
+const box = r => [r.x, r.y, r.w, r.d]
+
+test('a room moves on the 0.1 m grid and is drawn to walls, other rooms and the centre line within 0.3 m', () => {
+  const m = hall({rooms: [room(1, 5, 5, 4, 3), room(2, 12, 0, 3, 3)]})
+  assert.deepEqual(plain(rooms.move(m, m.rooms, 1, {x: 5.43, y: 5.04})), {x: 5.4, y: 5, blocked: false})
+  assert.equal(rooms.move(m, m.rooms, 1, {x: .25, y: 5}).x, 0, 'to the front gable')
+  assert.equal(rooms.move(m, m.rooms, 1, {x: 5, y: 2.8}).y, 3, 'its top edge to the other room’s bottom edge (y 3)')
+  assert.equal(rooms.move(m, m.rooms, 1, {x: 8.2, y: 6}).x, 8, 'its centre to the centre line (x 10)')
+  assert.equal(rooms.move(m, m.rooms, 1, {x: 99, y: 99}).x, 16, 'stays inside the part')
+})
+
+test('a room stops at the last free place before another room and says it was blocked', () => {
+  const m = hall({rooms: [room(1, 0, 0, 4, 3), room(2, 10, 0, 3, 3)]})
+  const r = plain(rooms.move(m, m.rooms, 1, {x: 9, y: 0}))
+  assert.deepEqual(r, {x: 6, y: 0, blocked: true})
+  // Rooms on another level do not block.
+  m.rooms[1].level = 'second'
+  assert.deepEqual(plain(rooms.move(m, m.rooms, 1, {x: 9, y: 0})), {x: 9, y: 0, blocked: false})
+})
+
+test('a room slides along a neighbour instead of sticking to it', () => {
+  const m = hall({rooms: [room(1, 0, 0, 4, 3), room(2, 4, 0, 3, 3)]})
+  const r = plain(rooms.move(m, m.rooms, 1, {x: 6, y: 5}))
+  assert.deepEqual(r, {x: 6, y: 5, blocked: false})
+})
+
+test('edges and corners resize with a minimum of 1 × 1 m, inside the part and clear of other rooms', () => {
+  const m = hall({rooms: [room(1, 2, 2, 4, 3), room(2, 10, 0, 3, 10)]})
+  assert.deepEqual(box(rooms.resize(m, m.rooms, 1, {x1: 7.23})), [2, 2, 5.2, 3])
+  assert.deepEqual(box(rooms.resize(m, m.rooms, 1, {x1: 15})), [2, 2, 8, 3], 'stops at the other room')
+  assert.ok(rooms.resize(m, m.rooms, 1, {x1: 15}).blocked)
+  assert.deepEqual(box(rooms.resize(m, m.rooms, 1, {x0: 5.9})), [5, 2, 1, 3], 'not narrower than 1 m')
+  assert.deepEqual(box(rooms.resize(m, m.rooms, 1, {x0: -3, y0: -3})), [0, 0, 6, 5], 'a corner pulled past the walls stops at them')
+})
+
+test('a new room finds a free place near where the visitor worked, a corner at first', () => {
+  const m = hall({rooms: [room(1, 0, 0, 4, 3)]})
+  assert.deepEqual(plain(rooms.freeSpot(m, [], 'ground', 4, 3)), {x: 0, y: 0, w: 4, d: 3})
+  assert.deepEqual(plain(rooms.freeSpot(m, m.rooms, 'ground', 4, 3)), {x: 0, y: 3, w: 4, d: 3}, 'the nearest free place to the corner')
+  assert.deepEqual(plain(rooms.freeSpot(m, m.rooms, 'ground', 4, 3, [20, 10])), {x: 16, y: 7, w: 4, d: 3})
+  assert.deepEqual(plain(rooms.freeSpot(m, m.rooms, 'second', 4, 3)), {x: 0, y: 0, w: 4, d: 3}, 'another level is free')
+  const full = hall({length: 4, width: 3, rooms: [room(1, 0, 0, 4, 3)]})
+  assert.equal(rooms.freeSpot(full, full.rooms, 'ground', 4, 3), null)
+})
+
+test('the open hall is the floor no room covers, and its label goes in the biggest free stretch', () => {
+  const m = hall({rooms: [room(1, 0, 0, 20, 4), room(2, 0, 4, 5, 6), room(3, 2, 2, 1, 1, {level: 'deck'})]})
+  assert.equal(rooms.hall(m), 200 - 80 - 30)
+  assert.deepEqual(plain(rooms.largestFree(m, m.rooms)), {x: 5, y: 4, w: 15, d: 6})
+  assert.deepEqual(plain(rooms.largestFree(hall(), [])), {x: 0, y: 0, w: 20, d: 10})
+  assert.deepEqual(plain(rooms.levels(m)), ['ground', 'deck'])
+})
+
+test('a storey needs 2.5 m of wall per storey, a loft a gable roof', () => {
+  assert.ok(!rooms.allowed(hall({height: 4.9}), 'second'))
+  assert.ok(rooms.allowed(hall({height: 5}), 'second'))
+  assert.ok(!rooms.allowed(hall({height: 7}), 'third'))
+  assert.ok(rooms.allowed(hall(), 'deck'))
+  assert.ok(!rooms.allowed(hall({roof: 'flat'}), 'loft'))
+  const two = hall({height: 6, rooms: [room(1, 0, 0, 4, 3, {level: 'second'})]})
+  assert.equal(rooms.floorHeight(two, 'second'), 3)
+  assert.equal(rooms.floorHeight(two, 'deck', {height: 2.4}), 2.4)
+  assert.equal(rooms.roomHeight(two, room(2, 0, 0, 1, 1)), 3, 'a ground room reaches the floor above')
+})
+
+test('rooms from a link are checked: unknown levels go, rooms are kept inside, overlaps on one level go', () => {
+  const kept = plain(rooms.restore([room(1, 18, 0, 4, 3), {level: 'cellar', x: 0, y: 0, w: 1, d: 1}, room(2, 17, 0, 4, 3), room(1, 0, 5, 2, 2, {level: 'deck', use: 'Spa'})], hall()))
+  assert.deepEqual(kept.map(r => [r.id, r.level, r.x, r.use]), [[1, 'ground', 16, 'Kontor'], [2, 'deck', 0, 'Lager']])
+  assert.deepEqual(plain(rooms.restore('x', hall())), [])
+})
+
+test('a part that gets smaller keeps its rooms inside, moved to a free place, or names those that went', () => {
+  const list = [room(1, 0, 0, 4, 3, {name: 'A'}), room(2, 14, 0, 6, 10, {name: 'B'})]
+  const gone = rooms.fitInside(hall({length: 12}), list)
+  assert.deepEqual(plain(list.map(box)), [[0, 0, 4, 3], [6, 0, 6, 10]], 'B moves in from the back gable')
+  assert.deepEqual(plain(gone), [])
+  assert.deepEqual(plain(rooms.fitInside(hall({length: 5}), list)), ['B'])
+})
+
+test('a stair stands at the edge of a mezzanine, on free floor, climbing towards it', () => {
+  const m = hall({rooms: [room(1, 0, 0, 6, 4, {level: 'deck', height: 2})]})
+  const [s] = plain(stairs.place(m))
+  assert.equal(s.to, 1)
+  assert.equal(s.rise, 2)
+  assert.deepEqual([s.x, s.y, s.w, s.d, s.up], [.1, 4, 1, 2.7, 'y-'])
+  // A ground room under that edge pushes the stair along it.
+  m.rooms.push(room(2, 0, 4, 2, 3))
+  const [t] = plain(stairs.place(m))
+  assert.ok(t.x >= 2 && t.y === 4, JSON.stringify(t))
+})
+
+test('rooms side by side on the second storey share one stair', () => {
+  const m = hall({height: 6, rooms: [room(1, 0, 0, 4, 3, {level: 'second'}), room(2, 4, 0, 4, 3, {level: 'second'}), room(3, 0, 7, 3, 3, {level: 'second'})]})
+  assert.equal(stairs.place(m).length, 2)
+})
+
+// Three sketches as the older tool saved them: zones with shares, a row of rooms in a zone, a mezzanine and a loft.
+const oldSplit = {length: 20, width: 10, height: 4, roof: 'gable', stories: 1, purpose: 'Lager',
+  zoneTree: {axis: 'x', first: 0, second: 1}, zones: [{name: 'Lager', share: 60, layouts: {ground: {name: ''}}}, {name: 'Kontor', share: 40}]}
+const oldRow = {length: 24, width: 12, height: 5, roof: 'mono', stories: 1, purpose: 'Verksted', zoneTree: 0,
+  zones: [{name: 'Verksted', share: 100, layouts: {ground: {axis: 'y', ratio: .65, children: [{name: 'Åpent areal'},
+    {axis: 'x', ratio: 1 / 3, children: [{name: 'Kontor 1'}, {axis: 'x', ratio: .5, children: [{name: 'Kontor 2'}, {name: 'WC'}]}]}]}}}]}
+const oldDeck = {length: 20, width: 10, height: 6, roof: 'gable', stories: 1, purpose: 'Produksjon', zoneTree: 0,
+  zones: [{name: 'Produksjon', share: 100, mezzanine: true, deckLength: 50, depth: 40, deckX: 10, deckY: 0,
+    loft: true, loftWidth: 50, loftLength: 100, loftInsulation: 'Isolert',
+    layouts: {ground: {name: ''}, deck: {axis: 'x', ratio: .5, children: [{name: 'Arkiv'}, {name: ''}]}, loft: {name: 'Loftlager'}}}]}
+const convert = old => plain(rooms.restore(zones.toRooms(old), old))
+const rect = r => [r.level, r.x, r.y, r.w, r.d, r.name, r.use]
+
+test('an old zone split opens with the second zone as a room and the first as the open hall', () => {
+  const list = convert(oldSplit)
+  assert.deepEqual(list.map(rect), [['ground', 12, 0, 8, 10, '', 'Kontor']])
+  assert.equal(rooms.hall({...oldSplit, rooms: list}), 120)
+})
+
+test('an old row of rooms along Langside A opens as three rooms at their places, the rest is the open hall', () => {
+  const list = convert(oldRow)
+  assert.deepEqual(list.map(rect), [['ground', 0, 7.8, 8, 4.2, 'Kontor 1', 'Verksted'], ['ground', 8, 7.8, 8, 4.2, 'Kontor 2', 'Verksted'], ['ground', 16, 7.8, 8, 4.2, 'WC', 'Verksted']])
+  assert.equal(rooms.hall({...oldRow, rooms: list}), 187.2)
+})
+
+test('an old mezzanine and loft open as platforms at their places, with the deck height and insulation they had', () => {
+  const list = convert(oldDeck)
+  assert.deepEqual(list.map(rect), [['deck', 2, 0, 5, 4, 'Arkiv', 'Produksjon'], ['deck', 7, 0, 5, 4, '', 'Produksjon'], ['loft', 0, 2.5, 20, 5, 'Loftlager', 'Produksjon']])
+  assert.deepEqual(list.map(r => r.height ?? r.insulation), [3, 3, 'Isolert'])
+  const o = checks.overview({...oldDeck, rooms: list, openings: [], parts: {}})
+  assert.equal(o.floorArea, 200 + 40 + 100)
+})
+
+test('an old sketch with two storeys keeps the upper floor as rooms on 2. etasje', () => {
+  const list = convert({...oldSplit, height: 6, stories: 2})
+  assert.deepEqual(list.filter(r => r.level === 'second').map(rect), [['second', 0, 0, 12, 10, '', 'Lager'], ['second', 12, 0, 8, 10, '', 'Kontor']])
+})
+
+test('rooms go round a link and come back the same, without the old zone fields', async () => {
+  const sketch = {...oldSplit, rooms: convert(oldDeck)}
+  delete sketch.zones; delete sketch.zoneTree; delete sketch.stories
+  const back = plain(await link.decode(await link.encode(sketch)))
+  assert.deepEqual(back.rooms, sketch.rooms)
+  assert.ok(!('zones' in back))
+})

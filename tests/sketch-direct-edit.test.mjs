@@ -4,7 +4,7 @@ import vm from 'node:vm'
 import {read} from './helpers.mjs'
 
 // Pure helpers behind editing on the model: placing, dragging and pinning openings, resizing and removing rooms.
-const files = ['js/openings.js', 'js/zone-plan.js', 'js/room-plan.js', 'js/sketch-massing.js', 'js/sketch-checks.js']
+const files = ['js/openings.js', 'js/zone-plan.js', 'js/room-plan.js', 'js/sketch-massing.js', 'js/sketch-stairs.js', 'js/sketch-checks.js']
 const ctx = {}
 vm.runInNewContext(files.map(read).join('\n;\n') + ';this.openings=ferroOpenings;this.rooms=ferroRooms;this.checks=ferroChecks', ctx)
 const {openings, rooms, checks} = ctx
@@ -105,29 +105,8 @@ test('a window whose sill pushes it through the eaves is flagged at the sill', (
 })
 
 function hallWithZone(m) {
-  const leaf = rooms.leaf()
-  return {...m, stories: 1, parts: {}, zoneTree: 0, zones: [{name: 'Lager', share: 100, loft: false, mezzanine: false, loftWidth: 50, loftLength: 100,
-    depth: 50, deckLength: 100, deckX: 0, deckY: 0, layouts: {ground: leaf, deck: leaf, second: leaf, third: leaf, loft: leaf}}]}
+  return {...m, parts: {}, rooms: []}
 }
-
-test('resize moves the nearest wall across the axis', () => {
-  const tree = rooms.split('x', .5, rooms.split('y', .5, rooms.leaf('A'), rooms.leaf('B')), rooms.leaf('C'))
-  assert.ok(rooms.resize(tree, '01', 'x', 1.2)) // A/B column from 50 % to 60 % of the length
-  assert.equal(tree.ratio, .6)
-  assert.ok(rooms.resize(tree, '1', 'x', .5)) // C from 40 % to 20 %
-  assert.equal(tree.ratio, .8)
-  assert.ok(rooms.resize(tree, '00', 'y', 1.5))
-  assert.equal(tree.children[0].ratio, .75)
-  assert.ok(!rooms.resize(tree, '1', 'y', 2), 'C spans the whole width')
-  assert.deepEqual(plain(rooms.size(tree, '00', 10, 8)), {w: 8, h: 6})
-})
-
-test('merge gives the space to the neighbour and returns its path', () => {
-  const zone = {layouts: {ground: rooms.split('x', .3, rooms.leaf('Kontor'), rooms.split('y', .5, rooms.leaf('WC'), rooms.leaf('Lager')))}}
-  assert.equal(rooms.merge(zone, 'ground', '10'), '1')
-  assert.deepEqual(plain(zone.layouts.ground.children[1]), {name: 'Lager'})
-  assert.equal(rooms.merge(zone, 'ground', ''), null)
-})
 
 test('moveTo keeps a hand-placed opening on a 0.1 m grid, 0.3 m from the corners and clear of its neighbours', () => {
   // A 10 m long wall with a door at 2–3 m and a window at 6–7.2 m.

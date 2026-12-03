@@ -189,7 +189,7 @@
                   <button type="button" data-cancel-dimension aria-label="Avbryt">×</button>
                 </div>
                 <div class="model-add" data-add-tools><button type="button" class="model-add-toggle" data-add-toggle aria-expanded="false" aria-controls="sketch-add-menu" aria-label="Legg til">+</button>
-                  <div class="add-menu" id="sketch-add-menu" data-add-menu role="group" aria-label="Legg til på modellen" hidden><button type="button" data-place-type="window">Vindu</button><button type="button" data-place-type="door">Dør</button><button type="button" data-place-type="gate">Port</button><button type="button" data-add-inside="zone">Rom/sone</button><button type="button" data-add-inside="deck">Mesanin</button><button type="button" data-add-inside="loft">Loft</button><button type="button" data-add-body>Tilbygg</button><button type="button" data-add-part="terrace">Terrasse/balkong</button></div></div>
+                  <div class="add-menu" id="sketch-add-menu" data-add-menu role="group" aria-label="Legg til på modellen" hidden><button type="button" data-place-type="window">Vindu</button><button type="button" data-place-type="door">Dør</button><button type="button" data-place-type="gate">Port</button><button type="button" data-add-inside="room">Rom</button><button type="button" data-add-inside="deck">Mesanin</button><button type="button" data-add-inside="loft">Loft</button><button type="button" data-add-body>Tilbygg</button><button type="button" data-add-part="terrace">Terrasse/balkong</button></div></div>
                 <div class="model-levels" data-model-levels role="group" aria-label="Vis etasjer" hidden></div>
                 <p class="placing-note" data-placing-note role="status" hidden></p>
                 <input class="room-rename" data-room-rename aria-label="Nytt romnavn" maxlength="40" list="ferro-room-types" hidden>
@@ -250,31 +250,21 @@
                     <div class="inspect-actions"><button type="button" data-op-duplicate>Dupliser</button></div>
                   </div>
                   <div data-inspect="room" hidden>
-                    <label class="sketch-field">Romnavn<input name="roomName" list="ferro-room-types" maxlength="40"></label>
+                    <label class="sketch-field">Navn<input name="roomName" list="ferro-room-types" maxlength="40"></label>
                     <div class="inspect-grid">
-                      <label class="sketch-field">Bruk av sonen<select name="roomUse"></select></label>
-                      <p class="sketch-field">Nivå<output data-room-floor></output></p>
-                      <label class="sketch-field">Lengde (m)<input name="roomW" type="number" min="0.5" max="200" step="0.1" required></label>
-                      <label class="sketch-field">Bredde (m)<input name="roomD" type="number" min="0.5" max="200" step="0.1" required></label>
+                      <label class="sketch-field">Bruk<select name="roomUse"></select></label>
+                      <label class="sketch-field">Etasje<select name="roomLevel"></select></label>
+                      <label class="sketch-field">Bredde (m)<input name="roomW" type="number" min="1" max="200" step="0.1" required></label>
+                      <label class="sketch-field">Dybde (m)<input name="roomD" type="number" min="1" max="200" step="0.1" required></label>
                     </div>
-                    <p class="inspector-note"><output data-room-size></output></p>
-                    <label class="sketch-field" data-zone-share>Sonens andel av bygget <output></output><input name="zoneShare" type="range" min="5" max="95" step="1"></label>
-                    <div data-deck-position hidden>
-                      <label class="sketch-field" data-depth>Mesanindybde <output></output><input type="range" name="deckDepth" min="10" max="100" step="1"></label>
-                      <label class="sketch-field">Mesaninlengde <output data-deck-length></output><input type="range" name="deckLength" min="10" max="100"></label>
-                      <label class="sketch-field">Fra starten av sonen <output data-deck-x></output><input type="range" name="deckX" min="0" max="90"></label>
-                      <label class="sketch-field">Fra langside B <output data-deck-y></output><input type="range" name="deckY" min="0" max="90"></label>
-                    </div>
-                    <div data-loft-size hidden>
-                      <label class="sketch-field">Bredde under mønet <output data-loft-width></output><input name="loftWidth" type="range" min="10" max="95" step="1"></label>
-                      <label class="sketch-field">Lengde langs mønet <output data-loft-length></output><input name="loftLength" type="range" min="10" max="100" step="1"></label>
-                      <label class="sketch-field">Isolering av loftrom<select name="loftInsulation"><option>Avklares</option><option>Isolert</option><option>Uisolert</option></select></label>
-                    </div>
-                    <label class="sketch-field">Etasjer i bygget<select name="stories"><option value="1">1 etasje</option><option value="2">2 etasjer</option><option value="3">3 etasjer</option></select></label>
-                    <div class="inspect-actions"><button type="button" data-split="x">Del på langs <span aria-hidden="true">↔</span></button><button type="button" data-split="y">Del på tvers <span aria-hidden="true">↕</span></button></div>
-                    <details class="wall-row-tool"><summary>Sett inn rom på rekke</summary><div class="sketch-pair"><label class="sketch-field">Legg rom langs<select name="rowWall"><option value="sideA">Langside A</option><option value="sideB">Langside B</option><option value="front">Fremre gavlside</option><option value="back">Bakre gavlside</option></select></label>
-                      <label class="sketch-field">Antall rom<select name="rowCount"><option>2</option><option selected>3</option><option>4</option><option>5</option><option>6</option></select></label></div>
-                      <button type="button" data-row>Sett inn rom på rekke</button></details>
+                    <div class="sketch-field nudge-field"><label for="sketch-room-x">Fra venstre vegg (m)</label>
+                      <div class="nudge"><button type="button" data-room-nudge="x" data-by="-0.1" aria-label="Flytt 0,1 m mot venstre">−</button><input id="sketch-room-x" name="roomX" type="number" min="0" max="200" step="0.1" required><button type="button" data-room-nudge="x" data-by="0.1" aria-label="Flytt 0,1 m mot høyre">+</button></div></div>
+                    <div class="sketch-field nudge-field"><label for="sketch-room-y">Fra bakre vegg (m)</label>
+                      <div class="nudge"><button type="button" data-room-nudge="y" data-by="-0.1" aria-label="Flytt 0,1 m mot bakre vegg">−</button><input id="sketch-room-y" name="roomY" type="number" min="0" max="200" step="0.1" required><button type="button" data-room-nudge="y" data-by="0.1" aria-label="Flytt 0,1 m bort fra bakre vegg">+</button></div></div>
+                    <label class="sketch-field" data-room-height><span data-room-height-label>Romhøyde (m)</span><input name="roomH" type="number" min="0.5" max="30" step="0.1"></label>
+                    <label class="sketch-field" data-loft-insulation hidden>Isolering av loftet<select name="loftInsulation"><option>Avklares</option><option>Isolert</option><option>Uisolert</option></select></label>
+                    <p class="inspector-note" data-room-note></p>
+                    <div class="inspect-actions"><button type="button" data-room-duplicate>Dupliser</button></div>
                   </div>
                   <div class="inspect-delete" data-inspect="opening" hidden><button type="button" class="danger" data-op-delete>Slett</button></div>
                   <div class="inspect-delete" data-inspect="room" hidden><button type="button" class="danger" data-room-delete>Slett</button></div>

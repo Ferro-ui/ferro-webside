@@ -4,17 +4,16 @@ import vm from 'node:vm'
 import {read} from './helpers.mjs'
 
 // The browser scripts declare globals; run them together in one context.
-const files = ['js/openings.js', 'js/zone-plan.js', 'js/room-plan.js', 'js/sketch-massing.js', 'js/sketch-checks.js']
+const files = ['js/openings.js', 'js/zone-plan.js', 'js/room-plan.js', 'js/sketch-massing.js', 'js/sketch-stairs.js', 'js/sketch-checks.js']
 const ctx = {}
 vm.runInNewContext(files.map(read).join('\n;\n') + ';this.checks=ferroChecks;this.rooms=ferroRooms', ctx)
 const {checks, rooms} = ctx
 // Values from the vm context have their own Array prototype; compare plain copies.
 const plain = v => JSON.parse(JSON.stringify(v))
 
-const zone = (name, share, ground = rooms.leaf()) => ({name, share, loft: false, mezzanine: false, loftWidth: 50, loftLength: 100,
-  depth: 50, deckLength: 100, deckX: 0, deckY: 0, layouts: {ground, deck: rooms.leaf(), second: rooms.leaf(), third: rooms.leaf(), loft: rooms.leaf()}})
+const room = (id, level, x, y, w, d, extra = {}) => ({id, level, x, y, w, d, name: '', use: 'Kontor', ...extra})
 function sketch(extra = {}) {
-  return {length: 10, width: 8, height: 4, stories: 1, roof: 'gable', parts: {}, zoneTree: 0, zones: [zone('Lager', 100)],
+  return {length: 10, width: 8, height: 4, roof: 'gable', parts: {}, rooms: [], purpose: 'Lager',
     openings: [{type: 'door', count: 1, width: 1, height: 2.1, wall: 'sideA'}], ...extra}
 }
 const ids = model => plain(checks.run(model).map(h => h.id))
@@ -91,16 +90,27 @@ test('gate on a wall shorter than gate + 1 m is a tip', () => {
 })
 
 test('rooms under 6 m² are tips that point at the room', () => {
-  const ground = rooms.split('x', .05, rooms.leaf('WC'), rooms.leaf('Lager'))
-  const h = checks.run(sketch({zones: [zone('Lager', 100, ground)]})).find(h => h.id.startsWith('small-'))
+  const h = checks.run(sketch({rooms: [room(3, 'ground', 0, 0, 2, 2, {name: 'WC', use: 'Annet'})]})).find(h => h.id.startsWith('small-'))
   assert.equal(h.level, 'tips')
   assert.match(h.text, /^WC er bare 4 m²/)
-  assert.deepEqual({...h.target}, {tab: 'zones', zone: 0, level: 'ground', path: '0'})
+  assert.deepEqual({...h.target}, {tab: 'rooms', room: 3})
 })
 
-test('zone shares that do not sum to 100 % are important', () => {
-  const model = sketch({zoneTree: {axis: 'x', first: 0, second: 1}, zones: [zone('Lager', 60), zone('Kontor', 30)]})
-  assert.equal(hint(model, 'shares').level, 'viktig')
+test('a second storey needs 5 m of wall: lower walls are important, and the tip points at the room', () => {
+  const low = sketch({rooms: [room(1, 'second', 0, 0, 4, 3)]})
+  const h = hint(low, 'storey-second')
+  assert.equal(h.level, 'viktig')
+  assert.match(h.text, /2\. etasje trenger minst 5 m vegghøyde\. Veggene er 4 m/)
+  assert.deepEqual({...h.target}, {tab: 'rooms', room: 1})
+  assert.ok(!ids(sketch({height: 5, rooms: [room(1, 'second', 0, 0, 4, 3)]})).includes('storey-second'))
+})
+
+test('a loft without a gable roof, a low mezzanine and a stair without a place are named', () => {
+  assert.equal(hint(sketch({roof: 'flat', rooms: [room(1, 'loft', 0, 2, 10, 4)]}), 'loft-roof').target.tab, 'roof')
+  assert.match(hint(sketch({rooms: [room(1, 'deck', 0, 0, 4, 3, {height: 1.6})]}), 'deck-low-1').text, /Under mesanin blir det bare 1,6 m/)
+  // A platform that fills the hall leaves no floor for a stair beside it.
+  assert.match(hint(sketch({rooms: [room(1, 'deck', 0, 0, 10, 8, {height: 2})]}), 'stair-1').text, /ikke plass til trapp/)
+  assert.ok(!ids(sketch({rooms: [room(1, 'deck', 0, 0, 5, 3, {height: 2.2})]})).some(id => id.startsWith('stair-')))
 })
 
 test('important hints come before tips', () => {
@@ -108,21 +118,31 @@ test('important hints come before tips', () => {
   assert.deepEqual(plain(checks.run(model).map(h => h.level)), ['viktig', 'tips'])
 })
 
-test('overview counts openings and sums areas per zone, level and room', () => {
-  const ground = rooms.split('y', .25, rooms.leaf('Kontor'), rooms.leaf())
-  const z = {...zone('Verksted', 100, ground), mezzanine: true}
-  const model = sketch({zones: [z], parts: {sideA: {type: 'wing', share: .5, position: 0, depth: 4, height: 3}},
+test('overview counts openings and sums areas per level, room and open hall', () => {
+  const model = sketch({purpose: 'Verksted', rooms: [room(1, 'ground', 0, 0, 10, 2, {name: 'Kontor'}), room(2, 'deck', 0, 2, 10, 4, {height: 2})],
+    parts: {sideA: {type: 'wing', share: .5, position: 0, depth: 4, height: 3}},
     openings: [{type: 'window', count: 3, width: 1, height: 1, wall: 'sideA'}, {type: 'gate', count: 1, width: 4, height: 3, wall: 'front'}]})
   const o = checks.overview(model)
   assert.deepEqual({...o.counts}, {window: 3, door: 0, gate: 1})
   assert.equal(o.footprint, 80)
   assert.equal(o.enclosed, 100) // 80 + wing 5 × 4
   assert.equal(o.floorArea, 140) // + mezzanine 10 × 4
-  assert.deepEqual(plain(o.zones[0].levels.map(l => [l.level, l.area])), [['ground', 80], ['deck', 40]])
-  assert.deepEqual(plain(o.zones[0].levels[0].rooms.map(r => [r.name, r.area])), [['Kontor', 20], ['Verksted', 60]])
+  assert.deepEqual(plain(o.levels.map(l => [l.level, l.area])), [['ground', 80], ['deck', 40]])
+  assert.deepEqual(plain(o.levels[0].rooms.map(r => [r.name, r.area])), [['Kontor', 20]])
+  assert.deepEqual(plain(o.hall), {name: 'Verksted', area: 60})
   const rows = checks.rows(o).map(r => r.label + ' ' + r.value)
   assert.ok(rows.includes('Mål (L × B × H) 10 × 8 × 4 m'))
+  assert.ok(rows.includes('Samlet gulvareal 140 m²'))
+  assert.ok(rows.includes('1. etasje 80 m²'))
+  assert.ok(rows.includes('Åpen hall · Verksted 60 m²'))
+  assert.ok(rows.includes('Kontor 20 m²'))
   assert.ok(rows.includes('Sidefløy · Langside A 20 m²'))
   assert.ok(rows.includes('Mesanin 40 m²'))
   assert.ok(rows.includes('Vinduer 3'))
+})
+
+test('a hall without rooms is one open hall in the summary', () => {
+  const rows = checks.rows(checks.overview(sketch())).map(r => r.label + ' ' + r.value)
+  assert.ok(rows.includes('Åpen hall · Lager 80 m²'))
+  assert.ok(!rows.some(r => r.startsWith('1. etasje')))
 })

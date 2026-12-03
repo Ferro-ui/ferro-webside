@@ -146,8 +146,9 @@ async function ferroSketchPdf(model,angle,brief,files,brand,review={rows:[],hint
     {view:'volume',title:'Oppsummering',layer:'shell',summary:true,measurements:false},
     {view:'volume',title:'Tegningsvisning',layer:'drawing'},
     ...[['open','Åpen modell']].map(([layer,title])=>({view:'volume',title,layer})),
-    ...Object.entries(ferroRooms.titles).filter(([level])=>[model,...(model.bodies || []).filter(b=>b.zones)].some(m=>m.zones.some(z=>ferroRooms.levels(z,m).includes(level))))
-      .map(([level,name])=>({view:'plan',title:'Plan · '+name,level})),
+    // One plan per level that has rooms in any new part; 1. etasje always.
+    ...ferroRooms.order.filter(level=>[model,...(model.bodies || [])].some(m=>!m.existing && ferroRooms.levels(m,m.rooms || []).includes(level)))
+      .map(level=>({view:'plan',title:'Plan · '+ferroRooms.titles[level],level})),
     ...Object.entries(ferroOpenings.walls).map(([elevationWall,name])=>({view:'facade',title:'Fasade · '+name,elevationWall}))
   ];
   const drawing=canvas(1800,1100);

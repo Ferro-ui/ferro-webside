@@ -28,7 +28,7 @@ test('step 2 has one toolbar: the view switch, the steel frame and the measureme
 test('the + menu adds everything the old panel could add, and a whole building part as «Tilbygg»', () => {
   const menu = region(html, /<div class="add-menu"[\s\S]*?<\/div>/)
   const items = [...menu.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map(m => m[1])
-  assert.deepEqual(items, ['Vindu', 'Dør', 'Port', 'Rom/sone', 'Mesanin', 'Loft', 'Tilbygg', 'Terrasse/balkong'])
+  assert.deepEqual(items, ['Vindu', 'Dør', 'Port', 'Rom', 'Mesanin', 'Loft', 'Tilbygg', 'Terrasse/balkong'])
   assert.doesNotMatch(html, /Sidefløy/)
 })
 
@@ -151,4 +151,13 @@ test('everything that can be added has a «Slett» at the bottom of its popover,
 
 test('the plan has no tools for drawing and labelling figures, and the page does not load them', () => {
   for (const gone of ['data-figure-tools', 'Tegn og merk figurer', 'name="figureName"', 'sketch-figures.js']) assert.ok(!html.includes(gone), gone)
+})
+
+test('a room has its name, use, storey, size and place in the popover, and no zone controls are left', () => {
+  const room = region(html, /<div data-inspect="room" hidden>[\s\S]*?<div class="inspect-delete"/)
+  for (const name of ['roomName', 'roomUse', 'roomLevel', 'roomW', 'roomD', 'roomX', 'roomY', 'roomH']) assert.match(room, new RegExp(`name="${name}"`), name)
+  for (const label of ['Navn', 'Bruk', 'Etasje', 'Bredde (m)', 'Dybde (m)', 'Fra venstre vegg (m)', 'Fra bakre vegg (m)']) assert.ok(room.includes(label), label)
+  for (const what of ['x', 'y']) assert.deepEqual([...room.matchAll(new RegExp(`data-room-nudge="${what}" data-by="([-0-9.]+)"`, 'g'))].map(m => m[1]), ['-0.1', '0.1'], what)
+  assert.match(room, /data-room-duplicate>Dupliser</)
+  for (const gone of ['zoneShare', 'Sonens andel', 'Etasjer i bygget', 'name="stories"', 'data-split', 'data-row', 'rowWall', 'deckDepth', 'loftWidth', 'sone']) assert.ok(!html.includes(gone), gone)
 })

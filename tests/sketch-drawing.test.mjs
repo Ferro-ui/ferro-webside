@@ -20,14 +20,9 @@ const ctx = {document}
 vm.runInNewContext(files.map(read).join('\n;\n') + ';this.draw=drawFerroSketch;this.zones=ferroZones;this.rooms=ferroRooms;this.openings=ferroOpenings', ctx)
 
 function model(extra = {}) {
-  const m = {length: 20, width: 12, height: 5, roof: 'gable', wall: 'horizontal', cover: 'membrane', stories: 1, parts: {},
+  const m = {length: 20, width: 12, height: 5, roof: 'gable', wall: 'horizontal', cover: 'membrane', parts: {}, purpose: 'Lager',
     openings: [{type: 'door', count: 1, width: 1, height: 2.1, wall: 'sideA', x: 3}, {type: 'gate', count: 1, width: 4, height: 4, wall: 'front', x: 4}],
-    zones: [{name: 'Lager', share: 100, color: '#7ab0cb'}], layer: 'shell', level: 'ground', tilt: .49, section: 'all', roomPath: '', selected: 0, ...extra}
-  m.zones = m.zones.map(z => ({...z, layouts: {ground: ctx.rooms.fromLegacy(), deck: ctx.rooms.fromLegacy(), second: ctx.rooms.fromLegacy(), third: ctx.rooms.fromLegacy(), loft: ctx.rooms.fromLegacy()},
-    deckLength: 100, depth: 50, deckX: 0, deckY: 0, loftWidth: 50, loftLength: 100, stair: null}))
-  m.zoneTree = ctx.zones.restore(undefined, m.zones.length)
-  m.zoneGeometry = ctx.zones.layout(m.zoneTree, m.zones, m.length, m.width)
-  m.zoneGeometry.loftRuns = ctx.rooms.loftRuns(m)
+    rooms: [], layer: 'shell', level: 'ground', tilt: .49, section: 'all', ...extra}
   m.placed = ctx.openings.layout(m).placed
   return m
 }
@@ -68,8 +63,5 @@ test('an older sketch with hand-drawn figures still draws, and the figures are l
     assert.ok(!withFigures.some(n => n.textContent === 'Pakkelinje' || n.dataset.figureId), view)
     assert.equal(withFigures.length, plain.length, view)
   }
-  // Zones from an older sketch carry their own figures too.
-  const nodes = render('plan', {zones: [{name: 'Lager', share: 100, color: '#7ab0cb', figures: old}]})
-  assert.ok(!nodes.some(n => n.textContent === 'Pakkelinje'))
   assert.doesNotMatch(read('js/sketch.js') + read('js/sketch-drawing.js') + read('js/sketch-pdf.js'), /ferroFigures|figureDraft/)
 })

@@ -3,45 +3,37 @@
 const ferroChecks=(()=>{
   const fmt=new Intl.NumberFormat('nb-NO',{maximumFractionDigits:2});
   const corner=.3, minRoom=6, gateMargin=1, eps=1e-8;
-  const m=n=>fmt.format(n)+' m', m2=n=>fmt.format(n)+' m²';
+  const m=n=>fmt.format(n)+' m', m2=n=>fmt.format(n)+' m²', low=t=>t.charAt(0).toLowerCase()+t.slice(1);
   const span=(model,wall)=>wall.startsWith('side')?model.length:model.width;
-  function geometry(model) {
-    if(model.zoneGeometry?.loftRuns) return model.zoneGeometry;
-    const g=ferroZones.layout(model.zoneTree,model.zones,model.length,model.width);
-    g.loftRuns=ferroRooms.loftRuns(model);
-    return g;
-  }
-  // Areas per zone, level and room, using the same geometry as the plan drawing.
+  // Areas per level and room. Rooms on a loft only count under a gable roof, as only there they are drawn.
   function overview(model) {
-    const zoneGeometry=geometry(model), full={...model,zoneGeometry};
-    const zones=model.zones.map((z,index)=>{
-      const levels=ferroRooms.levels(z,model).map(level=>{
-        const s=ferroRooms.surface(full,index,level), area=s.w*s.h;
-        const rooms=ferroRooms.cells(z.layouts[level]).map(cell=>({name:cell.node.name?.trim() || z.name,named:!!cell.node.name?.trim(),path:cell.path,area:area*cell.w*cell.h}));
-        return {level,title:ferroRooms.titles[level],area,rooms};
-      });
-      return {index,name:z.layouts.ground.name?.trim() || z.name,share:z.share,area:model.length*model.width*z.share/100,levels};
+    const rooms=(model.rooms || []).filter(r=>r.level!=='loft' || model.roof==='gable'), footprint=model.length*model.width;
+    const levels=ferroRooms.levels(model,rooms).map(level=>{
+      const items=rooms.filter(r=>r.level===level).map(r=>({id:r.id,name:ferroRooms.label(r),named:!!r.name?.trim(),use:r.use,area:r.w*r.d,w:r.w,d:r.d}));
+      return {level,title:ferroRooms.titles[level],area:level==='ground'?footprint:items.reduce((n,r)=>n+r.area,0),rooms:items};
     });
     const counts={window:0,door:0,gate:0};
     for(const g of model.openings) counts[g.type]+=g.count;
     const parts=ferroMassing.parts(model).map(p=>({type:p.type,label:ferroMassing.types[p.type],side:p.side,wall:ferroOpenings.walls[p.side],area:p.area}));
-    const footprint=model.length*model.width, enclosed=ferroMassing.enclosedArea(model);
-    const extraFloors=zones.reduce((n,z)=>n+z.levels.filter(l=>l.level!=='ground').reduce((a,l)=>a+l.area,0),0);
-    return {length:model.length,width:model.width,height:model.height,footprint,enclosed,floorArea:enclosed+extraFloors,zones,counts,parts};
+    const enclosed=ferroMassing.enclosedArea(model);
+    const extraFloors=levels.filter(l=>l.level!=='ground').reduce((n,l)=>n+l.area,0);
+    return {length:model.length,width:model.width,height:model.height,footprint,enclosed,floorArea:enclosed+extraFloors,
+      hall:{name:model.purpose || 'Lager',area:ferroRooms.hall(model,rooms)},levels,counts,parts};
   }
   // Table rows shared by the page and the PDF: {label, value, depth}.
   function rows(o) {
     const out=[{label:'Mål (L × B × H)',value:[o.length,o.width,o.height].map(n=>fmt.format(n)).join(' × ')+' m',depth:0},
       {label:'Grunnflate',value:m2(o.enclosed),depth:0}];
     if(Math.abs(o.floorArea-o.enclosed)>eps) out.push({label:'Samlet gulvareal',value:m2(o.floorArea),depth:0});
-    o.zones.forEach((z,i)=>{
-      out.push({label:(i+1)+'. '+z.name+(o.zones.length>1?' ('+z.share+' %)':''),value:m2(z.area),depth:0});
-      for(const l of z.levels) {
-        const extra=l.level!=='ground';
-        if(extra) out.push({label:l.title,value:m2(l.area),depth:1});
-        if(l.rooms.length>1 || l.rooms.some(r=>r.named)) for(const r of l.rooms) out.push({label:r.name,value:m2(r.area),depth:extra?2:1});
-      }
-    });
+    const ground=o.levels[0], hall={label:'Åpen hall · '+o.hall.name,value:m2(o.hall.area)};
+    if(ground.rooms.length) {
+      out.push({label:ground.title,value:m2(ground.area),depth:0},{...hall,depth:1});
+      for(const r of ground.rooms) out.push({label:r.name,value:m2(r.area),depth:1});
+    } else out.push({...hall,depth:0});
+    for(const l of o.levels.slice(1)) {
+      out.push({label:l.title,value:m2(l.area),depth:0});
+      if(l.rooms.length>1 || l.rooms.some(r=>r.named)) for(const r of l.rooms) out.push({label:r.name,value:m2(r.area),depth:1});
+    }
     for(const p of o.parts) out.push({label:p.label+' · '+p.wall,value:m2(p.area),depth:0});
     out.push({label:'Vinduer',value:String(o.counts.window),depth:0},{label:'Dører',value:String(o.counts.door),depth:0},{label:'Porter',value:String(o.counts.gate),depth:0});
     return out;
@@ -78,19 +70,33 @@ const ferroChecks=(()=>{
     if(!model.openings.some(g=>g.type==='door')) hints.push({id:'no-door',level:'tips',text:'Bygget har ingen dør. Legg til en dør for inngang og rømning.',target:{tab:'openings',add:'door'}});
     return hints;
   }
-  function zoneChecks(model,o) {
-    const hints=[];
-    const total=model.zones.reduce((n,z)=>n+z.share,0);
-    if(total!==100 || model.zones.some(z=>!(z.share>=5))) hints.push({id:'shares',level:'viktig',text:'Sonene utgjør til sammen '+fmt.format(total)+' % av grunnflaten. Fordelingen må bli 100 %.',target:{tab:'zones',zones:true}});
-    for(const z of o.zones) for(const l of z.levels) for(const r of l.rooms) {
-      if(r.area<minRoom-eps) hints.push({id:'small-'+z.index+'-'+l.level+'-'+r.path,level:'tips',
-        text:r.name+(z.levels.length>1?' ('+l.title.toLowerCase()+')':'')+' er bare '+m2(r.area)+'. Rom under '+m2(minRoom)+' blir trange.',
-        target:{tab:'zones',zone:z.index,level:l.level,path:r.path}});
+  // Rooms: small rooms, storeys the wall height has no room for, a loft without a gable roof, headroom by a mezzanine
+  // and a stair that finds no place at the edge of its platform.
+  function roomChecks(model,o) {
+    const hints=[], rooms=model.rooms || [], name=id=>ferroRooms.label(rooms.find(r=>r.id===id));
+    for(const l of o.levels) for(const r of l.rooms) {
+      if(l.level==='ground' || l.level==='second' || l.level==='third') if(r.area<minRoom-eps) hints.push({id:'small-'+r.id,level:'tips',
+        text:r.name+(o.levels.length>1?' ('+l.title.toLowerCase()+')':'')+' er bare '+m2(r.area)+'. Rom under '+m2(minRoom)+' blir trange.',target:{tab:'rooms',room:r.id}});
     }
+    for(const level of ['second','third']) {
+      const first=rooms.find(r=>r.level===level);
+      if(first && !ferroRooms.allowed(model,level)) hints.push({id:'storey-'+level,level:'viktig',target:{tab:'rooms',room:first.id},
+        text:ferroRooms.titles[level]+' trenger minst '+m(ferroRooms.storeyNeed(level))+' vegghøyde. Veggene er '+m(model.height)+'. Gjør veggene høyere, eller flytt rommene ned.'});
+    }
+    const loft=rooms.find(r=>r.level==='loft');
+    if(loft && model.roof!=='gable') hints.push({id:'loft-roof',level:'tips',target:{tab:'roof'},text:'Loftet vises bare under saltak. Velg saltak, eller slett loftet.'});
+    for(const r of rooms.filter(q=>q.level==='deck')) {
+      const z=ferroRooms.floorHeight(model,'deck',r);
+      if(z>=model.height-eps) hints.push({id:'deck-high-'+r.id,level:'viktig',target:{tab:'rooms',room:r.id},text:ferroRooms.label(r)+' ligger på '+m(z)+', like høyt som veggene. Senk dekket.'});
+      else if(z<2-eps) hints.push({id:'deck-low-'+r.id,level:'tips',target:{tab:'rooms',room:r.id},text:'Under '+low(ferroRooms.label(r))+' blir det bare '+m(z)+' fri høyde. Regn med minst 2 m.'});
+      else if(model.height-z<1.8-eps) hints.push({id:'deck-top-'+r.id,level:'tips',target:{tab:'rooms',room:r.id},text:'Over '+low(ferroRooms.label(r))+' blir det bare '+m(model.height-z)+' opp til raftet.'});
+    }
+    for(const s of ferroStairs.place(model)) if(s.missing) hints.push({id:'stair-'+s.to,level:'tips',target:{tab:'rooms',room:s.to},
+      text:'Det er ikke plass til trapp ved kanten av '+low(name(s.to))+'. Plasseringen av trappen avklares i tilbudsfasen.'});
     return hints;
   }
   function run(model,o=overview(model)) {
-    const hints=[...openingChecks(model),...zoneChecks(model,o)];
+    const hints=[...openingChecks(model),...roomChecks(model,o)];
     return hints.sort((a,b)=>(a.level==='viktig'?0:1)-(b.level==='viktig'?0:1));
   }
   const levels={viktig:'Viktig',tips:'Tips'};
