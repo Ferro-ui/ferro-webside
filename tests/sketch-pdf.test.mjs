@@ -16,7 +16,7 @@ class Node {
 }
 const document = {createElementNS: (ns, tag) => new Node(tag), createDocumentFragment: () => new Node('#fragment')}
 const files = ['js/openings.js', 'js/zone-plan.js', 'js/room-plan.js', 'js/sketch-massing.js', 'js/sketch-frame.js', 'js/sketch-colors.js',
-  'js/sketch-stairs.js', 'js/sketch-bodies.js', 'js/sketch-drawing.js', 'js/sketch-pdf.js']
+  'js/sketch-stairs.js', 'js/sketch-bodies.js', 'js/sketch-checks.js', 'js/sketch-drawing.js', 'js/sketch-pdf.js']
 const ctx = {document}
 vm.runInNewContext(files.map(read).join('\n;\n') + ';this.sheets=ferroSheets;this.shapes=ferroInkShapes;this.draw=drawFerroSketch;this.openings=ferroOpenings;this.bodies=ferroBodies', ctx)
 const {sheets} = ctx
@@ -39,18 +39,25 @@ test('continuation sheets follow their own sheet and continue its series', () =>
 
 test('a plan for 1. etasje always, then one per level with rooms in a new part, in building order', () => {
   const room = (level, extra = {}) => ({id: Math.random(), level, x: 0, y: 0, w: 3, d: 3, name: '', use: 'Kontor', ...extra})
-  const model = {length: 24, width: 15, height: 6, roof: 'gable', rooms: [room('second'), room('ground'), room('deck', {height: 3})],
-    bodies: [{length: 40, width: 20, height: 7, roof: 'gable', existing: true, rooms: [room('third')]}]}
-  assert.deepEqual(plain(sheets.levels(model)), [{level: 'ground', title: '1. etasje'}, {level: 'deck', title: 'Mesanin'}, {level: 'second', title: '2. etasje'}])
+  // As the editor hands it over: every part in bodies, the active part's own fields on the model.
+  const model = {length: 24, width: 15, height: 6, roof: 'gable', rooms: [room('second'), room('ground'), room('deck', {height: 3})], active: 0,
+    bodies: [{id: 1, turn: 0, length: 24, width: 15, height: 6, roof: 'gable'}, {id: 2, turn: 0, length: 40, width: 20, height: 7, roof: 'gable', existing: true, rooms: [room('third')]}]}
+  assert.deepEqual(plain(sheets.levels(model)), [{level: 'ground', title: '1. etasje'}, {level: 'deck', title: 'Mesanin', focus: 0, focusTitle: 'Tilbygg'},
+    {level: 'second', title: '2. etasje', focus: 0, focusTitle: 'Tilbygg'}], 'a level of one part of several is drawn for that part')
   assert.deepEqual(plain(sheets.levels({length: 10, width: 8, height: 4, roof: 'gable', rooms: []})).map(l => l.level), ['ground'])
 })
 
-test('the scale is the finest standard scale the drawing fits at', () => {
+test('the scale is the finest standard scale the drawing fits at, with room kept for its dimensions', () => {
   assert.equal(sheets.scaleFor([10, 8], [300, 240]), 50)
   assert.equal(sheets.scaleFor([24, 15], [300, 240]), 100)
-  assert.equal(sheets.scaleFor([42, 25], [300, 240]), 200)
+  assert.equal(sheets.scaleFor([42, 25], [300, 240]), 150)
   assert.equal(sheets.scaleFor([70, 32], [300, 240]), 250)
-  assert.equal(sheets.scaleFor([5000, 10], [300, 240]), 2000, 'nothing fits: the coarsest')
+  assert.equal(sheets.scaleFor([5000, 10], [300, 240]), 5000, 'nothing fits: the coarsest')
+  // The owner's building, 62 × 71,5 m: 1:300 leaves no room for dimension chains on a 303 × 249 mm field, 1:400 does.
+  assert.equal(sheets.scaleFor([62, 71.5], [303, 249]), 300)
+  assert.equal(sheets.scaleFor([62, 71.5], [303, 249], {l: 6, r: 25, t: 25, b: 25}), 400)
+  assert.equal(sheets.scaleFor([10, 8], [300, 240], {l: 60, r: 60}), 100, 'margins count')
+  assert.ok(sheets.SCALES.includes(300) && sheets.SCALES.includes(400))
 })
 
 test('long tables flow from slot to slot; the last capacity repeats', () => {
@@ -145,4 +152,116 @@ test('the editor is untouched: without ink the 3D model keeps its colours and th
   const all = n => n.children.flatMap(c => [c, ...all(c)])
   assert.ok(all(svg).some(n => n.attrs['fill-opacity'] !== undefined && n.attrs.fill !== 'none'))
   assert.ok(!all(svg).some(n => n.attrs['data-hatch'] !== undefined))
+})
+
+// Dimensions, labels and notes on the sheets -------------------------------------------------------------------------
+// The owner's building: the main part 62 × 31, Del 2 17,5 × 15,5 on Langside A 16,5 m from the left, Del 3 35 × 25 on Langside B.
+const owner = [{x0: 0, y0: 0, x1: 62, y1: 31}, {x0: 16.5, y0: 31, x1: 34, y1: 46.5}, {x0: 27, y0: -25, x1: 62, y1: 0}]
+
+test('the outer edge of a composed building, side by side: each part where it forms the edge', () => {
+  assert.deepEqual(plain(sheets.skyline(owner, 'bottom')).map(s => [s.a, s.b, s.part]), [[0, 16.5, 0], [16.5, 34, 1], [34, 62, 0]])
+  assert.deepEqual(plain(sheets.skyline(owner, 'top')).map(s => [s.a, s.b, s.part]), [[0, 27, 0], [27, 62, 2]])
+  assert.deepEqual(plain(sheets.skyline(owner, 'left')).map(s => [s.a, s.b, s.part]), [[-25, 0, 2], [0, 31, 0], [31, 46.5, 1]])
+  assert.deepEqual(plain(sheets.skyline([{x0: 0, y0: 0, x1: 10, y1: 8}], 'top')).map(s => [s.a, s.b]), [[0, 10]])
+})
+
+test('dimension chains: the steps of each side as the inner tier, the whole as the outer; an equal opposite side is left out', () => {
+  const c = plain(sheets.chains(owner))
+  assert.deepEqual(c.top.cuts, [0, 27, 62])
+  assert.deepEqual(c.bottom.cuts, [0, 16.5, 34, 62])
+  assert.ok(c.top.inner && c.top.total && c.bottom.inner && c.bottom.total, 'Langside A and B differ: both dimensioned')
+  assert.deepEqual(c.right.cuts, [-25, 0, 31, 46.5])
+  assert.equal(c.left, undefined, 'the gables have the same cuts: dimensioned once')
+  const box = plain(sheets.chains([{x0: 0, y0: 0, x1: 24, y1: 15}]))
+  assert.deepEqual(Object.keys(box).sort(), ['right', 'top'])
+  assert.ok(!box.top.inner && box.top.total, 'one straight side: the overall length only')
+})
+
+test('labels set apart: none overlaps, each moves as little as it can, and a row is kept inside its bounds', () => {
+  const items = [{at: 10, size: 6}, {at: 12, size: 6}, {at: 40, size: 4}]
+  const at = sheets.spread(items, 1)
+  assert.ok(at[1] - at[0] >= 7 - 1e-9 && at[2] === 40)
+  assert.ok(Math.abs((at[0] + at[1]) / 2 - 11) < 1e-9, 'the two that clash share the move')
+  const bound = sheets.spread([{at: 1, size: 4}, {at: 2, size: 4}], 0, 0, 100)
+  assert.ok(bound[0] >= 2 - 1e-9 && bound[1] - bound[0] >= 4 - 1e-9)
+  // Figures of a chain: one too wide for its segment goes to a second row; the rest stay in the middle of theirs.
+  const figs = plain(sheets.figures([[0, 40], [40, 43], [43, 90]], [6, 6, 6]))
+  assert.deepEqual(figs.map(f => f.row), [0, 1, 0])
+  assert.equal(figs[0].at, 20)
+})
+
+test('level marks stack in a column at least their height apart, in order', () => {
+  const ys = sheets.stack([100, 101, 140, 99.5], 3, 1)
+  const sorted = [...ys].sort((a, b) => a - b)
+  for (let i = 1; i < sorted.length; i++) assert.ok(sorted[i] - sorted[i - 1] >= 4 - 1e-9)
+  assert.ok(ys[3] < ys[0] && ys[0] < ys[1], 'order kept'); assert.equal(ys[2], 140, 'a free mark stays at its level')
+})
+
+test('panel joints are drawn at their spacing when far enough apart on paper, else thinned or left out', () => {
+  assert.equal(sheets.jointStep(2), 1)
+  assert.equal(sheets.jointStep(1), 2)
+  assert.equal(sheets.jointStep(.5), 4)
+  assert.equal(sheets.jointStep(.3), 0)
+  assert.equal(sheets.jointStep(0), 0)
+})
+
+test('equal openings in the description become one line with their count; others stay as they are', () => {
+  const lines = ['Hovedbygg · 62 × 31 m · 1 922 m²',
+    ...[[53.2, 3], [48, 2.6], [42.3, 4.2]].map(([x, s]) => 'Vindu · 1 stk. · 1,7 × 1,6 m · Langside B · ' + String(x).replace('.', ',') + ' m fra venstre hjørne · brystning ' + String(s).replace('.', ',') + ' m'),
+    'Dør · 1 stk. · 1 × 2,1 m · Bakre gavl · 27,1 m fra venstre hjørne', 'Dør · 1 stk. · 1 × 2,1 m · Bakre gavl · 25,6 m fra venstre hjørne',
+    'Port · 1 stk. · 4 × 4 m · Fremre gavl', 'Del 2 · 17,5 × 15,5 × 6 m', 'Vindu · 2 stk. · 1,7 × 1,6 m · Langside B · brystning 1 m']
+  assert.deepEqual(plain(sheets.groupOpenings(lines)), ['Hovedbygg · 62 × 31 m · 1 922 m²', 'Vindu · 3 stk. · 1,7 × 1,6 m · Langside B · brystning 2,6–4,2 m',
+    'Dør · 2 stk. · 1 × 2,1 m · Bakre gavl', 'Port · 1 stk. · 4 × 4 m · Fremre gavl', 'Del 2 · 17,5 × 15,5 × 6 m', 'Vindu · 2 stk. · 1,7 × 1,6 m · Langside B · brystning 1 m'],
+  'a new part starts its own groups')
+})
+
+test('notes: identical ones once, removed openings in one sentence, and what the editor did is kept off the sheet', () => {
+  const gone = k => 'Tips: ' + k + ' på langside B av del 1 ble fjernet, fordi en annen bygningsdel nå står inntil veggen der.'
+  const stair = 'Tips: Del 2: Det er ikke plass til trapp ved kanten av mesanin.'
+  const notes = [stair, gone('Vindu'), gone('Vindu'), gone('Vindu'), gone('Vindu'), gone('Port'), stair]
+  assert.deepEqual(plain(sheets.mergeNotes(notes)), [stair, 'Tips: 4 vinduer og 1 port på langside B av del 1 ble fjernet, fordi en annen bygningsdel nå står inntil veggen der.'])
+  assert.deepEqual(plain(sheets.mergeNotes([gone('Dør')])), [gone('Dør')])
+  assert.deepEqual(plain(sheets.sheetNotes([...notes, 'Tips: Kontor i del 2 fikk ikke plass etter endringen og ble fjernet.'])), [stair])
+})
+
+test('the sheet list leaves out the open model without rooms and names a plan drawn for one part', () => {
+  const list = plain(sheets.list({levels: [{level: 'ground', title: '1. etasje'}, {level: 'deck', title: 'Mesanin', focus: 1, focusTitle: 'Del 2'}],
+    facades: [[{wall: 'sideA', title: 'Langside A'}], [{wall: 'sideB', title: 'Langside B'}]], open: false}))
+  assert.deepEqual(list.map(s => s.no + ' ' + s.title), ['F-00.01 Oppsummering', 'F-10.01 Plan · 1. etasje', 'F-10.02 Plan · Mesanin · Del 2',
+    'F-20.01 Fasade · Langside A', 'F-20.02 Fasade · Langside B', 'F-90.01 Perspektiv', 'F-99.01 Prosjektopplysninger'])
+  assert.equal(list[2].focus, 1)
+})
+
+test('the table gives the totals first, then one block per part, without rows of nothing', () => {
+  const rects = ctx.bodies.layout([{id: 1, turn: 0, length: 30, width: 15}, {id: 2, turn: 0, length: 12, width: 10, attach: {to: 1, side: 'sideA', offset: 0}}])
+  const m = {...model({openings: [{type: 'gate', count: 2, width: 4, height: 4.5, wall: 'sideB'}], rooms: []}), length: 30, width: 15, height: 7, active: 0,
+    bodies: [{id: 1, turn: 0, length: 30, width: 15, height: 7, roof: 'gable', rect: rects[0], label: 'Del 1'},
+      {id: 2, turn: 0, length: 12, width: 10, height: 5, roof: 'mono', rect: rects[1], label: 'Del 2', openings: [], rooms: [{id: 1, level: 'deck', x: 0, y: 0, w: 4, d: 3, name: '', use: 'Lager', height: 2.5}], parts: {}}]}
+  const rows = plain(sheets.table(m))
+  assert.deepEqual(rows.slice(0, 3).map(r => r.label + ': ' + r.value), ['Grunnflate, nye deler: 570 m²', 'Samlet gulvareal: 582 m²', 'Åpninger: 2 porter'])
+  assert.deepEqual(rows.filter(r => r.part).map(r => r.label), ['Hovedbygg · 30 × 15 × 7 m', 'Del 2 · 12 × 10 × 5 m'])
+  assert.ok(!rows.some(r => /^(Vinduer|Dører|Porter)$/.test(r.label)), 'no row per kind of opening')
+  assert.equal(rows.filter(r => r.label === 'Åpninger').length, 2, 'the total, and the part that has openings')
+})
+
+test('a bare drawing for a sheet carries no dimensions, levels or names of its own', () => {
+  for (const [view, extra] of [['plan', {}], ['facade', {}], ['volume', {layer: 'drawing'}], ['volume', {layer: 'open'}]]) {
+    const texts = flat(print(view, {...extra, bare: true}).items).filter(i => i.type === 'text').map(i => i.value)
+    assert.deepEqual(plain(texts), [], view + ' ' + (extra.layer || ''))
+  }
+  const open = print('volume', {layer: 'open', bare: true})
+  assert.ok(open.legend.includes('room') && open.legend.includes('deck') && open.legend.includes('floor'), 'the open model shows rooms and decks as volumes')
+})
+
+test('the editor draws exactly the same with the sheet-only fields set: they act on printed sheets only', () => {
+  const dump = n => n.tag + JSON.stringify(n.attrs) + n.textContent + '[' + n.children.map(dump).join(',') + ']'
+  for (const [view, extra] of [['plan', {}], ['facade', {}], ['volume', {layer: 'shell'}], ['volume', {layer: 'open'}], ['volume', {layer: 'drawing'}]]) {
+    const draw = more => {
+      const svg = new Node('svg')
+      svg.replaceChildren = (...nodes) => { svg.children = nodes.flatMap(n => n.tag === '#fragment' ? n.children : [n]) }
+      ctx.draw(svg, {...model(extra), elevationWall: 'sideA', ...more}, view, -.64)
+      return dump(svg)
+    }
+    assert.equal(draw({bare: true, inkPt: 2, depthRank: 2}), draw({}), view)
+  }
 })

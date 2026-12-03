@@ -11,8 +11,10 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
   // are noted in model.legend (a Set) for the sheet's key. Only the PDF asks for it; the editor never does.
   const ink=model.ink===true;
   const use=key=>{if(ink && model.legend) model.legend.add(key);};
+  // bare: a drawing for a printed sheet that sets its own dimensions, levels and names around it (js/sketch-pdf.js).
+  const bare=ink && model.bare===true;
   const outlineView=view==='facade' || (studio && layer==='drawing') || ink;
-  const dimensioned=studio && (layer==='drawing' || (layer==='shell' && model.measurements)) && model.annotate!==false;
+  const dimensioned=studio && (layer==='drawing' || (layer==='shell' && model.measurements)) && model.annotate!==false && !bare;
   const moduleWidth=1.1; // Sketch spacing of the sandwich panel seams.
   const prefix=(interactive?'ferro-live':'ferro-sheet-'+model.level)+(model.idSuffix || '');
   // compose: drawn as one part among several. The sheet's sky and ground, plan labels and person come from the caller.
@@ -22,7 +24,7 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
   // The concrete base wall at the foot of the outer walls (js/openings.js): 900 mm above the floor, 300 mm below.
   const baseWall=ferroOpenings.hasBase(model), baseTop=ferroOpenings.base.top, baseBelow=ferroOpenings.base.below;
   // A facade with the base wall carries its two level marks on the left: room is kept for them.
-  const baseMarks=baseWall && view==='facade' && !model.compose && model.dims!==false;
+  const baseMarks=baseWall && view==='facade' && !model.compose && model.dims!==false && !bare;
   const finish={gable:'#e6edf6',side:'#f7f9fc',glass:'#d6ebf8',shutter:'#e4e8eb','roof-lit':'#fafbfd','roof-shade':'#e9eef4',seam:'#93a7ba'};
   // Printed, the walls and roof are white or nearly so; the faint tone only tells the planes apart.
   if(model.ink===true) Object.assign(finish,{gable:'#f0f3f7',side:'#fafbfc','roof-lit':'#fdfdfe','roof-shade':'#f1f4f7'});
@@ -250,12 +252,21 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
       const chosen=key && selection?.kind==='opening' && selection.group===op.group && selection.copy===op.copy;
       const name=ferroOpenings.types[type]+' '+(op.group+1)+' på '+ferroOpenings.walls[wall];
       if(plan && ink) {
+        // An opening on a stretch of wall that another part covers is not drawn on a sheet.
+        if(bare && model.covered?.[wall]?.some(([u,v])=>a<v-1e-6 && b>u+1e-6)) continue;
         // Printed plan: a window is a pale glass band in the wall line; a door and a gate leave a gap between two jambs,
         // the door with its leaf swung inwards, the gate with a dashed line across.
         const inner=(t,d)=>wallPoint(wall,t,0,-d), jamb=Math.max(4/scale,.25);
         const band=(stroke,weight)=>element('line',{x1:q(a,0)[0],y1:q(a,0)[1],x2:q(b,0)[0],y2:q(b,0)[1],stroke,'stroke-width':weight});
         if(type==='window') {band('#d6ebf8',4.4);band('#20395d',.7);use('pwindow');continue;}
         band('#fff',4.6);
+        // On a sheet a door is its leaf and the arc it swings through; the wall line stops at the opening.
+        if(bare && type==='door') {
+          const leaf=inner(a,b-a), arc=Array.from({length:9},(_,i)=>{const t=i/8*Math.PI/2, o=q(a,0), e=q(b,0);return [o[0]+(e[0]-o[0])*Math.cos(t)+(leaf[0]-o[0])*Math.sin(t),o[1]+(e[1]-o[1])*Math.cos(t)+(leaf[1]-o[1])*Math.sin(t)];});
+          element('line',{x1:q(a,0)[0],y1:q(a,0)[1],x2:leaf[0],y2:leaf[1],stroke:'#20395d','stroke-width':1.1});
+          element('polyline',{points:arc.map(v=>v.join(',')).join(' '),fill:'none',stroke:'#5f6d7c','stroke-width':.6});
+          use('pdoor');continue;
+        }
         for(const t of [a,b]) element('line',{x1:wallPoint(wall,t,0,jamb)[0],y1:wallPoint(wall,t,0,jamb)[1],x2:inner(t,jamb)[0],y2:inner(t,jamb)[1],stroke:'#20395d','stroke-width':1.3});
         if(type==='door') {
           const leaf=inner(a,b-a);
@@ -389,11 +400,14 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
     const bevel=Math.min(.018,increment*.02);
     // Over a base wall the panels start on top of it, and so do their joints.
     const from=horizontal && baseWall?baseTop:0;
-    for(let i=1;from+i*increment<limit-1e-7;i++){
+    // On a sheet the joints are drawn at their real spacing only where they lie far enough apart on paper (model.inkPt:
+    // points per drawing unit); closer than that every second or fourth, or none.
+    const every=bare?ferroSheets.jointStep(increment*scale*(model.inkPt || 0)*25.4/72):1;
+    for(let i=1;every && from+i*increment<limit-1e-7;i++){
       const t=from+i*increment;
       const point=(u,offset)=>horizontal?q(u,t+offset):q(t+offset,u);
       const lo=!horizontal && baseWall?baseTop:0,hi=horizontal?span:head(t);
-      if(ink) {joints.append(line(point(lo,0),point(hi,0),'#8497a6',1.1));continue;}
+      if(ink) {if(i%every===0) joints.append(line(point(lo,0),point(hi,0),'#8497a6',1.1));continue;}
       const joint=rendered?face([point(lo,-bevel),point(hi,-bevel),point(hi,0),point(lo,0)],tone(wallHex,k*.8),tone(wallHex,k*.86),.65):
         face([point(lo,-bevel),point(hi,-bevel),point(hi,0),point(lo,0)],'#8497a6',finish.seam,.65);
       joint.dataset.station=String(Math.round(t*1000));
@@ -444,10 +458,18 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
       'aria-label':'Vegg: '+ferroOpenings.walls[side],'data-key':'w:'+side,class:'hit-surface'});
     return node;
   }
+  // A facade of several parts on a sheet: the part nearest the viewer has the heaviest outline, parts further back lighter ones.
+  function sheetEdge(node) {
+    if(!(bare && elevation && model.compose) || existing) return node;
+    const rank=Math.min(2,model.depthRank || 0);
+    node.setAttribute('stroke-width',[1.9,1.1,.8][rank]);
+    if(rank===2) node.setAttribute('stroke','#7b8794');
+    return node;
+  }
   function gable(x) {
     const side=x===0?'front':'back',k=wallLight[side];
     const outline=[p(x,0),p(x,width),...folds.slice().reverse().map(y=>p(x,y,top(y)))];
-    if(rendered) face(outline,tone(wallHex,k),tone(wallHex,k*.7),.9); else face(outline,finish.gable);
+    if(rendered) face(outline,tone(wallHex,k),tone(wallHex,k*.7),.9); else sheetEdge(face(outline,finish.gable));
     use('edge');drawCladding(side);if(baseWall) baseBand(side); else if(rendered) plinthBand(side);wallTarget(side,outline);openings(side);
   }
   const formatArea=new Intl.NumberFormat('nb-NO',{maximumFractionDigits:1});
@@ -593,7 +615,7 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
   function longWall(y) {
     const sideWall=y===width?'sideA':'sideB',k=wallLight[sideWall];
     const outline=[p(0,y),p(length,y),p(length,y,top(y)),p(0,y,top(y))];
-    if(rendered) face(outline,tone(wallHex,k),tone(wallHex,k*.7),.9); else face(outline,finish.side);
+    if(rendered) face(outline,tone(wallHex,k),tone(wallHex,k*.7),.9); else sheetEdge(face(outline,finish.side));
     use('edge');drawCladding(sideWall);if(baseWall) baseBand(sideWall); else if(rendered) plinthBand(sideWall);
     wallTarget(sideWall,outline);openings(sideWall);
   }
@@ -733,21 +755,25 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
   if(!plan) parts.filter(b=>!inFront(b)).forEach(drawPart);
   if (plan) {
     const shown=levelRooms(level), full=[p(0,0),p(length,0),p(length,width),p(0,width)];
-    if(level==='ground') {face(full,ink?'#fff':hallFill,'#879bad',ink?2.2:1.2).dataset.hall='';if(ink && !existing) use('hall');}
+    // On a sheet of several parts the caller draws the outer line and the junctions, so the parts' own edges stay unstroked.
+    const edge=bare && compose?'none':'#879bad';
+    if(level==='ground') {face(full,ink?'#fff':hallFill,edge,ink?2.2:1.2).dataset.hall='';if(ink && !existing) use('hall');}
     else {
-      face(full,ink?'#fff':'#f2f5f8','#879bad',ink?2.2:1).dataset.plate='';
+      face(full,ink?'#fff':'#f2f5f8',edge,ink?2.2:1).dataset.plate='';
       if(!ink) for(const r of levelRooms(ferroRooms.below(levelModel,level,rooms))) roomSlab(r,{ghost:true});
       for(const s of stairs.filter(q=>q.level===level)) drawStair(s,true);
     }
-    if(ink) {
-      // The next level up that has rooms, dashed: it lies above the cut.
+    // The next level up that has rooms, dashed: it lies above the cut. On a sheet it is drawn over the rooms of this level.
+    const aboveCut=()=>{
       const above=ferroRooms.order.slice(ferroRooms.order.indexOf(level)+1).find(l=>levelRooms(l).length);
       for(const r of above?levelRooms(above):[]) {
         const z=zOf(level), outline=face([p(r.x,r.y,z),p(r.x+r.w,r.y,z),p(r.x+r.w,r.y+r.d,z),p(r.x,r.y+r.d,z)],'none','#20395d',.9);
         outline.setAttribute('stroke-dasharray','6 4');use('above');
       }
-    }
+    };
+    if(ink && !bare) aboveCut();
     for(const r of shown) roomSlab(r);
+    if(bare) aboveCut();
     if(level==='ground' && !ink) hallLabel();
     for(const s of stairs.filter(q=>q.from===level)) drawStair(s);
     const top=[...ferroRooms.storeys].reverse().find(l=>l==='ground' || levelRooms(l).length);
@@ -755,12 +781,13 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
       if(!(roof==='gable' && (level===top || level==='loft'))) return;
       const a=p(0,width/2), b=p(length,width/2);
       line(a,b,'#314c63',ink?1.2:1.5,'7 5');art.lastChild.setAttribute('pointer-events','none');use('above');
-      if(!compose || interactive) {const note=label(a[0]-6,a[1]-6,'Møne',12,'end','#445e75');note.setAttribute('pointer-events','none');}
+      if((!compose || interactive) && !bare) {const note=label(a[0]-6,a[1]-6,'Møne',12,'end','#445e75');note.setAttribute('pointer-events','none');}
     };
     // Printed, the names are written over the ridge line, which is masked under them.
     if(ink) ridge();
-    if(level==='ground' && ink) hallLabel();
-    for(const r of shown) roomLabel(r);
+    // A bare sheet writes the names itself.
+    if(level==='ground' && ink && !bare) hallLabel();
+    if(!bare) for(const r of shown) roomLabel(r);
     if(!ink) ridge();
     if(level==='ground') Object.keys(ferroOpenings.walls).forEach(openings);
     parts.forEach(drawPart);
@@ -772,20 +799,29 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
     const minX=Math.min(0,...parts.map(b=>b.x)),maxX=Math.max(length,...parts.map(b=>b.x+b.w));
     const minY=Math.min(0,...parts.map(b=>b.y)),maxY=Math.max(width,...parts.map(b=>b.y+b.d));
     const [x,y]=p(minX,minY),[ex,ey]=p(maxX,maxY);
-    if(!compose) {
+    if(!compose && !bare) {
       label((x+ex)/2,ey+(model.showAxes?44:20),'Langside A',12,'middle','#445e75');
       label((x+ex)/2,y-(ink?36:45),'Langside B',12,'middle','#445e75');
       dimension([x,y-14],[ex,y-14],formatArea.format(maxX-minX)+' m');
       dimension([ex+12,y],[ex+12,ey],formatArea.format(maxY-minY)+' m',true);
     }
   } else if (elevation) {
+    // On a sheet the roof shows above a long wall where it rises behind it (a saltak, or a pulttak seen from its low side).
+    if(bare && isSide && rise>.01 && !existing) {
+      const y=elevationWall==='sideA'?width:0, crest=roof==='gable'?width/2:width-y;
+      if(top(crest)>top(y)+.01) {
+        face([p(0,y,top(y)),p(length,y,top(y)),p(length,crest,top(crest)),p(0,crest,top(crest))],finish['roof-lit'],'#354457',1);
+        const seams={membrane:5,trp:38,sandwich:14,other:1}[cover] || 5;
+        for(let i=1;i<seams;i++) line(p(length*i/seams,y,top(y)),p(length*i/seams,crest,top(crest)),'#8497a6',.9);
+      }
+    }
     if(isSide) longWall(elevationWall==='sideA'?width:0);
     else gable(gableX);
     const span=isSide?length:width;
     const first=wallPoint(elevationWall,0), last=wallPoint(elevationWall,span);
     if(baseMarks) baseLevels(Math.min(first[0],last[0]),z=>wallPoint(elevationWall,0,z)[1]);
     // In a facade of several parts only the selected part carries its own measurements; the caller adds the rest.
-    if(model.dims!==false) {
+    if(model.dims!==false && !bare) {
       // Under a base wall the line goes below its dashed foot.
       const drop=24+(baseWall?baseBelow*scale+10:0);
       if(model.dims!=='height') dimension([first[0],first[1]+drop],[last[0],last[1]+drop],formatArea.format(span)+' m');
@@ -875,6 +911,40 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
     for(const x of [0,length]) for(let i=1;i<folds.length;i++) {
       const node=line(p(x,folds[i-1],top(folds[i-1])),p(x,folds[i],top(folds[i])),'#8fa2ba',1);
       for(const [k,v] of Object.entries(ghost)) node.setAttribute(k,v);
+    }
+  } else if(layer==='open' && bare) {
+    // The open model on a sheet: the floor, the two far walls as light outlines (the near ones are cut away), every room
+    // as a toned box from its floor to its ceiling and every mezzanine as a slab at its deck height, painted back to front.
+    const ring=[[0,0],[length,0],[length,width],[0,width]];
+    face(ring.map(([x,y])=>p(x,y)),'#eef1f4','#20395d',1.3);use('floor');
+    const farX=length-nearX, wallLine=(a,b)=>{const n=line(a,b,'#9aa6b2',.9);n.setAttribute('stroke','#9aa6b2');n.setAttribute('stroke-width',.6);};
+    for(const y of folds) wallLine(p(farX,y),p(farX,y,top(y)));
+    for(let i=1;i<folds.length;i++) wallLine(p(farX,folds[i-1],top(folds[i-1])),p(farX,folds[i],top(folds[i])));
+    wallLine(p(nearX,farY),p(nearX,farY,top(farY)));
+    wallLine(p(0,farY,top(farY)),p(length,farY,top(farY)));
+    if(roof==='gable') wallLine(p(nearX,width/2,top(width/2)),p(farX,width/2,top(width/2)));
+    use('edge');
+    const depth=r=>(r.x+r.w/2)*Math.sin(angle)+(r.y+r.d/2)*Math.cos(angle);
+    const box=(r,z0,z1,tones)=>{
+      const xs=[r.x,r.x+r.w], ys=[r.y,r.y+r.d], X=nearX?xs[1]:xs[0], Y=nearY?ys[1]:ys[0];
+      const edge='#20395d', w=.9;
+      if(z1-z0>1e-6) {
+        face([p(X,ys[0],z0),p(X,ys[1],z0),p(X,ys[1],z1),p(X,ys[0],z1)],tones[0],edge,w);
+        face([p(xs[0],Y,z0),p(xs[1],Y,z0),p(xs[1],Y,z1),p(xs[0],Y,z1)],tones[1],edge,w);
+      }
+      face([p(xs[0],ys[0],z1),p(xs[1],ys[0],z1),p(xs[1],ys[1],z1),p(xs[0],ys[1],z1)],tones[2],edge,w);
+    };
+    for(const lv of ferroRooms.order) {
+      for(const r of levelRooms(lv).sort((a,b)=>depth(a)-depth(b))) {
+        const z=zOf(lv,r);
+        if(lv==='deck') {
+          box(r,z-.25,z,['#c3ccd5','#ced6de','#dde3e9']);use('deck');
+          const ring=[[r.x,r.y],[r.x+r.w,r.y],[r.x+r.w,r.y+r.d],[r.x,r.y+r.d]];
+          for(let k=0;k<4;k++) {const a=ring[k],b=ring[(k+1)%4];line(p(...a,z+1),p(...b,z+1),'#5f7a8e',1.1);line(p(...a,z),p(...a,z+1),'#7b93a5',.9);}
+        } else if(lv==='loft') box(r,z,z,['','','#dde3e9']);
+        else {box(r,z,z+ferroRooms.roomHeight(levelModel,r),['#cfd8e0','#dbe2e8','#e9edf1']);use('room');}
+      }
+      for(const s of stairs.filter(q=>q.level===lv)) drawStair(s);
     }
   } else if(layer==='open') {
     const openStart=art.childNodes.length;
@@ -1103,8 +1173,10 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
   if(!list) return drawFerroBody(drawing,model,view,angle,interactive);
   const plan=view==='plan', elevation=view==='facade', studio=view==='volume';
   const ink=model.ink===true, use=key=>{if(ink && model.legend) model.legend.add(key);};
+  // bare: a printed sheet that sets its own dimensions, levels and names (js/sketch-pdf.js); only the parts are drawn here.
+  const bare=ink && model.bare===true;
   // Printed sheets in dark ink; the level marks of all parts are collected and set out together further down.
-  const marks=ink && studio?[]:null;
+  const marks=ink && studio && !bare?[]:null;
   const active=Math.min(model.active || 0,list.length-1), tilt=model.tilt, kz=Math.sqrt(1-tilt*tilt);
   const c=Math.cos(angle), s=Math.sin(angle);
   const rects=list.map(b=>b.rect), box=ferroBodies.bounds(rects), side=model.elevationWall;
@@ -1130,6 +1202,9 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
   const single=list.length===1;
   // A facade of several parts with a base wall on any new part: its level marks go once, at the far left.
   const baseLevels=elevation && !single && list.some((b,i)=>ferroOpenings.hasBase(i===active?{...b,base:model.base}:b));
+  // In a facade: how far each part stands back from the viewer, and its rank (0: nearest) for the line weight on a sheet.
+  const depthOf=r=>side==='sideA'?r.y1:side==='sideB'?-r.y0:side==='front'?-r.x0:r.x1;
+  const depths=elevation?[...new Set(rects.map(r=>r && Math.round(depthOf(r)*1000)))].sort((a,b)=>b-a):[];
   const parts=list.map((b,i)=>{
     const own=i===active;
     // How far the other parts reach past each of this part's walls, so its measurements go round them.
@@ -1139,7 +1214,7 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
       reach[ferroBodies.localWall(b.turn,sd)]=Math.max(0,...beyond);
     }
     const m=single?model:{...model,...b,...(own?{}:{selection:null,measurements:false,dragging:''}),marks,
-      compose:true,reach,dims:own && !elevation,axes:false,turn:b.turn,shift:shiftOf(b),idSuffix:'-b'+i,scaleFigures:model.scaleFigures && i===0,
+      compose:true,reach,dims:own && !elevation,axes:false,depthRank:elevation?depths.indexOf(Math.round(depthOf(rects[i])*1000)):0,turn:b.turn,shift:shiftOf(b),idSuffix:'-b'+i,scaleFigures:model.scaleFigures && i===0,
       elevationWall:elevation?ferroBodies.localWall(b.turn,side):model.elevationWall};
     return {i,b,m,own,angle:studio?angle+b.turn*Math.PI/2:angle};
   });
@@ -1237,7 +1312,13 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
     if(vertical) label(x+(flip?-9:9),y+4,value,13,flip?'end':'start');
     else label(x,y+(flip?17:-8),value,13);
   };
-  if(!single && plan) {
+  if(!single && plan && bare) {
+    for(const e of ferroBodies.outline(rects)) line(g(...e.from),g(...e.to),list[e.body].existing?'#8d98a3':'#20395d',list[e.body].existing?.9:1.6).setAttribute('stroke-linecap','square');
+    for(const j of ferroBodies.junctions(rects)) {
+      const a=ferroBodies.onSide(rects[j.a],j.side,j.lo), b=ferroBodies.onSide(rects[j.a],j.side,j.hi);
+      line(g(...a),g(...b),'#20395d',.9,'8 3 2 3');use('junction');
+    }
+  } else if(!single && plan) {
     // The building's outer line drawn strong; where two parts meet, a thin dashed junction line.
     // Printed, the walls of a building that stands there already stay thin and grey.
     const onExisting=e=>{
@@ -1280,7 +1361,7 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
       dimension([p0[0]+dx,p0[1]+dy],[p1[0]+dx,p1[1]+dy],fmt.format(ferroBodies.along(b,sd))+' m',vertical,sd==='front' || sd==='sideA');
     });
   }
-  if(elevation && !single) {
+  if(elevation && !single && !bare) {
     // Along the foot of the facade: each part's stretch, and the whole width under it.
     const spans=rects.map(r=>side==='sideA' || side==='sideB'?[along(r.x0,0),along(r.x1,0)]:[along(0,r.y0),along(0,r.y1)]).map(q=>q.sort((a,b)=>a-b));
     const marks=[...new Set(spans.flat().map(v=>Math.round(v*100)/100))].sort((a,b)=>a-b);
@@ -1311,7 +1392,7 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
     const at=projections[i]?.centre;
     if(at) label(at[0],at[1]+(i===active?30:4),b.label,13,'middle','#3e4954');
   });
-  if(elevation && !single) list.forEach((b,i)=>{
+  if(elevation && !single && !bare) list.forEach((b,i)=>{
     if(!b.existing) return;
     const wall=ferroBodies.localWall(b.turn,side), r=b.rect, mid=[(r.x0+r.x1)/2,(r.y0+r.y1)/2];
     // Printed: above the wall head, where the new parts in front do not cover it.
@@ -1320,7 +1401,7 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
     void wall;
   });
   // Where two parts of different height meet, or one stands there already: the junction line and both wall heights beside it.
-  if(!single && !plan && ['shell','drawing'].includes(model.layer) || !single && elevation) for(const j of ferroBodies.junctions(rects)) {
+  if(!bare && (!single && !plan && ['shell','drawing'].includes(model.layer) || !single && elevation)) for(const j of ferroBodies.junctions(rects)) {
     const A=list[j.a], B=list[j.b];
     if(Math.abs(A.height-B.height)<.01 && !A.existing && !B.existing) continue;
     const alongX=j.side==='sideA' || j.side==='sideB';
