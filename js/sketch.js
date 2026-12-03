@@ -364,6 +364,8 @@ ferroSketchLink.whenReady(linked => {
   }
   function stopAttaching(focus=true) {attaching=false;existingNext=false;render();if(focus) addToggle.focus({preventScroll:true});}
   // Selecting a part: the main building opens its roof, any other part its own popover.
+  // The part the visitor last pointed at or opened: «+ Rom» puts the new room there.
+  function workIn(i) {if(bodies[i] && !bodies[i].existing && lastWork.body!==i) lastWork={body:i,level:'ground',x:0,y:0};}
   function selectBody(i) {
     activate(i);
     if(!bodies[i].existing) lastWork={body:i,level:'ground',x:0,y:0};
@@ -504,7 +506,7 @@ ferroSketchLink.whenReady(linked => {
     const floors=ferroRooms.order;
     if(section!=='all' && floors.indexOf(r.level)>floors.indexOf(section)) section='all';
     if(view==='facade') view='plan';
-    steel=false;
+    steel=false;interior=true;
     render();showInspector(focus);
   }
   // Spoken after a move or a new size: where the room is and how big.
@@ -596,10 +598,18 @@ ferroSketchLink.whenReady(linked => {
     level=b.dataset.level;view='plan';placing=null;render();
   });
   // Set when the visitor switches the steel frame on; only that one render animates it.
-  let assemble=false, steel=false;
+  // interior: the 3D model shows the inside of the building (Innvendig). It stays on until the visitor switches it off,
+  // and switches on by itself when a room, a mezzanine or a loft is added or selected. Stålramme and Innvendig exclude each other.
+  let assemble=false, steel=false, interior=false;
   find('[data-steel]').onclick=()=>{
     steel=!steel;assemble=steel;
-    if(steel) {view='volume';closePop(false);}
+    if(steel) {view='volume';interior=false;closePop(false);}
+    render();
+  };
+  find('[data-interior]').onclick=()=>{
+    interior=!(view==='volume' && interior);
+    if(interior) {steel=false;view='volume';}
+    else if(sel?.kind==='room') clearSelection(false);
     render();
   };
   // After the size of a part changes every room stays inside it; rooms that find no place go, with a note in the checks.
@@ -623,6 +633,7 @@ ferroSketchLink.whenReady(linked => {
     find('[data-measurements]').disabled=!measurable;
     find('[data-measurements]').setAttribute('aria-pressed',measurable && measurements);
     find('[data-steel]').setAttribute('aria-pressed',view==='volume' && steel);
+    find('[data-interior]').setAttribute('aria-pressed',view==='volume' && interior);
     find('[data-total]').textContent=fmt.format(newArea())+' m²';
     openingLayout=ferroOpenings.layout(state);
     const status=find('[data-opening-status]');
@@ -633,7 +644,7 @@ ferroSketchLink.whenReady(linked => {
     if(pop?.kind==='part' && !state.parts[pop.side]) pop=null;
     if(pop?.kind==='body' && !active) pop=null;
     // One switch for the steel frame; the shell opens by itself while a room inside is selected.
-    layer=steel?'steel':sel?.kind==='room'?'open':'shell';
+    layer=steel?'steel':interior?'open':'shell';
     find('[data-elevation]').hidden=view!=='facade';
     find('[data-rise]').hidden=state.roof!=='gable';field('ridgeRise').placeholder=fmt.format(ferroRooms.ridgeRise(state))+' (skisse)';
     root.querySelectorAll('[data-roof]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.roof===state.roof));
@@ -823,6 +834,7 @@ ferroSketchLink.whenReady(linked => {
     if(!popKind()) popReturn=from;
     sel=null;closeRename(false);placing=null;showAddMenu(false);
     pop={kind,...extra};
+    if(kind==='roof' || kind==='body' || kind==='wall') workIn(active);
     if(kind==='part') {field('partSide').value=extra.side;loadPart();}
     if(kind==='roof' || kind==='wall' || kind==='part') steel=false;
     if(view==='plan' && kind!=='part' && kind!=='body') view='volume';
@@ -943,7 +955,7 @@ ferroSketchLink.whenReady(linked => {
     if(panelBox.hidden || step!==2) return;
     const path=e.composedPath();
     // The view switch keeps the selection: a room stays selected from the plan to the open model and back.
-    if([panelBox,drawing,find('[data-add-tools]'),handleBar,dimBox,renameBox,...root.querySelectorAll('[data-view]')].some(el=>path.includes(el))) return;
+    if([panelBox,drawing,find('[data-add-tools]'),handleBar,dimBox,renameBox,levelBar,find('[data-interior]'),...root.querySelectorAll('[data-view]')].some(el=>path.includes(el))) return;
     closePop(false);render();
   });
   function selectOpening(group,copy) {
@@ -1618,6 +1630,7 @@ ferroSketchLink.whenReady(linked => {
   }
   root.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{
     view=b.dataset.view;
+    if(sel?.kind==='room' && view==='volume') {interior=true;steel=false;}
     if(sel?.kind==='room' && view!=='plan' && !openModel()) clearSelection(false);
     if(sel?.kind==='opening' && view==='facade') field('elevation').value=globalWall(state.openings[sel.group].wall);
     render();
@@ -1645,9 +1658,29 @@ ferroSketchLink.whenReady(linked => {
     if(kind==='roof' || kind==='body') kind=active?'body':'roof';
     openPop(kind,extra,false);popReturn=drawing;
   }
+  // A room of another part under a point of the sheet, found by geometry: those rooms are drawn without hit areas.
+  // In the plan the level shown; in the open model the highest shown level first.
+  function otherRoomAt(pt) {
+    if(!projection?.ground || !(view==='plan' || openModel())) return null;
+    const list=allBodies(), rects=ferroBodies.layout(list), floors=ferroRooms.order;
+    const shown=view==='plan'?[level]:floors.slice(0,section==='all'?floors.length:floors.indexOf(section)+1).reverse();
+    for(const lv of shown) for(let i=0;i<list.length;i++) {
+      const b=list[i];
+      if(i===active || b.existing) continue;
+      for(const r of b.rooms.filter(q=>q.level===lv && (lv!=='loft' || b.roof==='gable'))) {
+        const at=projection.ground(pt.x,pt.y,view==='plan'?0:ferroRooms.floorHeight(b,lv,r));
+        if(!at) continue;
+        const [x,y]=ferroBodies.toLocal(rects[i],b.turn || 0,at);
+        if(x>=r.x && x<=r.x+r.w && y>=r.y && y<=r.y+r.d) return {body:i,id:r.id};
+      }
+    }
+    return null;
+  }
   function sheetPoint(e) {return new DOMPoint(e.clientX,e.clientY).matrixTransform(drawing.getScreenCTM().inverse());}
   drawing.onpointerdown=e=>{
     if (e.button!==0 || drag) return;
+    // The drawing takes the keys from here on: arrows move what is selected, Tab goes to the next room.
+    if(!drawing.contains(document.activeElement)) drawing.focus({preventScroll:true});
     const start=sheetPoint(e);
     const missed=()=>{placingNote.classList.remove('is-flagged');void placingNote.offsetWidth;placingNote.classList.add('is-flagged');};
     // The new part is made when the finger lifts: its popover then appears under a finger that has already left the screen.
@@ -1711,10 +1744,11 @@ ferroSketchLink.whenReady(linked => {
         return;
       }
     }
+    const tapBody=projection?.pick?.(start.x,start.y)?.body, otherRoom=otherRoomAt(start);
     if(view==='plan') {
-      drag={id:e.pointerId,kind:'tap',x:e.clientX,y:e.clientY,surface:surfaceAt(e,start)};
+      drag={id:e.pointerId,kind:'tap',x:e.clientX,y:e.clientY,surface:surfaceAt(e,start),tapBody,otherRoom};
     } else {
-      drag={id:e.pointerId,kind:'orbit',x:e.clientX,y:e.clientY,angle,tilt,surface:surfaceAt(e,start)};
+      drag={id:e.pointerId,kind:'orbit',x:e.clientX,y:e.clientY,angle,tilt,surface:surfaceAt(e,start),tapBody,otherRoom};
       // A floor in the open model: a tap selects the room, a hold renames it, a drag still rotates.
       const room=openModel() && e.target.closest('[data-key^="r:"]');
       if(room) {
@@ -1820,8 +1854,11 @@ ferroSketchLink.whenReady(linked => {
       selectKey(key);return;
     }
     if((drag.kind==='tap' || drag.kind==='orbit') && !drag.moved) {
-      const surface=drag.surface;
+      const surface=drag.surface, other=drag.otherRoom;
+      if(drag.tapBody!==undefined) workIn(drag.tapBody);
       drag=null;drawing.releasePointerCapture(e.pointerId);drawing.classList.remove('dragging');
+      // A room in another part: that part becomes the active one and the room is selected, in one tap.
+      if(other) {closePop(false,true);activate(other.body);selectRoom(other.id,false);return;}
       if(surface) {
         const [kind,extra]=surface;
         if(extra.body!==undefined && extra.body!==active) {

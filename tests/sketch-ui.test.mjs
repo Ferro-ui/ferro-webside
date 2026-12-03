@@ -10,10 +10,11 @@ vm.runInNewContext(read('js/sketch-state.js') + ';this.state=ferroSketchState', 
 const {state} = ctx
 const plain = v => JSON.parse(JSON.stringify(v))
 
-test('step 2 has one toolbar: the view switch, the steel frame and the measurements', () => {
+test('step 2 has one toolbar: the view switch, the interior, the steel frame and the measurements', () => {
   const bar = region(html, /<div class="sketch-toolbar">[\s\S]*?<\/div>\s*<p class="sketch-hint"/)
   const buttons = [...bar.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map(m => m[1])
-  assert.deepEqual(buttons, ['3D', 'Plan', 'Fasade', 'Stålramme', 'Mål'])
+  assert.deepEqual(buttons, ['3D', 'Plan', 'Fasade', 'Innvendig', 'Stålramme', 'Mål'])
+  assert.match(bar, /data-interior aria-pressed="false"/)
   assert.match(bar, /data-steel aria-pressed="false"/)
   assert.match(bar, /data-measurements aria-pressed="false"/)
   assert.doesNotMatch(bar, /<img|Start på nytt|Roter|data-tools-toggle/)

@@ -978,7 +978,6 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
       if(model.blocked===chosenRoom.id) blockedOutline(roomOutline.corners);
       roomHandles(chosenRoom,roomOutline.z);
     }
-    if(roomPick) for(const node of [...art.childNodes].slice(openStart)) if(!node.dataset?.key && !node.dataset?.roomHandle) node.setAttribute('pointer-events','none');
     if(roof==='gable' && ['all','loft'].includes(model.section)) {
       for(const x of [0,length]) {
         const peak=p(x,width/2,height+rise);
@@ -987,6 +986,8 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
       }
       line(p(0,width/2,height+rise),p(length,width/2,height+rise),'#688299',1.35,'7 3');
     }
+    // Only rooms and their grips take clicks: walls, roof lines and stairs let them through, the rest rotates the model.
+    if(roomPick) for(const node of [...art.childNodes].slice(openStart)) if(!node.dataset?.key && !node.dataset?.roomHandle) node.setAttribute('pointer-events','none');
   } else {
     gable(nearX);
     longWall(nearY);

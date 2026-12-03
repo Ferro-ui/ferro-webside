@@ -319,14 +319,14 @@
 .sketch-toolbar{flex-wrap:nowrap;align-items:center;gap:8px;padding:10px 16px}
 .sketch .sketch-toolbar button{min-height:44px;white-space:nowrap;flex:none}
 .sketch-toolbar [role=group]{flex:none}
-.sketch-toolbar [data-steel]{margin-left:auto}
-.sketch-toolbar [data-steel],.sketch-toolbar [data-measurements]{border:1px solid var(--field-rule)}
+.sketch-toolbar [data-interior]{margin-left:auto}
+.sketch-toolbar :is([data-interior],[data-steel],[data-measurements]){border:1px solid var(--field-rule)}
 .sketch-hint{margin:0;padding:8px 16px;background:#fff;border-bottom:1px solid #d6e1ea;font:400 .875rem/1.4 Arial,sans-serif;color:#33506e}
 .sketch-limits{margin:0;padding:6px 18px 12px;font:400 .875rem/1.45 Arial,sans-serif;color:#4c5c69}
 .sketch-sheet>.opening-status{margin:10px 18px 0}
 .sheet-caption{padding-bottom:6px}
 @media(max-width:480px){.sketch-toolbar{gap:4px;padding:8px}.sketch .sketch-toolbar button{padding-inline:8px;font-size:.9rem;letter-spacing:.02em}.sketch-toolbar [role=group]{padding:2px;gap:1px}.sketch-toolbar [role=group] button{min-width:42px;padding-inline:6px}.sketch-hint{padding-inline:10px}}
-@media(max-width:374px){.sketch .sketch-toolbar button{padding-inline:6px;letter-spacing:0}}
+@media(max-width:374px){.sketch .sketch-toolbar button{padding-inline:5px;letter-spacing:0}.sketch-toolbar{gap:3px;padding-inline:6px}.sketch-toolbar [role=group] button{min-width:36px;padding-inline:5px}}
 .model-paper{width:min(100%,max(560px,calc((100vh - 170px)*1.636)))}
 #sketch-drawing .hit-surface:focus-visible{outline:none;stroke:#346ea7;stroke-width:3;stroke-dasharray:6 3;fill:#346ea71a}
 #sketch-drawing [data-part-side]{cursor:pointer}
