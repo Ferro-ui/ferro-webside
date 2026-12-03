@@ -306,9 +306,9 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
       element('line',{...seg(hinge,leaf),stroke,'stroke-width':ink?1:1.4,'pointer-events':'none'});
       element('polyline',{points:arc(hinge,shut,leaf).map(v=>v.join(',')).join(' '),fill:'none',stroke:ink?'#5f6d7c':stroke,'stroke-width':ink?.6:.8,'pointer-events':'none'});
       use('pdoor');
-      // The door of a room in the active part is dragged along the room's walls.
-      if(interactive) {
-        const box=[at(g.start,-INNER),at(g.end,-INNER),at(g.end,d.w),at(g.start,d.w)];
+      // Only the selected room's door, and only a strip along the wall, so the room itself is still dragged by its middle.
+      if(interactive && chosenRoom===r) {
+        const box=[at(g.start,-.25),at(g.end,-.25),at(g.end,.25),at(g.start,.25)];
         const hit=element('polygon',{points:box.map(v=>v.join(',')).join(' '),fill:'transparent',class:'room-door','data-room-door':r.id,'aria-hidden':'true'});
         hit.style.cursor='grab';
       }

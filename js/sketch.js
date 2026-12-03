@@ -2067,7 +2067,7 @@ ferroSketchLink.whenReady(linked => {
       const was=drag;drag=null;drawing.classList.remove('dragging');
       try {drawing.releasePointerCapture(e.pointerId);} catch {}
       const r=state.rooms.find(q=>q.id===was.room);
-      if(r) {liveValue.textContent=was.moved?'Døren til '+lower(ferroRooms.names(state.rooms)(r))+' er flyttet.':'';selectRoom(r.id,false);}
+      if(r) {liveValue.textContent=was.moved?'Døren er flyttet: '+ferroRooms.names(state.rooms)(r)+'.':'';selectRoom(r.id,false);}
       return;
     }
     if(drag.kind==='roomMove' || drag.kind==='roomSize') {
