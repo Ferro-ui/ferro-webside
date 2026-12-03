@@ -3,6 +3,7 @@
 // GitHub Actions sets GITHUB_REPOSITORY and GITHUB_REF_NAME; locally the defaults are used.
 
 import fs from 'node:fs'
+import crypto from 'node:crypto'
 import {execFileSync} from 'node:child_process'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -103,6 +104,19 @@ export function llmsText(site, live, template) {
   ].join('\n')
 }
 
+// Styles and scripts get a ?v= made from their content, so a browser never pairs a new page with an old cached file.
+const versions = new Map()
+function stamp(html) {
+  return html.replace(/((?:href|src)=")([^"?#]*\/)?((?:css|js)\/[\w.-]+\.(?:css|js))(")/g, (all, open, dir = '', file, close) => {
+    if (!versions.has(file)) {
+      const source = path.join(out, file)
+      versions.set(file, fs.existsSync(source) ? crypto.createHash('sha256').update(fs.readFileSync(source)).digest('hex').slice(0, 10) : '')
+    }
+    const v = versions.get(file)
+    return v ? `${open}${dir}${file}?v=${v}${close}` : all
+  })
+}
+
 function copy(from, to) {
   fs.cpSync(abs(from), path.join(out, to ?? from), {recursive: true, filter: src => !/(^|\/)(\.DS_Store|node_modules)$/.test(src)})
 }
@@ -127,7 +141,7 @@ function build() {
   for (const page of pages) {
     const file = path.join(out, pagePath(page), 'index.html')
     fs.mkdirSync(path.dirname(file), {recursive: true})
-    fs.writeFileSync(file, renderPage(template, {site, projects}, page))
+    fs.writeFileSync(file, stamp(renderPage(template, {site, projects}, page)))
   }
 
   // Only uploads that the published content points at go on the site.
@@ -166,7 +180,7 @@ function build() {
   fs.writeFileSync(path.join(out, 'sitemap.xml'), sitemap(pages, live, siteUrl, files => files.map(changed).sort().at(-1)))
   fs.writeFileSync(path.join(out, 'llms.txt'), llmsText(site, live, template))
   // GitHub Pages shows 404.html for every unknown address.
-  fs.writeFileSync(path.join(out, '404.html'), renderPage(template, {site, projects}, {type: 'notfound'}))
+  fs.writeFileSync(path.join(out, '404.html'), stamp(renderPage(template, {site, projects}, {type: 'notfound'})))
   fs.copyFileSync(abs('assets/img/favicon.ico'), path.join(out, 'favicon.ico'))
   // Search engines only read robots.txt at the root of a domain, so on a
   // project site this file is a stub that starts working with an own domain.
