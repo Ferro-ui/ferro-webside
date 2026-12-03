@@ -21,6 +21,18 @@ const ferroRooms=(()=>{
   const color=item=>upperColors[item.level] || palette[item.use] || palette.Annet;
   // The name a room goes by: its own name, else what it is used for. A mezzanine and a loft are called that.
   const label=item=>item.name?.trim() || (item.level==='deck'?'Mesanin':item.level==='loft'?'Loft':item.use);
+  // The names rooms are shown with: rooms of one part that would share a name are numbered in the order they were made
+  // («Kontor 1», «Kontor 2»). Returns a function from a room (or its id) to its name.
+  function names(rooms=[]) {
+    const count=new Map(), seen=new Map(), out=new Map();
+    for(const r of rooms) count.set(label(r),(count.get(label(r)) || 0)+1);
+    for(const r of rooms) {
+      const base=label(r);
+      if(count.get(base)<2) {out.set(r.id,base);continue;}
+      const k=(seen.get(base) || 0)+1;seen.set(base,k);out.set(r.id,base+' '+k);
+    }
+    return r=>out.get(typeof r==='object'?r?.id:r) ?? (typeof r==='object' && r?label(r):'');
+  }
   // Whether the part can have anything on a level: a loft only under a gable roof, a storey only with the wall height for it.
   function allowed(model,level) {
     if(level==='ground' || level==='deck') return true;
@@ -228,6 +240,6 @@ const ferroRooms=(()=>{
     rooms.splice(0,rooms.length,...kept);
     return gone;
   }
-  return {titles,order,storeys,uses,insulations,STOREY,MIN,STEP,SNAP,MAX,ridgeRise,color,label,allowed,storeyNeed,deckDefault,floorHeight,roomHeight,
+  return {titles,order,storeys,uses,insulations,STOREY,MIN,STEP,SNAP,MAX,ridgeRise,color,label,names,allowed,storeyNeed,deckDefault,floorHeight,roomHeight,
     inside,overlaps,fits,targets,snapPosition,snapEdge,reach,move,resize,freeSpot,largestFree,hall,levels,below,nextId,restore,fitInside,area};
 })();

@@ -55,5 +55,14 @@ const ferroResize=(()=>{
     const list=bodies.map((b,k)=>({...b,attach:b.attach && {...b.attach},...(k===i?{[key]:value}:{})}));
     return !ferroBodies.settle(list).some(p=>p.kind==='overlap');
   }
-  return {step,axis,metres,snap,pull,nudge,reach,grows,fits};
+  // Fits a drawing (its box in sheet units at scale 1: left, right, high, low) into the free area of the 720 × 440 sheet,
+  // keeping margins for the dimension lines and chips. The area is what the popover and the level buttons leave free.
+  // Returns {scale, ox, oy}: a point (u, v) of the drawing lands at (ox + u·scale, oy + v·scale).
+  function frameIn(box,area={x0:0,x1:720,y0:0,y1:440},{mx=85,my=88,max=Infinity}={}) {
+    const aw=area.x1-area.x0, ah=area.y1-area.y0;
+    const w=Math.max(40,aw-2*Math.min(mx,aw*.16)), h=Math.max(40,ah-2*my);
+    const scale=Math.min(max,w/Math.max(box.right-box.left,1e-6),h/Math.max(box.low-box.high,1e-6));
+    return {scale,ox:(area.x0+area.x1)/2-(box.left+box.right)*scale/2,oy:(area.y0+area.y1)/2-(box.high+box.low)*scale/2};
+  }
+  return {step,axis,metres,snap,pull,nudge,reach,grows,fits,frameIn};
 })();

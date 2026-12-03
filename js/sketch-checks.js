@@ -8,8 +8,9 @@ const ferroChecks=(()=>{
   // Areas per level and room. Rooms on a loft only count under a gable roof, as only there they are drawn.
   function overview(model) {
     const rooms=(model.rooms || []).filter(r=>r.level!=='loft' || model.roof==='gable'), footprint=model.length*model.width;
+    const shown=ferroRooms.names(model.rooms || []);
     const levels=ferroRooms.levels(model,rooms).map(level=>{
-      const items=rooms.filter(r=>r.level===level).map(r=>({id:r.id,name:ferroRooms.label(r),named:!!r.name?.trim(),use:r.use,area:r.w*r.d,w:r.w,d:r.d}));
+      const items=rooms.filter(r=>r.level===level).map(r=>({id:r.id,name:shown(r),named:!!r.name?.trim(),use:r.use,area:r.w*r.d,w:r.w,d:r.d}));
       return {level,title:ferroRooms.titles[level],area:level==='ground'?footprint:items.reduce((n,r)=>n+r.area,0),rooms:items};
     });
     const counts={window:0,door:0,gate:0};
@@ -76,7 +77,7 @@ const ferroChecks=(()=>{
   // Rooms: small rooms, storeys the wall height has no room for, a loft without a gable roof, headroom by a mezzanine
   // and a stair that finds no place at the edge of its platform.
   function roomChecks(model,o) {
-    const hints=[], rooms=model.rooms || [], name=id=>ferroRooms.label(rooms.find(r=>r.id===id));
+    const hints=[], rooms=model.rooms || [], name=ferroRooms.names(rooms);
     for(const l of o.levels) for(const r of l.rooms) {
       if(l.level==='ground' || l.level==='second' || l.level==='third') if(r.area<minRoom-eps) hints.push({id:'small-'+r.id,level:'tips',
         text:r.name+(o.levels.length>1?' ('+l.title.toLowerCase()+')':'')+' er bare '+m2(r.area)+'. Rom under '+m2(minRoom)+' blir trange.',target:{tab:'rooms',room:r.id}});
@@ -90,9 +91,9 @@ const ferroChecks=(()=>{
     if(loft && model.roof!=='gable') hints.push({id:'loft-roof',level:'tips',target:{tab:'roof'},text:'Loftet vises bare under saltak. Velg saltak, eller slett loftet.'});
     for(const r of rooms.filter(q=>q.level==='deck')) {
       const z=ferroRooms.floorHeight(model,'deck',r);
-      if(z>=model.height-eps) hints.push({id:'deck-high-'+r.id,level:'viktig',target:{tab:'rooms',room:r.id},text:ferroRooms.label(r)+' ligger på '+m(z)+', like høyt som veggene. Senk dekket.'});
-      else if(z<2-eps) hints.push({id:'deck-low-'+r.id,level:'tips',target:{tab:'rooms',room:r.id},text:'Under '+low(ferroRooms.label(r))+' blir det bare '+m(z)+' fri høyde. Regn med minst 2 m.'});
-      else if(model.height-z<1.8-eps) hints.push({id:'deck-top-'+r.id,level:'tips',target:{tab:'rooms',room:r.id},text:'Over '+low(ferroRooms.label(r))+' blir det bare '+m(model.height-z)+' opp til raftet.'});
+      if(z>=model.height-eps) hints.push({id:'deck-high-'+r.id,level:'viktig',target:{tab:'rooms',room:r.id},text:name(r)+' ligger på '+m(z)+', like høyt som veggene. Senk dekket.'});
+      else if(z<2-eps) hints.push({id:'deck-low-'+r.id,level:'tips',target:{tab:'rooms',room:r.id},text:'Under '+low(name(r))+' blir det bare '+m(z)+' fri høyde. Regn med minst 2 m.'});
+      else if(model.height-z<1.8-eps) hints.push({id:'deck-top-'+r.id,level:'tips',target:{tab:'rooms',room:r.id},text:'Over '+low(name(r))+' blir det bare '+m(model.height-z)+' opp til raftet.'});
     }
     for(const s of ferroStairs.place(model)) if(s.missing) hints.push({id:'stair-'+s.to,level:'tips',target:{tab:'rooms',room:s.to},
       text:'Det er ikke plass til trapp ved kanten av '+low(name(s.to))+'. Plasseringen av trappen avklares i tilbudsfasen.'});

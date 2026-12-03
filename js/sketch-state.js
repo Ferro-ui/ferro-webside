@@ -43,5 +43,13 @@ const ferroSketchState=(()=>{
     wings(saved,out);
     return out;
   }
-  return {envelope,covers,coverDefault,cover,comment,migrate,LIMIT};
+  // Undo: a deep copy of every building part as it is now, and putting such a copy back into the same list
+  // (the list object is kept, so whoever holds it sees the old parts again). One step back is all the editor keeps.
+  const snapshot=bodies=>JSON.parse(JSON.stringify(bodies));
+  function restore(bodies,snap) {
+    bodies.splice(0,bodies.length,...JSON.parse(JSON.stringify(snap)));
+    return bodies;
+  }
+  const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  return {envelope,covers,coverDefault,cover,comment,migrate,LIMIT,snapshot,restore,same};
 })();

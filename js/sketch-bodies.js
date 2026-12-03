@@ -212,6 +212,18 @@ const ferroBodies=(()=>{
     const letters=merge(ys).reverse().map((a,i)=>({...a,label:frame.letter(i)}));
     return {numbers,letters};
   }
-  return {MAX,TOUCH,sides,grid,globalSide,localWall,extent,span,start,along,out,against,layout,origin,toGlobal,toLocal,overlaps,touch,onSide,
+  // One name per part, the same everywhere: Hovedbygg, then Tilbygg 1, Tilbygg 2 in order; a building that stands
+  // there already is Eksisterende bygg. Next to an existing building every new part is a tilbygg, the first one too.
+  function names(list) {
+    const existing=list.filter(b=>b?.existing).length, plain=!existing;
+    let n=0, e=0;
+    return list.map((b,i)=>{
+      if(b?.existing) {e++;return existing>1?'Eksisterende bygg '+e:'Eksisterende bygg';}
+      if(plain && i===0) return 'Hovedbygg';
+      n++;
+      return 'Tilbygg '+n;
+    });
+  }
+  return {MAX,TOUCH,sides,names,grid,globalSide,localWall,extent,span,start,along,out,against,layout,origin,toGlobal,toLocal,overlaps,touch,onSide,
     covered,junctions,outline,bounds,range,snap,problems,valid,settle,turnFor,wayOf,restore};
 })();

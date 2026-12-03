@@ -1,5 +1,9 @@
 // Project the same concept geometry into an axonometric view, a plan or a gable elevation. One building part:
 // drawFerroSketch below puts several parts on one sheet, each in its own frame (model.turn, model.shift, model.frame).
+// Margins kept round a drawing fitted into the free area of the sheet: room for dimension lines, chips and level marks.
+function frameMargins(dimensioned,levelMarks) {
+  return dimensioned?{mx:125,my:107}:levelMarks?{mx:105,my:88}:{mx:85,my:88};
+}
 function drawFerroBody(drawing, model, view, angle, interactive=false) {
   const {length, width, height, roof, elevationWall, placed} = model;
   const studio=view==='volume';
@@ -146,6 +150,8 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
     if(model.frame) return model.frame;
     const all=[...corners,...dimEnds()], xs=all.map(q=>q[0]), ys=all.map(q=>q[1]);
     const left=Math.min(...xs), right=Math.max(...xs), high=Math.min(...ys), low=Math.max(...ys);
+    // The live editor gives the free part of the sheet (model.area): the drawing is fitted into it, clear of the popover.
+    if(model.area) return {left,right,high,low,...ferroResize.frameIn({left,right,high,low},model.area,frameMargins(dimensioned,baseMarks))};
     return {left,right,high,low,scale:Math.min(((dimensioned?470:baseMarks?430:550)-inset*.6)/(right-left),(dimensioned?225:265)/(low-high))};
   }
   // The frame's axis tags sit 22 to 30 sheet units outside the walls; the dimension lines go beyond them.
@@ -161,8 +167,8 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
   }
   // measure: only the points the sheet has to hold, for the caller to fit several parts at once.
   if(model.measure) return [...corners,...dimEnds()];
-  const {left,right,high,low,scale}=fit();
-  const ox = model.frame?model.frame.ox:360-inset/2+(baseMarks?40:0)-(left+right)*scale/2, oy = model.frame?model.frame.oy:215-(high+low)*scale/2;
+  const fitted=fit(), {left,right,high,low,scale}=fitted;
+  const ox = model.frame?model.frame.ox:fitted.ox ?? 360-inset/2+(baseMarks?40:0)-(left+right)*scale/2, oy = model.frame?model.frame.oy:fitted.oy ?? 215-(high+low)*scale/2;
   function p(x, y, z = 0) {
     const [u,v] = project(x,y,z);
     return [ox+u*scale,oy+v*scale];
@@ -481,6 +487,7 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
   const levelRooms=lv=>rooms.filter(r=>r.level===lv && (lv!=='loft' || roof==='gable'));
   const levelModel={...model,rooms};
   const zOf=(lv,item)=>ferroRooms.floorHeight(levelModel,lv,item);
+  const roomName=ferroRooms.names(rooms);
   const chosenRoom=interactive && (plan || roomPick) && selection?.kind==='room'?rooms.find(r=>r.id===selection.id):null;
   // A room's floor. ghost: a room of the level below, drawn faintly under the plan of an upper level.
   function roomSlab(r,{interior=false,ghost=false}={}) {
@@ -499,7 +506,7 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
     use('room');
     slab.dataset.floor=r.level;
     if(interactive && (plan || roomPick)) {
-      for(const [k,v] of Object.entries({tabindex:0,role:'button','aria-label':ferroRooms.label(r)+', '+ferroRooms.titles[r.level].toLowerCase()+', '+formatArea.format(r.w*r.d)+' m²','data-key':'r:'+r.id})) slab.setAttribute(k,v);
+      for(const [k,v] of Object.entries({tabindex:0,role:'button','aria-label':roomName(r)+', '+ferroRooms.titles[r.level].toLowerCase()+', '+formatArea.format(r.w*r.d)+' m²','data-key':'r:'+r.id})) slab.setAttribute(k,v);
     }
     if(chosenRoom===r) roomOutline={corners,z};
   }
@@ -509,7 +516,7 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
     const free=chosenRoom===r?Math.max(model.hit || 0,18):0, w=Math.abs(b[0]-a[0])-free, h=Math.abs(b[1]-a[1])-free;
     if(w<16 || h<13) return;
     // Printed at a known scale (model.inkPt: points per drawing unit) the name is measured as it will be set.
-    const name=ferroRooms.label(r), max=Math.floor(w/(ink?(model.inkPt?13*.7*.56/model.inkPt:5.6):7.5));
+    const name=roomName(r), max=Math.floor(w/(ink?(model.inkPt?13*.7*.56/model.inkPt:5.6):7.5));
     const text=name.length<=max?name:max>=5?name.slice(0,max-1)+'…':'';
     if(!text) return;
     const showArea=h>=(ink?28:36) && w>(ink?34:44);
@@ -536,10 +543,16 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
     const hs=Math.max(model.hit || 0,16), x0=r.x, x1=r.x+r.w, y0=r.y, y1=r.y+r.d, xm=(x0+x1)/2, ym=(y0+y1)/2;
     const o=p(0,0,z), ex=p(1,0,z), ey=p(0,1,z), vx=[ex[0]-o[0],ex[1]-o[1]], vy=[ey[0]-o[0],ey[1]-o[1]];
     const cursor=v=>Math.abs(v[0])>=Math.abs(v[1])?'ew-resize':'ns-resize';
-    const spots=[['x0',[x0,ym],vx],['x1',[x1,ym],vx],['y0',[xm,y0],vy],['y1',[xm,y1],vy],
-      ['x0y0',[x0,y0]],['x1y0',[x1,y0]],['x1y1',[x1,y1]],['x0y1',[x0,y1]]];
+    const corners=[['x0y0',[x0,y0]],['x1y0',[x1,y0]],['x1y1',[x1,y1]],['x0y1',[x0,y1]]];
+    // A small room (less than two and a half grips across on the sheet) gets only its four corner grips, set just outside it,
+    // so the room itself stays free to be dragged.
+    const across=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]), small=Math.min(across(p(x0,ym,z),p(x1,ym,z)),across(p(xm,y0,z),p(xm,y1,z)))<2.5*hs;
+    const spots=small?corners:[['x0',[x0,ym],vx],['x1',[x1,ym],vx],['y0',[xm,y0],vy],['y1',[xm,y1],vy],...corners];
+    const mid=p(xm,ym,z);
     for(const [edge,[x,y],v] of spots) {
-      const [cx,cy]=p(x,y,z), corner=!v;
+      let [cx,cy]=p(x,y,z);
+      const corner=!v;
+      if(small) {const d=Math.hypot(cx-mid[0],cy-mid[1]) || 1, out=hs*.6;cx+=(cx-mid[0])/d*out;cy+=(cy-mid[1])/d*out;}
       let cur=v && cursor(v);
       if(corner) {
         const sx=edge[1]==='1'?1:-1, sy=edge[3]==='1'?1:-1, d=[vx[0]*sx+vy[0]*sy,vx[1]*sx+vy[1]*sy];
@@ -549,6 +562,15 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
       g.append(element('rect',{x:cx-hs/2,y:cy-hs/2,width:hs,height:hs,fill:'transparent'}));
       if(corner) g.append(element('rect',{x:cx-5,y:cy-5,width:10,height:10,fill:'#fff',stroke:navy,'stroke-width':2}));
       else g.append(element('circle',{cx,cy,r:5.5,fill:'#fff',stroke:navy,'stroke-width':2}));
+    }
+  }
+  // While a room is dragged: a dashed guide across the part for each line it has snapped to (another room's edge, the centre).
+  function guideLines(z) {
+    if(!interactive || !Array.isArray(model.guides)) return;
+    for(const g of model.guides) {
+      const a=g.axis==='x'?p(g.at,0,z):p(0,g.at,z), b=g.axis==='x'?p(g.at,width,z):p(length,g.at,z);
+      const node=element('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:'#2f7fc1','stroke-width':1.2,'stroke-dasharray':'5 4','pointer-events':'none'});
+      node.dataset.guide=g.axis;
     }
   }
   // A selected room that runs into another room or a wall while it is moved: a thin red line around it.
@@ -794,7 +816,7 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
     if(roomOutline) {
       outline(roomOutline.corners);
       if(model.blocked===chosenRoom.id) blockedOutline(roomOutline.corners);
-      if(chosenRoom.level===level) roomHandles(chosenRoom,0);
+      if(chosenRoom.level===level) {guideLines(0);roomHandles(chosenRoom,0);}
     }
     const minX=Math.min(0,...parts.map(b=>b.x)),maxX=Math.max(length,...parts.map(b=>b.x+b.w));
     const minY=Math.min(0,...parts.map(b=>b.y)),maxY=Math.max(width,...parts.map(b=>b.y+b.d));
@@ -976,7 +998,7 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
       tint.setAttribute('fill-opacity',.16);tint.dataset.selection='';
       outline(roomOutline.corners);
       if(model.blocked===chosenRoom.id) blockedOutline(roomOutline.corners);
-      roomHandles(chosenRoom,roomOutline.z);
+      guideLines(roomOutline.z);roomHandles(chosenRoom,roomOutline.z);
     }
     if(roof==='gable' && ['all','loft'].includes(model.section)) {
       for(const x of [0,length]) {
@@ -1227,11 +1249,14 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
     const points=parts.flatMap(q=>drawFerroBody(drawing,{...q.m,measure:true},view,q.angle,q.own && interactive));
     const dimensioned=studio && (model.layer==='drawing' || (model.layer==='shell' && model.measurements)) && model.annotate!==false;
     const inset=plan || elevation?0:Math.max(0,Math.min(240,model.rightInset || 0));
-    const xs=points.map(q=>q[0]), ys=points.map(q=>q[1]);
+    // focus: the live editor frames the part being worked on; the other parts are drawn faded around it.
+    const focused=Number.isInteger(model.focus) && parts[model.focus]?parts.filter(q=>q.i===model.focus).flatMap(q=>drawFerroBody(drawing,{...q.m,measure:true},view,q.angle,false)):points;
+    const xs=focused.map(q=>q[0]), ys=focused.map(q=>q[1]);
     const left=Math.min(...xs), right=Math.max(...xs), high=Math.min(...ys), low=Math.max(...ys);
     const scale=Math.min(((dimensioned?470:baseLevels?430:550)-inset*.6)/(right-left),(dimensioned?225:265)/(low-high));
     // frameLock: while a part is dragged the sheet keeps its scale, so the picture does not swim under the pointer.
-    frame=model.frameLock || {scale,ox:360-inset/2+(baseLevels?40:0)-(left+right)*scale/2,oy:215-(high+low)*scale/2};
+    frame=model.frameLock || (model.area?ferroResize.frameIn({left,right,high,low},model.area,frameMargins(dimensioned,baseLevels)):
+      {scale,ox:360-inset/2+(baseLevels?40:0)-(left+right)*scale/2,oy:215-(high+low)*scale/2});
     if(elevation) {
       const depth=r=>side==='sideA'?r.y1:side==='sideB'?-r.y0:side==='front'?-r.x0:r.x1;
       order.sort((a,b)=>depth(rects[a])-depth(rects[b]));
@@ -1253,7 +1278,9 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
     for(const i of order) {
       const q=parts[i], pr=drawFerroBody(drawing,{...q.m,frame},view,q.angle,q.own && interactive);
       projections[i]=pr;
+      const faded=Number.isInteger(model.focus) && i!==model.focus;
       for(const node of [...(pr.art.childNodes || pr.art.children)]) {
+        if(faded && node.setAttribute) node.setAttribute('opacity',.35);
         if(node.tagName?.toLowerCase?.()==='defs' || node.tag==='defs') defs.push(node);
         else if(node.dataset && 'shadow' in node.dataset) shadows.push(node);
         else bodies.push(node);

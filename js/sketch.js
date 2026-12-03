@@ -90,7 +90,19 @@ ferroSketchLink.whenReady(linked => {
   // Where the visitor last worked with rooms: a new room goes in a free place near it.
   let lastWork={body:0,level:'ground',x:0,y:0};
   // The room that ran into a wall or another room on the last move, outlined in red while the drag goes on.
-  let roomBlocked=null;
+  let roomBlocked=null, roomGuides=null;
+  // The lines a dragged room now lies on: edges of other rooms and the centre lines, not the outer walls.
+  function snapGuides(r) {
+    const out=[];
+    for(const axis of ['x','y']) {
+      const lo=axis==='x'?r.x:r.y, size=axis==='x'?r.w:r.d, span=axis==='x'?state.length:state.width;
+      for(const t of ferroRooms.targets(state,state.rooms,r.id,axis)) {
+        if(t.at<1e-6 || t.at>span-1e-6 || out.some(g=>g.axis===axis && Math.abs(g.at-t.at)<1e-6)) continue;
+        if([lo,lo+size,...(t.centre?[lo+size/2]:[])].some(v=>Math.abs(v-t.at)<1e-6)) out.push({axis,at:t.at});
+      }
+    }
+    return out;
+  }
   const selectedText=name=>field(name).selectedOptions[0].text;
   // The roof height over a line across a gable roof, y metres from Langside B.
   const roofAt=(m,y)=>ferroRooms.ridgeRise(m)*(1-Math.abs(2*y/m.width-1));
@@ -102,7 +114,7 @@ ferroSketchLink.whenReady(linked => {
     if(list.some(b=>b.existing)) lines.push('Tilbygg til eksisterende bygg');
     if(several) lines.push('Grunnflate, nye bygningsdeler: '+fmt.format(newArea())+' m²');
     list.forEach((b,i)=>{if(!b.existing) lines.push(...bodyLines(list,rects,i,several));});
-    for(const [i,b] of list.entries()) if(b.existing) lines.push('Eksisterende bygg · '+fmt.format(b.length)+' × '+fmt.format(b.width)+' m · vegghøyde '+fmt.format(b.height)+' m · '+roofNames[b.roof]+' · '+standsAgainst(list,i));
+    for(const [i,b] of list.entries()) if(b.existing) lines.push(bodyLabel(i)+' · '+fmt.format(b.length)+' × '+fmt.format(b.width)+' m · vegghøyde '+fmt.format(b.height)+' m · '+roofNames[b.roof]+' · '+standsAgainst(list,i));
     if(withComment && state.comment.trim()) lines.push('Kommentar: '+state.comment.trim());
     return lines.join('\n');
   }
@@ -111,16 +123,16 @@ ferroSketchLink.whenReady(linked => {
     const b=list[i], p=list.findIndex(q=>q.id===b.attach.to), r=ferroBodies.layout(list)[p], side=b.attach.side;
     const length=ferroBodies.along(b,side), span=ferroBodies.span(r,side);
     const left=side==='sideB' || side==='back'?span-length-b.attach.offset:b.attach.offset;
-    return 'står mot '+lower(ferroOpenings.walls[side])+' av '+(p===0?(list.some(q=>q.existing)?'tilbygget':'hovedbygget'):lower(bodyLabel(p)))+', '+fmt.format(Math.round(left*100)/100)+' m fra venstre hjørne';
+    return 'står mot '+lower(ferroOpenings.walls[side])+' av '+bodyIn(p)+', '+fmt.format(Math.round(left*100)/100)+' m fra venstre hjørne';
   }
   function bodyLines(list,rects,i,several) {
     const b=list[i], m={...state,...b};
     const layout=ferroOpenings.layout({...m,covered:ferroBodies.covered(list,rects,i)});
     const side=w=>ferroOpenings.walls[ferroBodies.globalSide(b.turn || 0,w)];
-    const name=i===0?(list.some(q=>q.existing)?'Tilbygg':'Hovedbygg'):bodyLabel(i);
+    const name=bodyLabel(i);
     const lines=several?[name+' · '+[b.length,b.width,b.height].map(n=>fmt.format(n)).join(' × ')+' m · '+roofNames[b.roof]+' · '+fmt.format(b.length*b.width)+' m²',
       ...(i?[name+' '+standsAgainst(list,i)]:[])]:
-      ['Hovedbygg · '+b.length+' × '+b.width+' m · '+fmt.format(b.length*b.width)+' m²','Vegghøyde '+fmt.format(b.height)+' m · '+roofNames[b.roof]];
+      [name+' · '+b.length+' × '+b.width+' m · '+fmt.format(b.length*b.width)+' m²','Vegghøyde '+fmt.format(b.height)+' m · '+roofNames[b.roof]];
     if(b.roof==='gable') lines.push('Fra raft til møne · '+fmt.format(ferroRooms.ridgeRise(m))+' m');
     if(!several || i===0) lines.push('Forespørsel: '+(state.scope.join(', ') || 'Avklares'));
     lines.push('Vegger · Sandwichpanel (SW)','Tak · '+ferroSketchState.covers[b.cover]);
@@ -128,7 +140,8 @@ ferroSketchLink.whenReady(linked => {
     if(b.wallColor) lines.push('Farge vegg · '+ferroColors.name('wall',b.wallColor));
     lines.push('Sokkel · '+(b.base!==false?ferroOpenings.base.text:'Uten betongbrystning'));
     for(const g of b.openings) lines.push(ferroOpenings.types[g.type]+' · '+g.count+' stk. · '+fmt.format(g.width)+' × '+fmt.format(g.height)+' m · '+side(g.wall)+
-      (Number.isFinite(g.x)?' · '+fmt.format(Math.round(ferroOpenings.fromLeft(m,g.wall,g.x,g.width)*100)/100)+' m fra venstre hjørne':'')+
+      // Measured as the plan draws it: from the corner at the start of the wall, named by the wall that meets it there.
+      (Number.isFinite(g.x)?' · '+fmt.format(Math.round(g.x*100)/100)+' m fra '+lower(side(g.wall.startsWith('side')?'front':'sideB')):'')+
       (Number.isFinite(g.sill)?(g.type==='window'?' · brystning ':' · terskel ')+fmt.format(g.sill)+' m':''));
     lines.push(...layout.issues);
     for(const part of ferroMassing.parts(m)){
@@ -141,7 +154,7 @@ ferroSketchLink.whenReady(linked => {
   }
   // The rooms of a part, level by level, with their size and place measured from the part's own walls, and the stairs.
   function roomLines(m,side) {
-    const rooms=(m.rooms || []).filter(r=>r.level!=='loft' || m.roof==='gable'), lines=[];
+    const rooms=(m.rooms || []).filter(r=>r.level!=='loft' || m.roof==='gable'), lines=[], shown=ferroRooms.names(m.rooms || []);
     const from=(r)=>fmt.format(r.x)+' m fra '+lower(side('front'))+' · '+fmt.format(r.y)+' m fra '+lower(side('sideB'));
     lines.push('Åpen hall · '+(state.purpose || 'Lager')+' · '+fmt.format(ferroRooms.hall(m,rooms))+' m²');
     for(const lv of ferroRooms.levels(m,rooms)) {
@@ -155,12 +168,12 @@ ferroSketchLink.whenReady(linked => {
         else if(lv==='loft') extra=' · høyde til taklinjen '+fmt.format(roofAt(m,r.y))+' og '+fmt.format(roofAt(m,r.y+r.d))+' m ved kantene'+(r.y<m.width/2 && r.y+r.d>m.width/2?', '+fmt.format(ferroRooms.ridgeRise(m))+' m under mønet':'')+' · isolering: '+lower(r.insulation || 'Avklares');
         else if(Number.isFinite(r.height)) extra=' · romhøyde '+fmt.format(r.height)+' m';
         const use=r.name.trim() && lv!=='deck' && lv!=='loft'?' ('+lower(r.use)+')':'';
-        lines.push('  '+ferroRooms.label(r)+use+' · '+fmt.format(r.w)+' × '+fmt.format(r.d)+' m · '+fmt.format(r.w*r.d)+' m² · '+from(r)+extra);
+        lines.push('  '+shown(r)+use+' · '+fmt.format(r.w)+' × '+fmt.format(r.d)+' m · '+fmt.format(r.w*r.d)+' m² · '+from(r)+extra);
       }
     }
     const own={y1:'sideA',y0:'sideB',x0:'front',x1:'back'};
     for(const s of ferroStairs.place(m)) {
-      const to=lower(ferroRooms.label(rooms.find(r=>r.id===s.to)));
+      const to=lower(shown(s.to));
       lines.push(s.missing?'Trapp opp til '+to+' · plassering avklares':'Trapp opp til '+to+' · rett trapp '+fmt.format(ferroStairs.WIDTH)+' × '+fmt.format(Math.max(s.w,s.d))+' m · ved kanten mot '+lower(side(own[s.edge])));
     }
     return lines;
@@ -173,8 +186,12 @@ ferroSketchLink.whenReady(linked => {
   // Makes part i the one being edited: its fields move onto state and the fields on the page follow.
   function activate(i) {
     if(i===active || !bodies[i]) return;
-    stash();active=i;
-    for(const k of BODY_KEYS) state[k]=bodies[i][k];
+    stash();active=i;wholeBuilding=false;
+    loadActive();
+  }
+  // The active part's fields onto state and the fields on the page.
+  function loadActive() {
+    for(const k of BODY_KEYS) state[k]=bodies[active][k];
     for(const [prop,name] of dimensions) field(name).value=state[prop];
     field('ridgeRise').value=state.ridgeRise ?? '';
     for(const input of root.querySelectorAll('[name=wallColor]')) input.checked=input.value===state.wallColor;
@@ -182,7 +199,9 @@ ferroSketchLink.whenReady(linked => {
     if(!shownFloors().includes(level)) level='ground';
     section='all';
   }
-  const bodyLabel=i=>bodies[i].existing?'Eksisterende bygg':'Del '+(i+1);
+  // Every part's one name (js/sketch-bodies.js), and the same name inside a sentence: «av hovedbygget», «av tilbygg 1».
+  const bodyLabel=i=>ferroBodies.names(bodies)[i];
+  const bodyIn=i=>{const t=bodyLabel(i);return t==='Hovedbygg'?'hovedbygget':t.startsWith('Eksisterende')?'det eksisterende bygget':lower(t);};
   // «Langside A» in the middle of a sentence: only the first letter changes.
   const lower=t=>t.charAt(0).toLowerCase()+t.slice(1);
   // The sketch as it is saved and shared: the main building's fields at the top, as before, and the further parts in bodies.
@@ -223,7 +242,7 @@ ferroSketchLink.whenReady(linked => {
       const model={...b,covered:ferroBodies.covered(list,rects,i)};
       for(const g of ferroOpenings.clearCovered(model)) {
         bodyNotes.push(ferroOpenings.types[g.type]+' på '+lower(ferroOpenings.walls[ferroBodies.globalSide(b.turn,g.wall)])+
-          (list.length>1?' av '+lower(bodyLabel(i)):'')+' ble fjernet, fordi en annen bygningsdel nå står inntil veggen der.');
+          (list.length>1?' av '+bodyIn(i):'')+' ble fjernet, fordi en annen bygningsdel nå står inntil veggen der.');
       }
     });
     if(bodyNotes.length>6) bodyNotes.splice(0,bodyNotes.length-6);
@@ -232,7 +251,7 @@ ferroSketchLink.whenReady(linked => {
   function bodyHints() {
     const list=allBodies(), rects=ferroBodies.layout(list), out=[];
     // The main building is «tilbygget» when it is the new part next to an existing building.
-    const name=i=>i===0 && list.length>1?(list.some(b=>b.existing)?'tilbygget':'hovedbygget'):lower(bodyLabel(i));
+    const name=i=>bodyIn(i);
     const Name=i=>{const t=name(i);return t.charAt(0).toUpperCase()+t.slice(1);};
     for(const j of ferroBodies.junctions(rects)) {
       const [lo,hi]=list[j.a].height<=list[j.b].height?[j.a,j.b]:[j.b,j.a];
@@ -249,7 +268,7 @@ ferroSketchLink.whenReady(linked => {
         continue;
       }
       if(hi===child && existing<0) out.push({id:id+'-high',level:'tips',target,
-        text:(parent===0?'Tilbygget':Name(child))+' er høyere enn '+name(parent)+'. Overgangen i tak avklares i tilbudsfasen.'});
+        text:Name(child)+' er høyere enn '+name(parent)+'. Overgangen i tak avklares i tilbudsfasen.'});
       else if(peak<=H.height+.01) out.push({id:id+'-wall',level:'tips',target,text:'Taket på '+name(lo)+' går inn mot veggen på '+name(hi)+'. Beslag og tetting i overgangen avklares i tilbudsfasen.'});
       else out.push({id:id+'-roofs',level:'tips',target,text:'Taket på '+name(lo)+' når opp i taket på '+name(hi)+'. Overgangen mellom takene avklares i tilbudsfasen.'});
     }
@@ -261,6 +280,7 @@ ferroSketchLink.whenReady(linked => {
   // A change to the shape of the building is kept only when every part still stands against its wall without overlapping another.
   function reshape(change,message='Det er ikke plass til det: bygningsdelen ville gått inn i en annen del.') {
     const snapshot=allBodies().map(b=>({length:b.length,width:b.width,height:b.height,turn:b.turn,attach:b.attach && {...b.attach},openings:b.openings.map(g=>({...g})),rooms:b.rooms.map(r=>({...r}))}));
+    const before=remember();
     change();
     stash();
     if(settle().some(p=>p.kind==='overlap')) {
@@ -269,7 +289,7 @@ ferroSketchLink.whenReady(linked => {
       for(const [prop,name] of dimensions) field(name).value=state[prop];
       update();addFlag(message);return false;
     }
-    fitRooms();clearCovered();update();return true;
+    fitRooms();clearCovered();update();offerAutomatic(before);return true;
   }
   // Where the active part stands: its parent's rectangle, the side, its length along the side and the range of offsets.
   function bodyFacts() {
@@ -283,7 +303,7 @@ ferroSketchLink.whenReady(linked => {
   }
   function fillBody(title) {
     const f=bodyFacts(), {b,side}=f;
-    text(title,bodyLabel(active)+' · mot '+lower(ferroOpenings.walls[side])+(f.parentIndex?' av '+lower(bodyLabel(f.parentIndex)):''));
+    text(title,bodyLabel(active)+' · mot '+lower(ferroOpenings.walls[side])+' av '+bodyIn(f.parentIndex));
     setValue(field('bodyAlong'),fmt2(f.length));setValue(field('bodyOut'),fmt2(ferroBodies.out(b,side)));setValue(field('bodyHeight'),fmt2(state.height));
     const left=f.fromLeft(b.attach.offset), range=[f.fromLeft(f.lo),f.fromLeft(f.hi)].sort((x,y)=>x-y);
     put(field('bodyOffset'),'min',fmt2(range[0]));put(field('bodyOffset'),'max',fmt2(range[1]));setValue(field('bodyOffset'),fmt2(left));
@@ -570,10 +590,11 @@ ferroSketchLink.whenReady(linked => {
       if(!spot) {e.target.value=r.level;addFlag('Det er ikke plass til rommet i '+ferroRooms.titles[lv].toLowerCase()+'.');return;}
       to={...to,...spot};
     }
+    const snap=remember();
     Object.assign(r,to);delete r.height;level=lv;
     liveValue.textContent=ferroRooms.label(r)+' er flyttet til '+ferroRooms.titles[lv].toLowerCase()+'.';
     lastWork={body:active,level:lv,x:r.x+r.w/2,y:r.y+r.d/2};
-    update();
+    update();offerUndo(ferroRooms.label(r)+' er flyttet til '+ferroRooms.titles[lv].toLowerCase()+'.',snap);
   };
   // A copy of the room beside it, in the nearest free place.
   function duplicateRoom() {
@@ -587,10 +608,11 @@ ferroSketchLink.whenReady(linked => {
   find('[data-room-duplicate]').onclick=duplicateRoom;
   function deleteRoom() {
     const r=selectedRoom();if(!r) return;
+    const snap=remember(), name=ferroRooms.names(state.rooms)(r);
     state.rooms.splice(state.rooms.indexOf(r),1);
-    liveValue.textContent=ferroRooms.label(r)+' er slettet.';
+    liveValue.textContent=name+' er slettet.';
     if(!shownFloors().includes(level)) level='ground';
-    deleted();
+    deleted();offerUndo(name+' er slettet.',snap);
   }
   find('[data-room-delete]').onclick=deleteRoom;
   root.querySelectorAll('[data-level]').forEach(b=>b.onclick=()=>{
@@ -615,10 +637,39 @@ ferroSketchLink.whenReady(linked => {
   // After the size of a part changes every room stays inside it; rooms that find no place go, with a note in the checks.
   function fitRooms() {
     allBodies().forEach((b,i)=>{
-      for(const name of ferroRooms.fitInside(b,b.rooms)) bodyNotes.push(name+(bodies.length>1?' i '+lower(bodyLabel(i)):'')+' fikk ikke plass etter endringen og ble fjernet.');
+      for(const name of ferroRooms.fitInside(b,b.rooms)) bodyNotes.push(name+(bodies.length>1?' i '+bodyIn(i):'')+' fikk ikke plass etter endringen og ble fjernet.');
     });
     if(bodyNotes.length>6) bodyNotes.splice(0,bodyNotes.length-6);
   }
+  // The part of the sheet the drawing may use, in sheet units: on wider screens the popover stands at the right edge of
+  // the sheet (or where the visitor put it) and the level buttons on the right; the drawing is fitted beside them.
+  // Phones show the popover as a sheet under the drawing: null, the whole sheet.
+  const dockWidth=()=>panelBox.offsetWidth || Math.min(340,paper.clientWidth-8);
+  function freeArea() {
+    if(phone.matches || !drawing.clientWidth) return null;
+    const k=720/drawing.clientWidth, area={x0:0,x1:720,y0:0,y1:440};
+    if(view==='volume' && !levelBar.hidden && levelBar.offsetWidth) area.x1-=(levelBar.offsetWidth+16)*k;
+    if(popKind() && step===2 && !drag?.fresh) {
+      if(popMoved) {
+        const l=popMoved.x*k, r=(popMoved.x+dockWidth())*k;
+        if((l+r)/2>360) area.x1=Math.min(area.x1,l-8); else area.x0=Math.max(area.x0,r+8);
+      } else area.x1=Math.min(area.x1,720-(dockWidth()+12)*k);
+    }
+    return area;
+  }
+  // Zoom: with several parts, the plan and the open model frame the part being worked on (a room in it is selected,
+  // or its own popover is open), the others faded. «Vis hele bygget» shows them all again until the next selection.
+  let wholeBuilding=false;
+  const zoomChip=find('[data-zoom]');
+  function zoomable() {
+    return bodies.length>1 && (view==='plan' || openModel()) && (sel?.kind==='room' || pop?.kind==='body' || (active>0 && !!popKind()));
+  }
+  function focusPart() {return zoomable() && !wholeBuilding?active:null;}
+  function renderZoomChip() {
+    zoomChip.hidden=!zoomable();
+    if(!zoomChip.hidden) text(zoomChip,wholeBuilding?'Vis denne delen':'Vis hele bygget');
+  }
+  zoomChip.onclick=()=>{wholeBuilding=!wholeBuilding;render();};
   function render() {
     const part=ferroMassing.parts(state).find(s=>s.side===field('partSide').value);
     find('[data-part-controls]').hidden=!part;
@@ -693,10 +744,12 @@ ferroSketchLink.whenReady(linked => {
 
     const focusKey=drawing.contains(document.activeElement)?document.activeElement.dataset.key:'';
     drawingModel={...state,measurements:measurements && view==='volume' && layer==='shell',showAxes,section,layer,level,tilt,placed:openingLayout.placed,elevationWall:field('elevation').value,blocked:roomBlocked,
+      guides:['roomMove','roomSize'].includes(drag?.kind) && drag.moved?roomGuides:null,
       bodies:drawnBodies(),active,existing:bodies[active].existing,covered:null,attaching,area:newArea(),
       caption:bodies.length>1?(bodies.some(b=>b.existing)?'Tilbygg til eksisterende bygg':bodies.length+' bygningsdeler')+' · grunnflate '+fmt.format(newArea())+' m²':'',frameLock:['body','roomMove','roomSize'].includes(drag?.kind) && drag.moved?drag.frame:pull?.moving?pull.frame:null};
     drawingModel.covered=drawingModel.bodies[active].covered;
     drawnInset=levelInset();drawnWidth=drawing.clientWidth;
+    drawingModel.area=freeArea();drawingModel.focus=focusPart();renderZoomChip();
     projection=drawFerroSketch(drawing,{...drawingModel,assemble,scene:true,scaleFigures,tagScale:520/(drawing.clientWidth || 720),scaleVehicle:scaleFigures && !narrow.matches,rightInset:drawnInset,selection:sel || pop,hit:hitSize(),dragging:drag?.kind==='opening' && drag.moved?drag.wall:''},view,angle,true);
     assemble=false;
     drawing.classList.toggle('placing',!!placing || attaching);
@@ -754,8 +807,8 @@ ferroSketchLink.whenReady(linked => {
     if(list.some(b=>b.existing)) rows.push({label:'Tilbygg til eksisterende bygg',value:'Ja',depth:0});
     list.forEach((b,i)=>{
       const size=[b.length,b.width,b.height].map(n=>fmt.format(n)).join(' × ')+' m';
-      if(b.existing) {rows.push({label:'Eksisterende bygg · '+size,value:roofNames[b.roof],depth:0});return;}
-      const name=i===0?(list.some(q=>q.existing)?'Tilbygg':'Hovedbygg'):bodyLabel(i);
+      if(b.existing) {rows.push({label:bodyLabel(i)+' · '+size,value:roofNames[b.roof],depth:0});return;}
+      const name=bodyLabel(i);
       const model={...state,...b,covered:ferroBodies.covered(list,rects,i)};
       const o=ferroChecks.overview(model);
       rows.push({label:name+' · '+size,value:roofNames[b.roof],depth:0});
@@ -863,13 +916,44 @@ ferroSketchLink.whenReady(linked => {
   function deleted() {
     closePop(false);update();drawing.focus({preventScroll:true});
   }
+  // Undo, one step: the sketch as it was before a delete, a move to another level or a change the sketch made by itself.
+  // A small note with «Angre» shows for 8 seconds; Ctrl+Z (Cmd+Z) does the same while it shows.
+  const undoBox=find('[data-undo]');
+  let undoSnap=null, undoTimer=0;
+  function remember() {return {bodies:ferroSketchState.snapshot(allBodies()),active};}
+  // Rooms and openings of every part, to tell whether a change of size or place moved them as well.
+  const contents=list=>list.map(b=>[b.rooms,b.openings]);
+  function offerUndo(message,snap) {
+    if(!snap) return;
+    undoSnap=snap;undoBox.querySelector('[data-undo-text]').textContent=message;undoBox.hidden=false;
+    clearTimeout(undoTimer);undoTimer=setTimeout(()=>{undoBox.hidden=true;undoSnap=null;},8000);
+  }
+  function offerAutomatic(snap) {
+    if(!ferroSketchState.same(contents(snap.bodies),contents(allBodies()))) offerUndo('Rom eller åpninger ble flyttet eller endret.',snap);
+  }
+  function putBack(snap) {
+    ferroSketchState.restore(bodies,snap.bodies);
+    active=Math.min(snap.active,bodies.length-1);loadActive();
+  }
+  function undo() {
+    if(!undoSnap) return false;
+    const snap=undoSnap;undoSnap=null;undoBox.hidden=true;clearTimeout(undoTimer);
+    closePop(false);putBack(snap);bodyNotes.length=0;fitRooms();update();
+    liveValue.textContent='Endringen er angret.';drawing.focus({preventScroll:true});
+    return true;
+  }
+  undoBox.querySelector('[data-undo-button]').onclick=undo;
   find('[data-close-tools]').onclick=()=>{closePop();render();};
   // Shows the popover; on phones the drawing scrolls so the selection stays visible above the sheet.
   function showInspector(focus) {
     if(drag) return;
     toggleTools(true);placePop();
     if(focus!==false) requestAnimationFrame(()=>find('[data-inspector-title]').focus({preventScroll:true}));
-    if(!phone.matches) return;
+    pinAbove();
+  }
+  // Phones: the drawing stays in view above the bottom sheet, after every change of view or selection.
+  function pinAbove() {
+    if(!phone.matches || panelBox.hidden) return;
     requestAnimationFrame(()=>{
       const r=paper.getBoundingClientRect(), top=panelBox.getBoundingClientRect().top;
       if(r.bottom>top || r.top<0) window.scrollBy({top:Math.max(r.top-6,r.bottom-top+8),behavior:'instant'});
@@ -879,25 +963,7 @@ ferroSketchLink.whenReady(linked => {
     closePop(false);
     if(rerender) render();
   }
-  // Where the popover points: the selection marks, an opening or room, the roof chip, a wall or a part, in page pixels.
-  function popAnchor() {
-    const kind=popKind();
-    if(kind==='roof' || kind==='body') {const chip=find('[data-roof-chip]');if(!chip.hidden && chip.offsetWidth) return chip.getBoundingClientRect();}
-    const key=sel?keyOf(sel):kind==='wall'?'w:'+pop.wall:kind==='part'?'p:'+pop.side:'';
-    const marks=sel?[...drawing.querySelectorAll('[data-selection]')]:[];
-    const els=marks.length?marks:key?[drawing.querySelector('[data-key="'+key+'"]')].filter(Boolean):[];
-    if(els.length) {
-      const rects=els.map(el=>el.getBoundingClientRect());
-      return {left:Math.min(...rects.map(q=>q.left)),right:Math.max(...rects.map(q=>q.right)),top:Math.min(...rects.map(q=>q.top)),bottom:Math.max(...rects.map(q=>q.bottom))};
-    }
-    const at=kind==='wall' && projection?.wallCentre?projection.wallCentre(pop.wall):kind==='roof'?projection?.handles?.roof:kind==='body' && projection?.centre;
-    if(at) {
-      const box=drawing.getBoundingClientRect(), x=box.left+at[0]*box.width/720, y=box.top+at[1]*box.height/440;
-      return {left:x-6,right:x+6,top:y-6,bottom:y+6};
-    }
-    return addToggle.getBoundingClientRect();
-  }
-  // Beside the anchor where there is room (right, left, below, above), always inside the sheet and the window.
+  // Always inside the sheet and the window.
   // Placed once for each thing it opens for (placedFor). Changing a value inside it, or dragging an opening, leaves it where it is.
   const popTarget=()=>[popKind(),active,sel?keyOf(sel):pop?.wall || pop?.side || '',view,phone.matches].join('|');
   function placePop(force=false) {
@@ -907,20 +973,16 @@ ferroSketchLink.whenReady(linked => {
     placedFor=target;panelBox.style.minHeight='';
     panelBox.classList.toggle('as-sheet',phone.matches);
     if(phone.matches) {panelBox.style.left=panelBox.style.top=panelBox.style.maxHeight='';return;}
-    const box=paper.getBoundingClientRect(), a=popAnchor(), gap=10;
+    const box=paper.getBoundingClientRect();
     const viewTop=Math.max(box.top,0)+4, viewBottom=Math.min(box.bottom,innerHeight)-4;
     // No taller than the part of the sheet in view, so its bottom edge with «Slett» is on screen; the content scrolls inside it.
     panelBox.style.maxHeight=Math.max(220,Math.min(box.height-8,innerHeight-16,viewBottom-viewTop))+'px';
     const w=panelBox.offsetWidth, h=panelBox.offsetHeight;
     if(popMoved) {setPop(popMoved.x,popMoved.y);return;}
-    const fitsX=x=>x>=box.left+4 && x+w<=box.right-4, fitsY=y=>y>=box.top+4 && y+h<=box.bottom-4;
-    const midY=Math.max(viewTop,Math.min(viewBottom-h,(a.top+a.bottom)/2-h/2));
-    const midX=Math.max(box.left+4,Math.min(box.right-w-4,(a.left+a.right)/2-w/2));
-    const tries=[[a.right+gap,midY],[a.left-gap-w,midY],[midX,a.bottom+gap],[midX,a.top-gap-h]];
-    // A box taller than the sheet still goes beside the anchor when there is room on that side.
-    let [x,y]=tries.find(([x,y])=>fitsX(x) && fitsY(y)) || tries.slice(0,2).find(([x])=>fitsX(x)) || [box.right-w-4,box.top+4];
-    x=Math.max(box.left+4,Math.min(box.right-w-4,x));y=Math.max(box.top+4,Math.min(box.bottom-h-4,y));
-    panelBox.style.left=(x-box.left)+'px';panelBox.style.top=(y-box.top)+'px';
+    // Docked at the right edge of the sheet, from the top of the part of the sheet in view; the drawing is fitted
+    // into the rest of the sheet (freeArea), so what is being edited is never under it.
+    const y=Math.max(box.top+4,Math.min(box.bottom-h-4,viewTop));
+    panelBox.style.left=(box.width-w-4)+'px';panelBox.style.top=(y-box.top)+'px';
   }
   // The visitor can drag the box by its heading; it then stays where it was put, also for the next thing it opens for.
   let popMoved=null;
@@ -936,7 +998,8 @@ ferroSketchLink.whenReady(linked => {
     const from={x:e.clientX-panelBox.offsetLeft,y:e.clientY-panelBox.offsetTop};
     popHead.setPointerCapture(e.pointerId);panelBox.classList.add('is-moving');e.preventDefault();
     const move=m=>{popMoved=setPop(m.clientX-from.x,m.clientY-from.y);};
-    const end=()=>{popHead.removeEventListener('pointermove',move);panelBox.classList.remove('is-moving');};
+    // Once put down, the drawing is fitted again beside the box.
+    const end=()=>{popHead.removeEventListener('pointermove',move);panelBox.classList.remove('is-moving');render();};
     popHead.addEventListener('pointermove',move);
     popHead.addEventListener('pointerup',end,{once:true});popHead.addEventListener('pointercancel',end,{once:true});
   });
@@ -948,6 +1011,16 @@ ferroSketchLink.whenReady(linked => {
     if(h>(parseFloat(panelBox.style.minHeight) || 0)) panelBox.style.minHeight=h+'px';
   }
   addEventListener('resize',()=>placePop(true));
+  // On scroll the box keeps its place but its height follows the window, so its bottom edge with «Slett» stays on screen.
+  let scrollPlaced=0;
+  addEventListener('scroll',()=>{
+    if(scrollPlaced || panelBox.hidden || phone.matches) return;
+    scrollPlaced=requestAnimationFrame(()=>{
+      scrollPlaced=0;
+      const box=paper.getBoundingClientRect(), top=panelBox.getBoundingClientRect().top;
+      panelBox.style.maxHeight=Math.max(220,Math.min(box.bottom,innerHeight)-Math.max(top,0)-8)+'px';
+    });
+  },{passive:true});
   phone.addEventListener('change',()=>placePop(true));
   // Outside the popover, its opener and the drawing, a press closes it.
   // The path is read, not the target: a press on the drawing redraws it first, so the pressed shape is gone from the page by now.
@@ -1022,7 +1095,7 @@ ferroSketchLink.whenReady(linked => {
         'Avstanden måles fra venstre hjørne slik fasaden er tegnet. Veggen er '+fmt.format(span)+' m.');
     } else if(kind==='room') {
       const r=selectedRoom(), upper=ferroRooms.storeys.includes(r.level);
-      text(title,ferroRooms.label(r)+(bodies.length>1?' · '+bodyLabel(active):''));
+      text(title,ferroRooms.names(state.rooms)(r)+(bodies.length>1?' · '+bodyLabel(active):''));
       setValue(field('roomName'),r.name);field('roomName').placeholder=r.level==='deck'?'Mesanin':r.level==='loft'?'Loft':r.use;
       setValue(field('roomUse'),r.use);
       // Etasje: the storeys a room can stand on (3. etasje only where the walls are that high), or the platform's own level.
@@ -1131,8 +1204,9 @@ ferroSketchLink.whenReady(linked => {
   }
   function deleteOpening() {
     const g=currentOpening();if(!g) return;
+    const snap=remember();
     if(g.count>1) g.count--;else state.openings.splice(sel.group,1);
-    deleted();
+    deleted();offerUndo(ferroOpenings.types[g.type]+' er slettet.',snap);
   }
   find('[data-op-duplicate]').onclick=duplicateOpening;
   find('[data-op-delete]').onclick=deleteOpening;
@@ -1225,13 +1299,15 @@ ferroSketchLink.whenReady(linked => {
     if(!active) return;
     const id=bodies[active].id;
     if(bodies.some(b=>b.attach?.to===id)) {addFlag('Slett først bygningsdelen som står inntil denne.');return;}
-    const i=active;activate(0);bodies.splice(i,1);deleted();
+    const snap=remember(), name=bodyLabel(active);
+    const i=active;activate(0);bodies.splice(i,1);deleted();offerUndo(name+' er slettet.',snap);
   }
   find('[data-body-delete]').onclick=deleteBody;
   // A terrace or balcony goes with its popover's «Slett», as with «Ingen» in its list.
   function deletePart() {
     if(pop?.kind!=='part' || !state.parts[pop.side]) return;
-    setPart(pop.side,'');loadPart();deleted();
+    const snap=remember(), name=ferroMassing.types[state.parts[pop.side].type];
+    setPart(pop.side,'');loadPart();deleted();offerUndo(name+' er slettet.',snap);
   }
   find('[data-part-delete]').onclick=deletePart;
   find('[data-add-body]').onclick=()=>startAttaching();
@@ -1534,7 +1610,7 @@ ferroSketchLink.whenReady(linked => {
     if(!ends) return false;
     const sign=ferroResize.grows(allBodies(),active,key);
     Object.assign(pull,{sign,axis:ferroResize.axis(ends[0],ends[1],state[key],sign),frame:{scale:projection.scale,ox:projection.left,oy:projection.top},
-      snapshot:snapshotBodies(),before:dims(),from:state[key],value:state[key],limits:limitsOf(key),moving:true});
+      snapshot:snapshotBodies(),undo:remember(),before:dims(),from:state[key],value:state[key],limits:limitsOf(key),moving:true});
     closeDimension();
     for(const el of [grips[key],find('[data-model-dimension='+key+']')]) el.classList.add('is-pulled');
     return true;
@@ -1575,8 +1651,8 @@ ferroSketchLink.whenReady(linked => {
       return;
     }
     swallow=true;
-    for(const name of p.gone || []) bodyNotes.push(name+(bodies.length>1?' i '+lower(bodyLabel(active)):'')+' fikk ikke plass etter endringen og ble fjernet.');
-    clearCovered();update();
+    for(const name of p.gone || []) bodyNotes.push(name+(bodies.length>1?' i '+bodyIn(active):'')+' fikk ikke plass etter endringen og ble fjernet.');
+    clearCovered();update();offerAutomatic(p.undo);
     liveValue.textContent=sizeText(p.key);
   }
   function cancelPull() {
@@ -1593,10 +1669,26 @@ ferroSketchLink.whenReady(linked => {
     el.addEventListener('pointercancel',e=>{if(pull?.id===e.pointerId) cancelPull();});
   }
   // Esc during a pull puts the measurement back as it was before the pull.
+  // Esc during a drag on the drawing puts back what was dragged, and the view, as it was when the drag began.
   document.addEventListener('keydown',e=>{
-    if(e.key!=='Escape' || !pull) return;
-    e.preventDefault();e.stopImmediatePropagation();cancelPull();
+    if(e.key!=='Escape') return;
+    if(pull) {e.preventDefault();e.stopImmediatePropagation();cancelPull();return;}
+    if(drag && ['roomMove','roomSize','opening','body','orbit'].includes(drag.kind)) {e.preventDefault();e.stopImmediatePropagation();cancelDrag();}
   },true);
+  function cancelDrag() {
+    const d=drag;drag=null;clearTimeout(d.timer);roomBlocked=null;
+    drawing.classList.remove('dragging');
+    try {drawing.releasePointerCapture(d.id);} catch {}
+    if(d.kind==='orbit') {angle=d.angle;tilt=d.tilt;}
+    else if(d.snap) {putBack(d.snap);if('sel' in d) sel=d.sel;}
+    update();if(popKind()) showInspector(false);
+    liveValue.textContent='Flyttingen er avbrutt.';
+  }
+  // Ctrl+Z (Cmd+Z) takes the last delete or automatic change back while its note shows.
+  document.addEventListener('keydown',e=>{
+    if(step!==2 || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase()!=='z' || e.shiftKey || !undoSnap || typing(e.target)) return;
+    e.preventDefault();undo();
+  });
   // A focused chip: the arrows change the measurement by one step (Shift: 0.1 m), Enter opens the number editor.
   for(const button of dimensionChips) button.addEventListener('keydown',e=>{
     swallow=false;
@@ -1633,7 +1725,7 @@ ferroSketchLink.whenReady(linked => {
     if(sel?.kind==='room' && view==='volume') {interior=true;steel=false;}
     if(sel?.kind==='room' && view!=='plan' && !openModel()) clearSelection(false);
     if(sel?.kind==='opening' && view==='facade') field('elevation').value=globalWall(state.openings[sel.group].wall);
-    render();
+    render();pinAbove();
   });
   field('ridgeRise').oninput=e=>{if(e.target.validity.valid){state.ridgeRise=e.target.value?e.target.valueAsNumber:null;update();}};
   // What a tap on the drawing means when it hits no opening or room: a wing or terrace, the roof, or a wall.
@@ -1704,7 +1796,7 @@ ferroSketchLink.whenReady(linked => {
     if(pop?.kind==='body' && view!=='facade') {
       const hit=projection.pick(start.x,start.y);
       if(hit?.body===active) {
-        drag={id:e.pointerId,kind:'body',x:e.clientX,y:e.clientY,from:projection.ground(start.x,start.y),offset:bodies[active].attach.offset,moved:false,
+        drag={id:e.pointerId,kind:'body',x:e.clientX,y:e.clientY,from:projection.ground(start.x,start.y),offset:bodies[active].attach.offset,moved:false,snap:remember(),
           frame:{scale:projection.scale,ox:projection.left,oy:projection.top},room:e.target.closest?.('[data-key^="r:"]')?.dataset.key || ''};
         e.preventDefault();drawing.setPointerCapture(e.pointerId);drawing.classList.add('dragging');
         return;
@@ -1718,8 +1810,8 @@ ferroSketchLink.whenReady(linked => {
       const op=placedOf(sel), hit=projection.toWall(start.x,start.y,g.wall);
       // grab: where along the opening it was taken; lift: how far above its bottom edge (3D and facade only).
       drag={id:e.pointerId,kind:'opening',wall:g.wall,grab:hit && op?hit.t-op.start:g.width/2,lift:hit && op && view!=='plan'?hit.z-op.bottom:null,
-        z:hit?.z,x:e.clientX,y:e.clientY,moved:false,raised:false};
-      e.preventDefault();drawing.setPointerCapture(e.pointerId);
+        z:hit?.z,x:e.clientX,y:e.clientY,moved:false,raised:false,snap:remember(),sel:{...sel}};
+      e.preventDefault();drawing.setPointerCapture(e.pointerId);drawing.classList.add('dragging');
       render();return;
     }
     if(view==='facade') {drag={id:e.pointerId,kind:'tap',x:e.clientX,y:e.clientY,surface:surfaceAt(e,start)};drawing.setPointerCapture(e.pointerId);return;}
@@ -1731,7 +1823,7 @@ ferroSketchLink.whenReady(linked => {
       const r=grip?selectedRoom():state.rooms.find(q=>q.id===roomId);
       if(r) {
         const z=ferroRooms.floorHeight(state,r.level,r), at=projection.local(start.x,start.y,z);
-        drag={id:e.pointerId,kind:grip?'roomSize':'roomMove',edge:grip?.dataset.roomHandle,room:r.id,z,at,from:{x:r.x,y:r.y,w:r.w,d:r.d},
+        drag={id:e.pointerId,kind:grip?'roomSize':'roomMove',edge:grip?.dataset.roomHandle,room:r.id,z,at,from:{x:r.x,y:r.y,w:r.w,d:r.d},snap:remember(),sel:sel && {...sel},
           x:e.clientX,y:e.clientY,moved:false,frame:{scale:projection.scale,ox:projection.left,oy:projection.top}};
         // Tap and hold renames the room.
         if(!grip) drag.timer=setTimeout(()=>{
@@ -1817,6 +1909,7 @@ ferroSketchLink.whenReady(linked => {
       if(!result) return;
       Object.assign(r,{x:result.x,y:result.y,...(result.w?{w:result.w,d:result.d}:{})});
       roomBlocked=result.blocked?r.id:null;
+      roomGuides=snapGuides(r);
       // The room being dragged is the selected one; its popover opens when the finger lifts.
       // A room that was not selected yet: the popover waits until the room is let go, and opens beside it there.
       if(sel?.kind!=='room' || sel.id!==r.id) {if(sel?.kind!=='room') popReturn=drawing;sel={kind:'room',id:r.id};pop=null;level=r.level;drag.fresh=true;}
@@ -1908,6 +2001,8 @@ ferroSketchLink.whenReady(linked => {
   // The complete sketch PDF, for download and as the attachment of the inquiry.
   async function sketchPdf() {
     const model=structuredClone(drawingModel);
+    // The free area and the zoom belong to the screen; the sheets frame the whole building as before.
+    delete model.area;delete model.focus;
     const brief=summary(), files=inquiryDrawings.selected(), rotation=angle;
     const blob=await ferroSketchPdf(model,rotation,brief,files,find('.sketch-brand'),{rows:summaryRows,hints:hints.map(h=>ferroChecks.levels[h.level]+': '+h.text)});
     return {blob,name:'Ferro-byggskisse-'+model.length+'x'+model.width+'.pdf'};
@@ -2063,7 +2158,7 @@ ferroSketchLink.whenReady(linked => {
     else render();
     if(n===2) placeHandles();
     else closePop(false);
-    if(n===3) drawFerroSketch(find('[data-review-model]'),{...drawingModel,layer:'shell',measurements:false},'volume',angle);
+    if(n===3) drawFerroSketch(find('[data-review-model]'),{...drawingModel,layer:'shell',measurements:false,area:null,focus:null},'volume',angle);
     if(!focus) return;
     if(steps.getBoundingClientRect().top<0) steps.scrollIntoView({block:'start'});
     ({1:start.elements.purpose,2:find('[data-view=volume]'),3:review.querySelector('h2')})[n].focus({preventScroll:true});
