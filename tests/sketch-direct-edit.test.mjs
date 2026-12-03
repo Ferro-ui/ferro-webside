@@ -194,3 +194,16 @@ test('a new or duplicated opening goes to the nearest free place on the wall, no
   const full = hall([{type: 'gate', count: 1, width: 9.4, height: 3, wall: 'sideB', x: .3}])
   assert.equal(full.openings[openings.placeAt(full, 'door', 'sideB', 5)].x, 4.5)
 })
+
+test('a stretch covered by another building part takes no openings: they move aside or go', () => {
+  const m = hall([{type: 'window', count: 1, width: 1, height: 1, wall: 'sideA', x: 4}, {type: 'gate', count: 1, width: 4, height: 3, wall: 'front', x: 2}],
+    {covered: {sideA: [[3, 7]], front: [[0, 8]], back: [], sideB: []}})
+  const gone = plain(openings.clearCovered(m))
+  assert.deepEqual(gone, [{type: 'gate', wall: 'front'}], 'the gable is covered all the way: the gate goes')
+  assert.equal(m.openings.length, 1)
+  assert.equal(m.openings[0].x, 1.7, 'the window moves to the nearest free place, 0.3 m clear of the junction')
+  assert.ok(openings.onCovered(m, 'sideA', 2, 3.5))
+  // A new opening never lands on the covered stretch.
+  const i = openings.placeAt(m, 'door', 'sideA', 5)
+  assert.ok(!openings.onCovered(m, 'sideA', m.openings[i].x, m.openings[i].x + m.openings[i].width))
+})

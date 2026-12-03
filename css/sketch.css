@@ -417,3 +417,21 @@
 .sketch-pop [data-inspect=part]>.sketch-pair{grid-template-columns:minmax(0,1fr)}
 .sketch .model-add .add-menu{display:grid;grid-template-columns:minmax(0,1fr)}
 .review-send .sketch-spec{margin-top:6px;padding-top:14px}
+/* Building parts: the roof direction, the place along the wall and the quick corner buttons. */
+.way-picker{border:0;margin:0 0 12px;padding:0;min-width:0}
+.way-picker legend{padding:0;margin-bottom:6px;font:600 .875rem/1.4 Arial,sans-serif}
+.way-picker div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.sketch .way-picker button{min-height:48px;padding:8px 6px;border:1px solid var(--field-rule);border-radius:2px;background:#f2f6fa;color:var(--ferro-ink);font:600 .875rem/1.2 Arial,sans-serif}
+.sketch .way-picker button[aria-pressed=true]{background:var(--ferro-ink);color:#fff;border-color:var(--ferro-ink)}
+.sketch-pop .body-snap{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.sketch .sketch-pop .body-snap button{padding:6px 4px;font-size:.875rem}
+.sketch-pop [data-inspect=body] .inspect-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:420px){.sketch-pop [data-inspect=body] .inspect-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.sketch-pop .sketch-check{font-size:.875rem;font-weight:600}
+/* Choosing the wall for a new part: the free walls light up and take focus. */
+#sketch-drawing .attach-target{fill:#ffce71;fill-opacity:.38;stroke:#b4472f;stroke-width:2;stroke-dasharray:6 4;outline:none}
+#sketch-drawing .attach-target:focus-visible{fill-opacity:.7;stroke:#20395d;stroke-width:3;stroke-dasharray:none}
+@media(prefers-reduced-motion:no-preference){#sketch-drawing .attach-target{animation:ferro-attach 1.6s ease-in-out infinite alternate}}
+@keyframes ferro-attach{to{fill-opacity:.16}}
+.sketch .add-menu [aria-disabled=true]{color:#7d8b98;background:#f6f8fa}
+.sketch-pop [data-inspect=body] .inspect-grid .sketch-field{display:grid;grid-template-rows:1fr auto;align-items:end}

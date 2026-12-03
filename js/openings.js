@@ -125,7 +125,9 @@ const ferroOpenings = (() => {
   // on the wall, 0.3 m clear of each. x itself when it is free, or when there is no such place.
   function freeSpot(model,wall,x,width) {
     const span=spanOf(model,wall);
-    const taken=model.openings.filter(o=>o.wall===wall && Number.isFinite(o.x)).map(o=>[o.x-corner,o.x+o.width+corner]).sort((a,b)=>a[0]-b[0]);
+    // A stretch of wall covered by another building part counts as taken, with the corner distance on both sides.
+    const taken=[...model.openings.filter(o=>o.wall===wall && Number.isFinite(o.x)).map(o=>[o.x-corner,o.x+o.width+corner]),
+      ...coveredOn(model,wall).map(([a,b])=>[a-corner,b+corner])].sort((a,b)=>a[0]-b[0]);
     const gaps=[];
     let from=corner;
     for(const [a,b] of taken) {if(a>from) gaps.push([from,a]);from=Math.max(from,b);}
@@ -139,6 +141,30 @@ const ferroOpenings = (() => {
       if(!best || Math.abs(at-x)<Math.abs(best-x)) best=at;
     }
     return best===null?x:round3(best);
+  }
+  // Stretches of a wall covered by another building part (model.covered, from js/sketch-bodies.js): no openings there.
+  const coveredOn=(model,wall)=>model.covered?.[wall] || [];
+  const onCovered=(model,wall,a,b)=>coveredOn(model,wall).some(([c,d])=>Math.min(b,d)-Math.max(a,c)>eps);
+  // Openings that a new building part now covers move to the nearest free place on the same wall, or go when there is none.
+  // Returns what went: [{type, wall}].
+  function clearCovered(model) {
+    const gone=[];
+    for(const wall of Object.keys(walls)) {
+      if(!coveredOn(model,wall).length) continue;
+      const row=positions(model,wall);
+      if(!row || !row.some(p=>onCovered(model,wall,p.start,p.end))) continue;
+      pin(model,wall);
+      for(let i=0;i<model.openings.length;i++) {
+        const g=model.openings[i];
+        if(g.wall!==wall || !onCovered(model,wall,g.x,g.x+g.width)) continue;
+        model.openings.splice(i,1);
+        const x=freeSpot(model,wall,snap(model,wall,g.x,g.width),g.width);
+        if(onCovered(model,wall,x,x+g.width) || x<corner-eps || x+g.width>spanOf(model,wall)-corner+eps ||
+          model.openings.some(o=>o.wall===wall && Number.isFinite(o.x) && Math.min(o.x+o.width,x+g.width)-Math.max(o.x,x)>eps)) {gone.push({type:g.type,wall});i--;continue;}
+        g.x=x;model.openings.splice(i,0,g);
+      }
+    }
+    return gone;
   }
   // Copy of a hand-placed opening next to it: to the right when there is room, otherwise to the left.
   function duplicate(model,index) {
@@ -172,6 +198,10 @@ const ferroOpenings = (() => {
   function room(model,index) {
     const g=model.openings[index], span=spanOf(model,g.wall);
     let lo=corner, hi=span-corner;
+    for(const [a,b] of coveredOn(model,g.wall)) {
+      if(b<=g.x+eps) lo=Math.max(lo,b+corner);
+      else if(a>=g.x+g.width-eps) hi=Math.min(hi,a-corner);
+    }
     model.openings.forEach((o,i)=>{
       if(i===index || o.wall!==g.wall || !Number.isFinite(o.x)) return;
       if(o.x+o.width<=g.x+eps) lo=Math.max(lo,o.x+o.width+corner);
@@ -227,5 +257,5 @@ const ferroOpenings = (() => {
     }
     return {placed,issues};
   }
-  return {walls,types,restore,tidy,layout,example,rise,wallTop,clearance,positions,limits,pinned,fromLeft,snap,pin,placeAt,freeSpot,duplicate,sill,spanOf,corner,room,moveTo,sillMax,lift,sizeLimits,resize};
+  return {walls,types,restore,tidy,layout,clearCovered,onCovered,example,rise,wallTop,clearance,positions,limits,pinned,fromLeft,snap,pin,placeAt,freeSpot,duplicate,sill,spanOf,corner,room,moveTo,sillMax,lift,sizeLimits,resize};
 })();

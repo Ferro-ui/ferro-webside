@@ -25,10 +25,23 @@ test('step 2 has one toolbar: the view switch, the steel frame and the measureme
   assert.match(html, /Mål<\/button><\/div>\s*<p class="sketch-hint" data-gesture><\/p>/)
 })
 
-test('the + menu adds everything the old panel could add', () => {
+test('the + menu adds everything the old panel could add, and a whole building part as «Tilbygg»', () => {
   const menu = region(html, /<div class="add-menu"[\s\S]*?<\/div>/)
   const items = [...menu.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map(m => m[1])
-  assert.deepEqual(items, ['Vindu', 'Dør', 'Port', 'Rom/sone', 'Mesanin', 'Loft', 'Sidefløy/tilbygg', 'Terrasse/balkong'])
+  assert.deepEqual(items, ['Vindu', 'Dør', 'Port', 'Rom/sone', 'Mesanin', 'Loft', 'Tilbygg', 'Terrasse/balkong'])
+  assert.doesNotMatch(html, /Sidefløy/)
+})
+
+test('a building part has its size, its place along the wall, the roof and the existing-building switch in one popover', () => {
+  const pop = region(html, /<div class="sketch-pop"[\s\S]*?<div class="sheet-caption">/)
+  for (const name of ['bodyAlong', 'bodyOut', 'bodyHeight', 'bodyOffset', 'bodyExisting']) assert.match(pop, new RegExp(`name="${name}"`), name)
+  assert.match(pop, /Plassering langs veggen \(m\)/)
+  const snaps = [...pop.matchAll(/data-body-snap="(\w+)">([^<]*)</g)].map(m => m[2])
+  assert.deepEqual(snaps, ['Venstre hjørne', 'Midt', 'Høyre hjørne'])
+  assert.match(pop, /Dette står der fra før \(eksisterende bygg\)/)
+  assert.match(pop, /data-body-delete>Slett bygningsdel</)
+  // The part reuses the roof fields of the main building.
+  assert.match(pop, /<div data-inspect="roof" data-also="body"/)
 })
 
 test('one popover holds the roof, wall, part, opening and room fields', () => {

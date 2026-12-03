@@ -698,7 +698,7 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
     if(roof==='gable' && (level===upper || level==='loft')) {
       const a=p(0,width/2), b=p(length,width/2);
       line(a,b,'#314c63',1.5,'7 5');art.lastChild.setAttribute('pointer-events','none');
-      const note=label(a[0]-6,a[1]-6,'Møne',12,'end','#445e75');note.setAttribute('pointer-events','none');
+      if(!compose || interactive) {const note=label(a[0]-6,a[1]-6,'Møne',12,'end','#445e75');note.setAttribute('pointer-events','none');}
     }
     if(level==='ground') Object.keys(ferroOpenings.walls).forEach(openings);
     for (const [index,d] of (interactive && !['deck','loft'].includes(level)?dividers:[]).entries()) {
@@ -725,9 +725,12 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
     else gable(gableX);
     const span=isSide?length:width;
     const first=wallPoint(elevationWall,0), last=wallPoint(elevationWall,span);
-    dimension([first[0],first[1]+24],[last[0],last[1]+24],span+' m');
-    const base=first[0]<last[0]?last:first;
-    dimension([base[0]+14,base[1]],[base[0]+14,base[1]-height*scale],height+' m',true);
+    // In a facade of several parts only the selected part carries its own measurements; the caller adds the rest.
+    if(model.dims!==false) {
+      if(model.dims!=='height') dimension([first[0],first[1]+24],[last[0],last[1]+24],formatArea.format(span)+' m');
+      const base=first[0]<last[0]?last:first;
+      dimension([base[0]+14,base[1]],[base[0]+14,base[1]-height*scale],formatArea.format(height)+' m',true);
+    }
     const op=selection?.kind==='opening' && placed.find(o=>o.wall===elevationWall && o.group===selection.group && o.copy===selection.copy);
     if(op) {
       // Distances of the selected opening to both corners, read left to right as drawn.
@@ -1059,7 +1062,7 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
       reach[ferroBodies.localWall(b.turn,sd)]=Math.max(0,...beyond);
     }
     const m=single?model:{...model,...b,...(own?{}:{selection:null,measurements:false,figureDraft:null,activeFigure:'',dragging:''}),
-      compose:true,reach,turn:b.turn,shift:shiftOf(b),idSuffix:'-b'+i,scaleFigures:model.scaleFigures && i===0,
+      compose:true,reach,dims:own && (elevation?'height':true),turn:b.turn,shift:shiftOf(b),idSuffix:'-b'+i,scaleFigures:model.scaleFigures && i===0,
       elevationWall:elevation?ferroBodies.localWall(b.turn,side):model.elevationWall};
     return {i,b,m,own,angle:studio?angle+b.turn*Math.PI/2:angle};
   });
@@ -1074,7 +1077,8 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
     const xs=points.map(q=>q[0]), ys=points.map(q=>q[1]);
     const left=Math.min(...xs), right=Math.max(...xs), high=Math.min(...ys), low=Math.max(...ys);
     const scale=Math.min(((dimensioned?470:550)-inset*.6)/(right-left),(dimensioned?225:265)/(low-high));
-    frame={scale,ox:360-inset/2-(left+right)*scale/2,oy:215-(high+low)*scale/2};
+    // frameLock: while a part is dragged the sheet keeps its scale, so the picture does not swim under the pointer.
+    frame=model.frameLock || {scale,ox:360-inset/2-(left+right)*scale/2,oy:215-(high+low)*scale/2};
     if(elevation) {
       const depth=r=>side==='sideA'?r.y1:side==='sideB'?-r.y0:side==='front'?-r.x0:r.x1;
       order.sort((a,b)=>depth(rects[a])-depth(rects[b]));
@@ -1180,6 +1184,14 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
       dimension([p0[0]+dx,p0[1]+dy],[p1[0]+dx,p1[1]+dy],fmt.format(ferroBodies.along(b,sd))+' m',vertical,sd==='front' || sd==='sideA');
     });
   }
+  if(elevation && !single) {
+    // Along the foot of the facade: each part's stretch, and the whole width under it.
+    const spans=rects.map(r=>side==='sideA' || side==='sideB'?[along(r.x0,0),along(r.x1,0)]:[along(0,r.y0),along(0,r.y1)]).map(q=>q.sort((a,b)=>a-b));
+    const marks=[...new Set(spans.flat().map(v=>Math.round(v*100)/100))].sort((a,b)=>a-b);
+    const foot=frame.oy, x=v=>frame.ox+v*frame.scale;
+    for(let k=1;k<marks.length;k++) if((marks[k]-marks[k-1])*frame.scale>18) dimension([x(marks[k-1]),foot+24],[x(marks[k]),foot+24],fmt.format(marks[k]-marks[k-1])+' m');
+    if(marks.length>2) dimension([x(marks[0]),foot+72],[x(marks.at(-1)),foot+72],fmt.format(marks.at(-1)-marks[0])+' m');
+  }
   if(!plan && !single) list.forEach((b,i)=>{
     if(!b.existing || elevation) return;
     const at=projections[i]?.centre;
@@ -1245,7 +1257,10 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
       const hit=pr.toWall(sx,sy);
       if(hit) return {body:i,kind:'wall',...hit};
     }
-    return null;
+    // The open model and the steel frame have no roof or wall to hit: the part whose floor is under the point.
+    if(walls || !studio) return null;
+    const at=ground(sx,sy), i=order.slice().reverse().find(k=>at[0]>=rects[k].x0 && at[0]<=rects[k].x1 && at[1]>=rects[k].y0 && at[1]<=rects[k].y1);
+    return i===undefined?null:{body:i,kind:'floor'};
   }
   const own=projections[active];
   // The sheet to the active part's own plan coordinates (metres).

@@ -178,6 +178,8 @@ ferroSketchLink.whenReady(linked => {
     buildRoomEditor();
   }
   const bodyLabel=i=>bodies[i].existing?'Eksisterende bygg':'Del '+(i+1);
+  // «Langside A» in the middle of a sentence: only the first letter changes.
+  const lower=t=>t.charAt(0).toLowerCase()+t.slice(1);
   // The sketch as it is saved and shared: the main building's fields at the top, as before, and the further parts in bodies.
   function exportState() {
     const list=allBodies(), main=list[0];
@@ -199,6 +201,151 @@ ferroSketchLink.whenReady(linked => {
       geometry.loftRuns=ferroRooms.loftRuns(full);
       return {...full,rect:rects[i],covered,label:bodyLabel(i),placed:ferroOpenings.layout(full).placed,zones:b.zones.map((z,k)=>({...z,color:colors[k]}))};
     });
+  }
+  // The active part's walls by the side of the whole building they face, as the visitor knows them.
+  const wallName=w=>ferroOpenings.walls[ferroBodies.globalSide(bodies[active].turn || 0,w)];
+  const globalWall=w=>ferroBodies.globalSide(bodies[active].turn || 0,w);
+  // The new floor area of the request: every part except an existing building.
+  const newArea=()=>allBodies().reduce((n,b)=>n+(b.existing?0:b.length*b.width),0);
+  // The active part with the stretches of its walls that other parts cover, for every opening rule.
+  const cov=()=>({...state,covered:drawingModel?.covered || null});
+  // attaching: the visitor is choosing the wall for a new part. bodyNotes: openings that went when a part covered their wall.
+  let attaching=false, existingNext=false;
+  const bodyNotes=[];
+  // Keeps every part against its wall after a change, and reports what still does not fit.
+  function settle() {
+    const list=allBodies();
+    let rects=ferroBodies.layout(list);
+    list.forEach((b,i)=>{
+      if(!i) return;
+      const p=list.findIndex(q=>q.id===b.attach.to);
+      const [lo,hi]=ferroBodies.range(rects[p],b.attach.side,ferroBodies.along(b,b.attach.side));
+      b.attach.offset=Math.round(Math.max(lo,Math.min(hi,b.attach.offset))*1000)/1000;
+      rects=ferroBodies.layout(list);
+    });
+    return ferroBodies.problems(list,rects);
+  }
+  // Openings on a stretch of wall that another part now covers move aside, or go with a note in the checks.
+  function clearCovered() {
+    const list=allBodies(), rects=ferroBodies.layout(list);
+    list.forEach((b,i)=>{
+      const model={...b,covered:ferroBodies.covered(list,rects,i)};
+      for(const g of ferroOpenings.clearCovered(model)) {
+        bodyNotes.push(ferroOpenings.types[g.type]+' på '+lower(ferroOpenings.walls[ferroBodies.globalSide(b.turn,g.wall)])+
+          (list.length>1?' av '+lower(bodyLabel(i)):'')+' ble fjernet, fordi en annen bygningsdel nå står inntil veggen der.');
+      }
+    });
+    if(bodyNotes.length>6) bodyNotes.splice(0,bodyNotes.length-6);
+  }
+  // A change to the shape of the building is kept only when every part still stands against its wall without overlapping another.
+  function reshape(change,message='Det er ikke plass til det: bygningsdelen ville gått inn i en annen del.') {
+    const snapshot=allBodies().map(b=>({length:b.length,width:b.width,height:b.height,turn:b.turn,attach:b.attach && {...b.attach},openings:b.openings.map(g=>({...g}))}));
+    change();
+    stash();
+    if(settle().some(p=>p.kind==='overlap')) {
+      snapshot.forEach((o,i)=>Object.assign(bodies[i],o));
+      for(const k of BODY_KEYS) state[k]=bodies[active][k];
+      for(const [prop,name] of dimensions) field(name).value=state[prop];
+      update();addFlag(message);return false;
+    }
+    clearCovered();update();return true;
+  }
+  // Where the active part stands: its parent's rectangle, the side, its length along the side and the range of offsets.
+  function bodyFacts() {
+    const list=allBodies(), rects=ferroBodies.layout(list), b=list[active], p=list.findIndex(q=>q.id===b.attach.to);
+    const side=b.attach.side, parent=rects[p], length=ferroBodies.along(b,side), span=ferroBodies.span(parent,side);
+    const [lo,hi]=ferroBodies.range(parent,side,length);
+    // As seen from outside, Langside B and Bakre gavl run right to left, as in the facade drawing. The formula is its own inverse.
+    const mirrored=side==='sideB' || side==='back';
+    const fromLeft=o=>Math.round((mirrored?span-length-o:o)*1000)/1000;
+    return {b,side,parent,length,span,lo,hi,fromLeft,parentIndex:p};
+  }
+  function fillBody(title) {
+    const f=bodyFacts(), {b,side}=f;
+    text(title,bodyLabel(active)+' · mot '+lower(ferroOpenings.walls[side])+(f.parentIndex?' av '+lower(bodyLabel(f.parentIndex)):''));
+    setValue(field('bodyAlong'),fmt2(f.length));setValue(field('bodyOut'),fmt2(ferroBodies.out(b,side)));setValue(field('bodyHeight'),fmt2(state.height));
+    const left=f.fromLeft(b.attach.offset), range=[f.fromLeft(f.lo),f.fromLeft(f.hi)].sort((x,y)=>x-y);
+    put(field('bodyOffset'),'min',fmt2(range[0]));put(field('bodyOffset'),'max',fmt2(range[1]));setValue(field('bodyOffset'),fmt2(left));
+    root.querySelectorAll('[data-body-nudge]').forEach(x=>x.disabled=x.dataset.bodyNudge<0?left<=range[0]+1e-6:left>=range[1]-1e-6);
+    text(find('[data-body-note]'),'Målt fra venstre hjørne av veggen, sett utenfra. Veggen er '+fmt.format(f.span)+' m.');
+    field('bodyExisting').checked=b.existing;
+    const way=ferroBodies.wayOf({...b,roof:state.roof}), labels=state.roof==='mono'?{a:['toward','Høy side mot bygget'],b:['away','Lav side mot bygget']}:{a:['along','Møne langs veggen'],b:['out','Møne ut fra veggen']};
+    for(const button of root.querySelectorAll('[data-way]')) {
+      const [value,label]=labels[button.dataset.way];
+      text(button,label);button.dataset.value=value;button.setAttribute('aria-pressed',way===value);
+    }
+  }
+  // Sets the active part's size along the wall it stands on and out from it, whichever way its own axes run.
+  function setExtent(along,out) {
+    const b=bodies[active], alongX=b.attach.side==='sideA' || b.attach.side==='sideB';
+    const [gx,gy]=alongX?[along,out]:[out,along];
+    [state.length,state.width]=b.turn%2?[gy,gx]:[gx,gy];
+  }
+  // Moves the active part along its wall to left metres from the left corner (as seen from outside).
+  function moveBody(left) {
+    const f=bodyFacts(), offset=Math.round(Math.max(f.lo,Math.min(f.hi,f.fromLeft(left)))*1000)/1000;
+    if(Math.abs(offset-f.b.attach.offset)<1e-9) {render();return;}
+    reshape(()=>{f.b.attach.offset=offset;});
+  }
+  // Turns the active part a quarter or half turn on its footprint: openings stay where they are on the ground.
+  function turnBody(turn) {
+    const b=bodies[active], old=b.turn;
+    if(turn===old) return;
+    reshape(()=>{
+      const r=ferroBodies.layout(allBodies())[active], L=state.length, W=state.width;
+      const point=(wall,t)=>wall==='sideA'?[t,W]:wall==='sideB'?[t,0]:wall==='front'?[0,t]:[L,t];
+      for(const g of state.openings) {
+        const wall=ferroBodies.localWall(turn,ferroBodies.globalSide(old,g.wall));
+        if(Number.isFinite(g.x)) {
+          const ts=[g.x,g.x+g.width].map(t=>ferroBodies.toLocal(r,turn,ferroBodies.toGlobal(r,old,point(g.wall,t)))).map(([u,v])=>wall==='sideA' || wall==='sideB'?u:v);
+          g.x=Math.round(Math.min(...ts)*1000)/1000;
+        }
+        g.wall=wall;
+      }
+      if((old+turn)%2) [state.length,state.width]=[state.width,state.length];
+      b.turn=turn;
+    });
+  }
+  // A new part against wall of part i, centred where the wall was tapped (t metres along it).
+  // It gets the same height and roof, half the wall's length and 6 m out; it is selected with its popover open.
+  function attachAt(i,wall,t) {
+    const list=allBodies(), rects=ferroBodies.layout(list), parent=list[i], r=rects[i];
+    const side=ferroBodies.globalSide(parent.turn,wall), L=parent.length, W=parent.width;
+    const point=wall==='sideA'?[t,W]:wall==='sideB'?[t,0]:wall==='front'?[0,t]:[L,t];
+    const [gx,gy]=ferroBodies.toGlobal(r,parent.turn,point);
+    const span=ferroBodies.span(r,side), at=(side==='sideA' || side==='sideB'?gx:gy)-ferroBodies.start(r,side);
+    const existing=existingNext;existingNext=false;
+    const along=existing?Math.round(Math.max(span*2,span+10)):span<3?span:Math.max(3,Math.round(span/2)), out=existing?Math.max(10,Math.round(W)):6;
+    const roof=existing?'gable':parent.roof;
+    const turn=ferroBodies.turnFor(roof==='flat'?'gable':roof,side,roof==='mono'?'toward':roof==='flat'?'along':'out');
+    const [ex,ey]=side==='sideA' || side==='sideB'?[along,out]:[out,along];
+    const [length,width]=turn%2?[ey,ex]:[ex,ey];
+    const zone=normalizeZone({name:parent.zones[0]?.name || 'Lager',share:100});
+    const body={id:Math.max(...list.map(b=>b.id))+1,turn,existing,attach:{to:parent.id,side,offset:0},length,width,height:parent.height,roof,ridgeRise:null,
+      cover:parent.cover,wallColor:parent.wallColor,openings:[],zones:[zone],zoneTree:ferroZones.restore(undefined,1),figures:[],stories:1,parts:{}};
+    const [lo,hi]=ferroBodies.range(r,side,along);
+    const tries=[ferroBodies.snap(r,side,along,at-along/2),lo,hi,(lo+hi)/2];
+    const offset=tries.find(o=>ferroBodies.valid([...list,{...body,attach:{...body.attach,offset:o}}]));
+    attaching=false;
+    if(offset===undefined) {render();addFlag('Det er ikke plass til et tilbygg her. Velg en annen vegg.');return;}
+    body.attach.offset=Math.round(offset*1000)/1000;
+    bodies.push(body);activate(bodies.length-1);clearCovered();
+    popReturn=addToggle;openPop('body');
+  }
+  function startAttaching(existing=false) {
+    showAddMenu(false);
+    if(bodies.length>=ferroBodies.MAX) {addFlag('Skissen har allerede fire bygningsdeler. Flere får ikke plass i denne skissen.');return;}
+    if(!validDimensions()) return;
+    closePop(false);placing=null;steel=false;attaching=true;existingNext=existing;
+    if(view==='facade') view='volume';
+    render();
+    requestAnimationFrame(()=>drawing.querySelector('[data-key^="a:"]')?.focus({preventScroll:true}));
+  }
+  function stopAttaching(focus=true) {attaching=false;existingNext=false;render();if(focus) addToggle.focus({preventScroll:true});}
+  // Selecting a part: the main building opens its roof, any other part its own popover.
+  function selectBody(i) {
+    activate(i);
+    if(i) openPop('body'); else openPop('roof');
   }
   scopeInputs.forEach(input=>{
     input.checked=state.scope.includes(input.value);
@@ -491,9 +638,13 @@ ferroSketchLink.whenReady(linked => {
   figureTools.ontoggle=()=>{
     if(!figureTools.open && (figureDraft || activeFigure)){figureDraft=null;activeFigure='';figureMessage='';render();}
   };
+  // A point on the sheet in the active part's own plan, in metres.
+  function localPoint(pt) {
+    return projection.local?.(pt.x,pt.y) || [(pt.x-projection.left)/projection.scale,(pt.y-projection.top)/projection.scale];
+  }
   function figurePoint(e,box) {
-    const pt=sheetPoint(e);
-    return [((pt.x-projection.left)/projection.scale-box.x)/box.w,((pt.y-projection.top)/projection.scale-box.y)/box.h];
+    const [x,y]=localPoint(sheetPoint(e));
+    return [(x-box.x)/box.w,(y-box.y)/box.h];
   }
   function render() {
     const zones=state.zones;
@@ -512,7 +663,7 @@ ferroSketchLink.whenReady(linked => {
     find('[data-measurements]').disabled=!measurable;
     find('[data-measurements]').setAttribute('aria-pressed',measurable && measurements);
     find('[data-steel]').setAttribute('aria-pressed',view==='volume' && steel);
-    find('[data-total]').textContent=fmt.format(ferroMassing.enclosedArea(state))+' m²';
+    find('[data-total]').textContent=fmt.format(newArea())+' m²';
     openingLayout=ferroOpenings.layout(state);
     const status=find('[data-opening-status]');
     status.hidden=!openingLayout.issues.length;
@@ -520,6 +671,7 @@ ferroSketchLink.whenReady(linked => {
     if(sel?.kind==='opening' && !state.openings[sel.group]) sel=null;
     if(sel?.kind==='room' && !selectedRoom()) sel=null;
     if(pop?.kind==='part' && !state.parts[pop.side]) pop=null;
+    if(pop?.kind==='body' && !active) pop=null;
     // One switch for the steel frame; the shell opens by itself while a room inside is selected.
     layer=steel?'steel':sel?.kind==='room'?'open':'shell';
     find('[data-elevation]').hidden=view!=='facade';
@@ -569,7 +721,9 @@ ferroSketchLink.whenReady(linked => {
     find('[data-sheet-title]').textContent={volume:{shell:'Utvendig',open:'Innvendig',steel:'Stålramme'}[layer],plan:ferroRooms.titles[level],facade:selectedText('elevation')}[view];
     find('[data-measure]').textContent=[state.length,state.width,state.height].map(n=>fmt.format(n)).join(' × ')+' m';
     const keys=phone.matches || matchMedia('(pointer:coarse)').matches?'':' Piltastene roterer når tegningen er valgt.';
-    find('[data-gesture]').textContent=placing?'Trykk på en vegg for å plassere '+ferroOpenings.types[placing].toLowerCase()+'en. Esc avbryter.':
+    find('[data-gesture]').textContent=attaching?'Trykk på veggen der tilbygget skal stå.'+(keys?' Tab og piltastene velger vegg, Enter setter tilbygget der.':'')+' Esc avbryter.':
+      pop?.kind==='body' && view!=='facade'?'Dra tilbygget langs veggen, eller endre målene i ruten.'+(keys?' Piltastene flytter 0,1 m, med Shift 0,5 m.':''):
+      placing?'Trykk på en vegg for å plassere '+ferroOpenings.types[placing].toLowerCase()+'en. Esc avbryter.':
       sel?.kind==='opening' && view!=='plan'?'Dra åpningen langs veggen, eller opp og ned.'+(phone.matches?'':' Piltastene flytter 0,1 m, med Shift 0,5 m. Esc lukker.'):
       sel?.kind==='room' && view!=='plan'?'Trykk på et annet rom for å endre det. Dobbeltklikk eller hold på rommet for å gi det nytt navn.':
       sel?.kind==='room'?'Dra en skillevegg for å endre størrelsen. Dobbeltklikk eller hold på rommet for å gi det nytt navn.':
@@ -580,12 +734,12 @@ ferroSketchLink.whenReady(linked => {
     const preview=figureUI();
     const focusKey=drawing.contains(document.activeElement)?document.activeElement.dataset.key:'';
     drawingModel={...state,figureDraft:preview,activeFigure,measurements:measurements && view==='volume' && layer==='shell',showAxes,zoneGeometry,roomPath,section,layer,level,tilt,selected,placed:openingLayout.placed,elevationWall:field('elevation').value,zones:zones.map((z,i)=>({...z,color:colors[i]})),
-      bodies:drawnBodies(),active,existing:bodies[active].existing,covered:null};
+      bodies:drawnBodies(),active,existing:bodies[active].existing,covered:null,attaching,frameLock:drag?.kind==='body' && drag.moved?drag.frame:null};
     drawingModel.covered=drawingModel.bodies[active].covered;
     drawnInset=levelInset();drawnWidth=drawing.clientWidth;
     projection=drawFerroSketch(drawing,{...drawingModel,assemble,scene:true,scaleFigures,tagScale:520/(drawing.clientWidth || 720),scaleVehicle:scaleFigures && !narrow.matches,rightInset:drawnInset,selection:sel || pop,hit:hitSize(),dragging:drag?.kind==='opening' && drag.moved?drag.wall:''},view,angle,true);
     assemble=false;
-    drawing.classList.toggle('placing',!!placing);
+    drawing.classList.toggle('placing',!!placing || attaching);
     if(focusKey) drawing.querySelector('[data-key="'+focusKey+'"]')?.focus({preventScroll:true});
     fillInspector();
     renderOverview();
@@ -652,7 +806,7 @@ ferroSketchLink.whenReady(linked => {
     let focus;
     if(t.tab==='openings') {
       if(t.add) {startPlacing(t.add);drawing.scrollIntoView({block:'center',behavior:smooth()});return;}
-      if(t.wall) {field('elevation').value=t.wall;view='facade';}
+      if(t.wall) {field('elevation').value=globalWall(t.wall);view='facade';}
       selectOpening(t.group,0);
       focus=field({width:'opWidth',height:'opHeight',sill:'opSill',left:'opLeft'}[t.prop || 'width']);
     } else if(t.zones) {view='plan';selectRoom(state.zones.length>1?selected:0,'ground','',false);focus=field('zoneShare');}
@@ -698,13 +852,15 @@ ferroSketchLink.whenReady(linked => {
     pop={kind,...extra};
     if(kind==='part') {field('partSide').value=extra.side;loadPart();}
     if(kind==='roof' || kind==='wall' || kind==='part') steel=false;
-    if(view==='plan' && kind!=='part') view='volume';
+    if(view==='plan' && kind!=='part' && kind!=='body') view='volume';
     render();showInspector(focus);
   }
   // Closes the popover and clears the selection. focus: give focus back to what opened it.
-  function closePop(focus=true) {
+  // keep: the active part stays active (its measurements are being edited); otherwise the main building is active again.
+  function closePop(focus=true,keep=false) {
     const had=popKind();
     sel=null;pop=null;closeRename(false);
+    if(!keep && active) activate(0);
     panelBox.hidden=true;placedFor='';panelBox.style.minHeight='';
     if(had && focus) {
       // A target on the drawing is redrawn on every change: find it again by its key.
@@ -735,7 +891,7 @@ ferroSketchLink.whenReady(linked => {
   // Where the popover points: the selection marks, an opening or room, the roof chip, a wall or a part, in page pixels.
   function popAnchor() {
     const kind=popKind();
-    if(kind==='roof') {const chip=find('[data-roof-chip]');if(!chip.hidden && chip.offsetWidth) return chip.getBoundingClientRect();}
+    if(kind==='roof' || kind==='body') {const chip=find('[data-roof-chip]');if(!chip.hidden && chip.offsetWidth) return chip.getBoundingClientRect();}
     const key=sel?keyOf(sel):kind==='wall'?'w:'+pop.wall:kind==='part'?'p:'+pop.side:'';
     const marks=sel?[...drawing.querySelectorAll('[data-selection]')]:[];
     const els=marks.length?marks:key?[drawing.querySelector('[data-key="'+key+'"]')].filter(Boolean):[];
@@ -743,7 +899,7 @@ ferroSketchLink.whenReady(linked => {
       const rects=els.map(el=>el.getBoundingClientRect());
       return {left:Math.min(...rects.map(q=>q.left)),right:Math.max(...rects.map(q=>q.right)),top:Math.min(...rects.map(q=>q.top)),bottom:Math.max(...rects.map(q=>q.bottom))};
     }
-    const at=kind==='wall' && projection?.wallCentre?projection.wallCentre(pop.wall):kind==='roof' && projection?.handles?.roof;
+    const at=kind==='wall' && projection?.wallCentre?projection.wallCentre(pop.wall):kind==='roof'?projection?.handles?.roof:kind==='body' && projection?.centre;
     if(at) {
       const box=drawing.getBoundingClientRect(), x=box.left+at[0]*box.width/720, y=box.top+at[1]*box.height/440;
       return {left:x-6,right:x+6,top:y-6,bottom:y+6};
@@ -752,7 +908,7 @@ ferroSketchLink.whenReady(linked => {
   }
   // Beside the anchor where there is room (right, left, below, above), always inside the sheet and the window.
   // Placed once for each thing it opens for (placedFor). Changing a value inside it, or dragging an opening, leaves it where it is.
-  const popTarget=()=>[popKind(),sel?keyOf(sel):pop?.wall || pop?.side || '',view,phone.matches].join('|');
+  const popTarget=()=>[popKind(),active,sel?keyOf(sel):pop?.wall || pop?.side || '',view,phone.matches].join('|');
   function placePop(force=false) {
     if(panelBox.hidden) {placedFor='';return;}
     const target=popTarget();
@@ -799,6 +955,8 @@ ferroSketchLink.whenReady(linked => {
     if(kind==='o') selectOpening(Number(a),Number(b));
     else if(kind==='w') openPop('wall',{wall:a});
     else if(kind==='p') openPop('part',{side:a});
+    else if(kind==='b') selectBody(Number(a));
+    else if(kind==='a') {const part=allBodies()[Number(a)];attachAt(Number(a),b,(b.startsWith('side')?part.length:part.width)/2);}
     else selectRoom(Number(a),b,c || '');
   }
   const keyOf=s=>!s?'':s.kind==='opening'?'o:'+s.group+':'+s.copy:'r:'+s.zone+':'+s.level+':'+s.path;
@@ -824,14 +982,17 @@ ferroSketchLink.whenReady(linked => {
   }
   function fillInspector() {
     const kind=popKind(), title=find('[data-inspector-title]');
-    root.querySelectorAll('[data-inspect]').forEach(p=>{if(p.hidden!==(p.dataset.inspect!==kind)) p.hidden=p.dataset.inspect!==kind;});
+    root.querySelectorAll('[data-inspect]').forEach(p=>{const off=p.dataset.inspect!==kind && p.dataset.also!==kind;if(p.hidden!==off) p.hidden=off;});
     if(!kind) {panelBox.hidden=true;filledFor='';return;}
+    // The roof direction is a part's own choice; the main building's ridge runs along its length.
+    find('[data-body-way]').hidden=kind!=='body' || state.roof==='flat';
     if(kind==='opening') {
+      for(const option of field('opWall').options) text(option,wallName(option.value));
       const g=state.openings[sel.group], op=placedOf(sel), span=ferroOpenings.spanOf(state,g.wall), pinned=ferroOpenings.pinned(state,g.wall);
       text(title,ferroOpenings.types[g.type]+' '+(sel.group+1)+(g.count>1?' · '+(sel.copy+1)+' av '+g.count:''));
       setValue(field('opType'),g.type);setValue(field('opWall'),g.wall);
       setValue(field('opWidth'),fmt2(g.width));setValue(field('opHeight'),fmt2(g.height));
-      const size=ferroOpenings.sizeLimits(state,sel.group), lift=ferroOpenings.sill(state,g), top=ferroOpenings.sillMax(state,sel.group);
+      const size=ferroOpenings.sizeLimits(cov(),sel.group), lift=ferroOpenings.sill(state,g), top=ferroOpenings.sillMax(state,sel.group);
       field('opWidth').max=fmt2(size.width);field('opHeight').max=fmt2(size.height);
       text(find('[data-op-sill-label]'),(g.type==='window'?'Brystning':'Terskel')+' over gulv (m)');
       field('opSill').max=fmt2(Math.max(lift,top));setValue(field('opSill'),fmt2(lift));
@@ -839,7 +1000,7 @@ ferroSketchLink.whenReady(linked => {
       const left=op?ferroOpenings.fromLeft(state,g.wall,op.start,g.width):0;
       setValue(field('opLeft'),op?fmt2(left):'');
       // The step buttons stop where the opening meets a corner, another opening or the roof line.
-      const free=Number.isFinite(g.x)?ferroOpenings.room(state,sel.group):{lo:ferroOpenings.corner,hi:span-ferroOpenings.corner};
+      const free=Number.isFinite(g.x)?ferroOpenings.room(cov(),sel.group):{lo:ferroOpenings.corner,hi:span-ferroOpenings.corner};
       const [leftMin,leftMax]=[ferroOpenings.fromLeft(state,g.wall,free.lo,g.width),ferroOpenings.fromLeft(state,g.wall,free.hi-g.width,g.width)].sort((a,b)=>a-b);
       root.querySelectorAll('[data-nudge=left]').forEach(b=>b.disabled=!op || (b.dataset.by<0?left<=leftMin+1e-6:left>=leftMax-1e-6));
       root.querySelectorAll('[data-nudge=sill]').forEach(b=>b.disabled=b.dataset.by<0?lift<=1e-6:lift>=top-1e-6);
@@ -870,7 +1031,8 @@ ferroSketchLink.whenReady(linked => {
       del.disabled=!canDelete();
       text(del,sel.path?'Slett rom':{deck:'Fjern mesaninen',loft:'Fjern loftrommet'}[sel.level] || 'Slett sone');
     } else if(kind==='roof') text(title,'Tak');
-    else if(kind==='wall') text(title,'Vegg · '+ferroOpenings.walls[pop.wall]);
+    else if(kind==='wall') text(title,(bodies.length>1?bodyLabel(active)+' · ':'')+'Vegg · '+wallName(pop.wall));
+    else if(kind==='body') fillBody(title);
     else if(kind==='part') text(title,state.parts[pop.side]?ferroMassing.types[state.parts[pop.side].type]+' · '+ferroOpenings.walls[pop.side]:'Tilbygg');
     if(panelBox.hidden) panelBox.hidden=false;
     filledFor=keyOf(sel);
@@ -885,8 +1047,8 @@ ferroSketchLink.whenReady(linked => {
   // Typed values are kept inside the wall, clear of other openings and under the roof line (see js/openings.js).
   // While typing the field keeps what was typed; when it is left it shows the value the sketch uses.
   const number=e=>e.target.validity.valid && e.target.value!==''?e.target.valueAsNumber:NaN;
-  field('opWidth').oninput=e=>{const g=currentOpening(), v=number(e);if(!g || !(v>0)) return;ferroOpenings.resize(state,sel.group,{width:v});update();};
-  field('opHeight').oninput=e=>{const g=currentOpening(), v=number(e);if(!g || !(v>0)) return;ferroOpenings.resize(state,sel.group,{height:v});update();};
+  field('opWidth').oninput=e=>{const g=currentOpening(), v=number(e);if(!g || !(v>0)) return;ferroOpenings.resize(cov(),sel.group,{width:v});update();};
+  field('opHeight').oninput=e=>{const g=currentOpening(), v=number(e);if(!g || !(v>0)) return;ferroOpenings.resize(cov(),sel.group,{height:v});update();};
   field('opSill').oninput=e=>{const g=currentOpening(), v=number(e);if(!g || !Number.isFinite(v)) return;g.sill=ferroOpenings.lift(state,sel.group,v);update();};
   field('opCount').oninput=e=>{
     const g=currentOpening(), v=number(e);if(!g || !Number.isInteger(v) || v<1) return;
@@ -896,7 +1058,7 @@ ferroSketchLink.whenReady(linked => {
   function moveOpening(left) {
     if(!currentOpening()) return;
     const g=ensurePinned();
-    g.x=ferroOpenings.moveTo(state,sel.group,ferroOpenings.fromLeft(state,g.wall,left,g.width));
+    g.x=ferroOpenings.moveTo(cov(),sel.group,ferroOpenings.fromLeft(state,g.wall,left,g.width));
     update();
   }
   field('opLeft').oninput=e=>{const v=number(e);if(Number.isFinite(v)) moveOpening(v);};
@@ -930,12 +1092,12 @@ ferroSketchLink.whenReady(linked => {
       state.openings.splice(sel.group,1,...copies);
     } else {g.wall=wall;delete g.x;}
     sel.copy=0;
-    if(view==='facade') field('elevation').value=wall;
+    if(view==='facade') field('elevation').value=globalWall(wall);
     update();
   };
   function duplicateOpening() {
     const g=currentOpening();if(!g) return;
-    if(ferroOpenings.pinned(state,g.wall)) sel={kind:'opening',group:ferroOpenings.duplicate(state,sel.group),copy:0};
+    if(ferroOpenings.pinned(state,g.wall)) sel={kind:'opening',group:ferroOpenings.duplicate(cov(),sel.group),copy:0};
     else {g.count++;sel.copy=g.count-1;}
     update();
   }
@@ -950,7 +1112,12 @@ ferroSketchLink.whenReady(linked => {
   const addMenu=find('[data-add-menu]'), addToggle=find('[data-add-toggle]'), placingNote=find('[data-placing-note]');
   function showAddMenu(open) {
     addMenu.hidden=!open;addToggle.setAttribute('aria-expanded',open);
-    if(open) {find('[data-add-inside=loft]').hidden=state.roof!=='gable';addMenu.querySelector('button').focus();}
+    if(open) {
+      find('[data-add-inside=loft]').hidden=state.roof!=='gable';
+      const full=bodies.length>=ferroBodies.MAX, more=find('[data-add-body]');
+      more.setAttribute('aria-disabled',full);more.title=full?'Skissen har allerede fire bygningsdeler.':'';
+      addMenu.querySelector('button').focus();
+    }
   }
   addToggle.onclick=()=>{if(addMenu.hidden && popKind()) {closePop(false);render();}showAddMenu(addMenu.hidden);};
   addMenu.addEventListener('keydown',e=>{
@@ -982,24 +1149,65 @@ ferroSketchLink.whenReady(linked => {
   }
   function stopPlacing() {placing=null;render();addToggle.focus({preventScroll:true});}
   function placeOn(hit) {
-    const type=placing, i=ferroOpenings.placeAt(state,type,hit.wall,hit.t);
+    const type=placing, i=ferroOpenings.placeAt(cov(),type,hit.wall,hit.t);
     placing=null;popReturn=addToggle;sel={kind:'opening',group:i,copy:0};pop=null;
     update();showInspector();
   }
   // «Legg til her» in the wall popover: the opening goes in the middle of that wall and opens its own fields.
   root.querySelectorAll('[data-wall-add]').forEach(b=>b.onclick=()=>{
     if(pop?.kind!=='wall' || !validDimensions()) return;
-    const wall=pop.wall, i=ferroOpenings.placeAt(state,b.dataset.wallAdd,wall,ferroOpenings.spanOf(state,wall)/2);
+    const wall=pop.wall, i=ferroOpenings.placeAt(cov(),b.dataset.wallAdd,wall,ferroOpenings.spanOf(state,wall)/2);
     sel={kind:'opening',group:i,copy:0};pop=null;update();showInspector();
   });
   root.querySelectorAll('[data-roof]').forEach(b=>b.onclick=()=>{
-    state.roof=b.dataset.roof;
+    const before=state.roof;state.roof=b.dataset.roof;
+    // A part's ridge goes out from the wall it stands on, and a mono roof leans its high side against it, until the visitor turns them.
+    if(active && before!==state.roof && state.roof!=='flat') turnBody(ferroBodies.turnFor(state.roof,bodies[active].attach.side,state.roof==='mono'?'toward':'out'));
     buildRoomEditor();update();
   });
+  // A part's own fields. Sizes and the place are applied when the field is left or confirmed, so half-typed numbers never move walls.
+  const bodyNumber=e=>e.target.validity.valid && e.target.value!==''?e.target.valueAsNumber:NaN;
+  for(const name of ['bodyAlong','bodyOut']) field(name).onchange=e=>{
+    const v=bodyNumber(e);
+    if(!active || !(v>0)) {render();return;}
+    const f=bodyFacts(), before=dims();
+    const along=name==='bodyAlong'?v:f.length, out=name==='bodyOut'?v:ferroBodies.out(f.b,f.side);
+    reshape(()=>{setExtent(along,out);fitOpenings(before);});
+  };
+  field('bodyHeight').onchange=e=>{
+    const v=bodyNumber(e);
+    if(!active || !(v>0)) {render();return;}
+    const before=dims();state.height=v;field('hoyde').value=v;fitOpenings(before);update();
+  };
+  field('bodyOffset').onchange=e=>{const v=bodyNumber(e);if(active && Number.isFinite(v)) moveBody(v); else render();};
+  root.querySelectorAll('[data-body-nudge]').forEach(b=>b.onclick=()=>{
+    if(!active) return;
+    const f=bodyFacts();moveBody(f.fromLeft(f.b.attach.offset)+Number(b.dataset.bodyNudge));
+  });
+  root.querySelectorAll('[data-body-snap]').forEach(b=>b.onclick=()=>{
+    if(!active) return;
+    const f=bodyFacts(), room=f.span-f.length;
+    moveBody({left:0,middle:room/2,right:room}[b.dataset.bodySnap]);
+  });
+  field('bodyExisting').onchange=e=>{if(active) {bodies[active].existing=e.target.checked;update();}};
+  root.querySelectorAll('[data-way]').forEach(b=>b.onclick=()=>{
+    if(active && b.dataset.value) turnBody(ferroBodies.turnFor(state.roof,bodies[active].attach.side,b.dataset.value));
+  });
+  find('[data-body-delete]').onclick=()=>{
+    if(!active) return;
+    const id=bodies[active].id;
+    if(bodies.some(b=>b.attach?.to===id)) {addFlag('Slett først bygningsdelen som står inntil denne.');return;}
+    const i=active;activate(0);bodies.splice(i,1);closePop(false);update();addToggle.focus({preventScroll:true});
+  };
+  find('[data-add-body]').onclick=()=>startAttaching();
   function placingUI() {
     find('[data-add-tools]').hidden=!!figureDraft || (view==='plan' && level!=='ground');
-    addToggle.classList.toggle('is-active',!!placing);
-    if(placing) {
+    addToggle.classList.toggle('is-active',!!placing || attaching);
+    if(attaching) {
+      placingNote.hidden=false;
+      placingNote.replaceChildren(existingNext?'Trykk på veggen der det eksisterende bygget står.':'Trykk på veggen der tilbygget skal stå.',
+        Object.assign(document.createElement('button'),{type:'button',textContent:'Avbryt',onclick:()=>stopAttaching()}));
+    } else if(placing) {
       placingNote.hidden=false;
       const name=ferroOpenings.types[placing].toLowerCase();
       placingNote.replaceChildren('Trykk på en vegg for å sette inn '+name+'.',Object.assign(document.createElement('button'),{type:'button',textContent:'Avbryt',onclick:stopPlacing}));
@@ -1052,6 +1260,7 @@ ferroSketchLink.whenReady(linked => {
     if(e.key==='Escape') {
       if(renaming || editingDimension) return;
       if(placing) {e.preventDefault();stopPlacing();return;}
+      if(attaching) {e.preventDefault();stopAttaching();return;}
       if(!addMenu.hidden) {showAddMenu(false);addToggle.focus();return;}
       if(popKind()) {e.preventDefault();closePop();render();return;}
       return;
@@ -1060,6 +1269,23 @@ ferroSketchLink.whenReady(linked => {
     if((e.key==='Delete' || e.key==='Backspace') && sel) {
       e.preventDefault();
       if(sel.kind==='opening') deleteOpening();else deleteRoom();
+      return;
+    }
+    // Choosing a wall for a new part: the arrows go from one free wall to the next.
+    if(attaching && e.key.startsWith('Arrow')) {
+      const targets=[...drawing.querySelectorAll('[data-key^="a:"]')];
+      if(targets.length) {
+        e.preventDefault();
+        const at=targets.indexOf(e.target), step=e.key==='ArrowRight' || e.key==='ArrowDown'?1:-1;
+        targets[(at<0?0:at+step+targets.length)%targets.length].focus({preventScroll:true});
+      }
+      return;
+    }
+    // The selected part: the arrows move it along its wall, 0.1 m, with Shift 0.5 m.
+    if(pop?.kind==='body' && active && e.key.startsWith('Arrow') && (e.target===document.body || drawing.contains(e.target))) {
+      e.preventDefault();
+      const f=bodyFacts();
+      moveBody(f.fromLeft(f.b.attach.offset)+(e.shiftKey?.5:.1)*(e.key==='ArrowRight' || e.key==='ArrowUp'?1:-1));
       return;
     }
     // Arrow keys on the drawing itself turn the 3D model (left, right) and tilt it (up, down).
@@ -1093,16 +1319,17 @@ ferroSketchLink.whenReady(linked => {
     dimBox.hidden=false;field(name).focus();field(name).select();
   }
   const dimensionChips=[...handleBar.querySelectorAll('[data-model-dimension]')], roofChip=find('[data-roof-chip]');
-  for(const button of dimensionChips) button.onclick=()=>{closePop(false);render();startDimension(button.dataset.modelDimension);};
+  for(const button of dimensionChips) button.onclick=()=>{closePop(false,true);render();startDimension(button.dataset.modelDimension);};
   roofChip.onclick=()=>{
-    if(pop?.kind==='roof') {closePop();render();return;}
-    closeDimension();openPop('roof');popReturn=roofChip;
+    if(pop?.kind==='roof' || pop?.kind==='body') {closePop();render();return;}
+    closeDimension();openPop(active?'body':'roof');popReturn=roofChip;
   };
   function applyDimension(){
     if(!editingDimension) return;
     const [prop,name]=editingDimension,input=field(name);
     if(!input.reportValidity()) return;
-    const before=dims();state[prop]=input.valueAsNumber;closeDimension(true);fitOpenings(before);update();
+    const before=dims(), value=input.valueAsNumber;
+    reshape(()=>{state[prop]=value;fitOpenings(before);});closeDimension(true);
   }
   find('[data-apply-dimension]').onclick=applyDimension;
   find('[data-cancel-dimension]').onclick=()=>closeDimension(true);
@@ -1181,7 +1408,7 @@ ferroSketchLink.whenReady(linked => {
   root.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{
     view=b.dataset.view;
     if(sel?.kind==='room' && view!=='plan' && !openModel()) clearSelection(false);
-    if(sel?.kind==='opening' && view==='facade') field('elevation').value=state.openings[sel.group].wall;
+    if(sel?.kind==='opening' && view==='facade') field('elevation').value=globalWall(state.openings[sel.group].wall);
     render();
   });
   drawing.onclick=e=>{
@@ -1196,24 +1423,56 @@ ferroSketchLink.whenReady(linked => {
   };
   field('ridgeRise').oninput=e=>{if(e.target.validity.valid){state.ridgeRise=e.target.value?e.target.valueAsNumber:null;update();}};
   // What a tap on the drawing means when it hits no opening or room: a wing or terrace, the roof, or a wall.
+  // With several parts, the nearest part under the tap: a tap on another part makes it the active one.
   function surfaceAt(e,pt) {
     const part=e.target.closest?.('[data-part-side]');
     if(part && drawing.contains(part)) return ['part',{side:part.dataset.partSide}];
-    if(!projection || view==='plan' || (view==='volume' && layer!=='shell')) return null;
-    if(view==='volume' && projection.onRoof(pt.x,pt.y)) return ['roof',{}];
-    const hit=projection.toWall(pt.x,pt.y);
-    return hit?['wall',{wall:hit.wall}]:null;
+    const hit=projection?.pick?.(pt.x,pt.y);
+    if(!hit) return null;
+    const other=hit.body!==active;
+    if(view==='plan' || (view==='volume' && layer!=='shell')) return other?['body',{body:hit.body}]:null;
+    if(hit.kind==='roof') return [hit.body?'body':'roof',{body:hit.body}];
+    if(hit.kind==='wall') return ['wall',{wall:hit.wall,body:hit.body,t:hit.t,z:hit.z}];
+    return other?['body',{body:hit.body}]:null;
+  }
+  // Opens what a tap hit on the active part: an opening on the wall when it was tapped, else the wall, the roof or the part.
+  function openSurface(kind,extra) {
+    if(kind==='wall') {
+      const op=openingLayout?.placed.find(o=>o.wall===extra.wall && extra.t>=o.start && extra.t<=o.end && extra.z>=o.bottom && extra.z<=o.top);
+      if(op) {popReturn=drawing;selectOpening(op.group,op.copy);return;}
+    }
+    if(kind==='roof' || kind==='body') kind=active?'body':'roof';
+    openPop(kind,extra,false);popReturn=drawing;
   }
   function sheetPoint(e) {return new DOMPoint(e.clientX,e.clientY).matrixTransform(drawing.getScreenCTM().inverse());}
   drawing.onpointerdown=e=>{
     if (e.button!==0 || drag || figureDraft) return;
     const start=sheetPoint(e);
-    if(placing) {
-      const hit=projection.toWall(start.x,start.y);
+    const missed=()=>{placingNote.classList.remove('is-flagged');void placingNote.offsetWidth;placingNote.classList.add('is-flagged');};
+    if(attaching) {
       e.preventDefault();
-      if(hit) placeOn(hit);
-      else {placingNote.classList.remove('is-flagged');void placingNote.offsetWidth;placingNote.classList.add('is-flagged');}
+      const hit=projection.pick(start.x,start.y,{walls:true});
+      if(hit) attachAt(hit.body,hit.wall,hit.t); else missed();
       return;
+    }
+    if(placing) {
+      const hit=projection.pick(start.x,start.y,{walls:true});
+      e.preventDefault();
+      if(!hit) {missed();return;}
+      if(hit.body!==active) {activate(hit.body);render();}
+      if(ferroOpenings.onCovered(cov(),hit.wall,hit.t-.05,hit.t+.05)) {addFlag('Her står en annen bygningsdel inntil veggen. Velg en fri del av veggen.');return;}
+      placeOn(hit);
+      return;
+    }
+    // The selected part is dragged along the wall it stands on; a tap on it closes its popover.
+    if(pop?.kind==='body' && view!=='facade') {
+      const hit=projection.pick(start.x,start.y);
+      if(hit?.body===active) {
+        drag={id:e.pointerId,kind:'body',x:e.clientX,y:e.clientY,from:projection.ground(start.x,start.y),offset:bodies[active].attach.offset,moved:false,
+          frame:{scale:projection.scale,ox:projection.left,oy:projection.top},room:e.target.closest?.('[data-key^="r:"]')?.dataset.key || ''};
+        e.preventDefault();drawing.setPointerCapture(e.pointerId);drawing.classList.add('dragging');
+        return;
+      }
     }
     const opening=e.target.closest('[data-key^="o:"]');
     if(opening) {
@@ -1282,7 +1541,7 @@ ferroSketchLink.whenReady(linked => {
   };
   function dockTarget(e) {
     if(drag.from!=='' || ['deck','loft'].includes(level)) return null;
-    const pt=sheetPoint(e),x=(pt.x-projection.left)/projection.scale,y=(pt.y-projection.top)/projection.scale;
+    const [x,y]=localPoint(sheetPoint(e));
     const target=zoneGeometry.boxes.findIndex((b,i)=>i!==drag.zone && x>=b.x && x<=b.x+b.w && y>=b.y && y<=b.y+b.h);
     if(target<0) return null;
     const b=zoneGeometry.boxes[target],u=(x-b.x)/b.w,v=(y-b.y)/b.h;
@@ -1295,14 +1554,27 @@ ferroSketchLink.whenReady(linked => {
     if(!dock) return;
     const proposed=ferroZones.place(state.zoneTree,drag.zone,dock.target,dock.side);
     const box=ferroZones.layout(proposed,state.zones,state.length,state.width).boxes[drag.zone];
-    const rect=document.createElementNS(drawing.namespaceURI,'rect');
-    const attrs={x:projection.left+box.x*projection.scale,y:projection.top+box.y*projection.scale,width:box.w*projection.scale,height:box.h*projection.scale,
+    const rect=document.createElementNS(drawing.namespaceURI,'polygon');
+    const corner=(x,y)=>projection.toSheet?projection.toSheet(x,y):[projection.left+x*projection.scale,projection.top+y*projection.scale];
+    const points=[[box.x,box.y],[box.x+box.w,box.y],[box.x+box.w,box.y+box.h],[box.x,box.y+box.h]].map(([x,y])=>corner(x,y).join(',')).join(' ');
+    const attrs={points,
       fill:'#ffce71','fill-opacity':.62,stroke:'#19384b','stroke-width':3,'stroke-dasharray':'6 3','pointer-events':'none','data-dock-preview':dock.side};
     for(const [k,v] of Object.entries(attrs)) rect.setAttribute(k,v);
     drawing.append(rect);
   }
   drawing.onpointermove=e=>{
     if (!drag || drag.id!==e.pointerId) return;
+    if(drag.kind==='body') {
+      if(!drag.moved && Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<4) return;
+      drag.moved=true;
+      const pt=sheetPoint(e), now=projection.ground(pt.x,pt.y), f=bodyFacts(), alongX=f.side==='sideA' || f.side==='sideB';
+      if(!now || !drag.from) return;
+      const offset=ferroBodies.snap(f.parent,f.side,f.length,drag.offset+(alongX?now[0]-drag.from[0]:now[1]-drag.from[1]));
+      if(offset===f.b.attach.offset) return;
+      const old=f.b.attach.offset;f.b.attach.offset=offset;
+      if(ferroBodies.problems(allBodies()).some(p=>p.kind==='overlap')) f.b.attach.offset=old; else render();
+      return;
+    }
     if(drag.kind==='opening') {
       if(!drag.moved && Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<4) return;
       if(!drag.moved) {
@@ -1316,7 +1588,7 @@ ferroSketchLink.whenReady(linked => {
       }
       const pt=sheetPoint(e), hit=projection.toWall(pt.x,pt.y,drag.wall), g=currentOpening();
       if(hit && g) {
-        g.x=ferroOpenings.moveTo(state,sel.group,hit.t-drag.grab);
+        g.x=ferroOpenings.moveTo(cov(),sel.group,hit.t-drag.grab);
         // Up and down only after a clear vertical pull, so a drag along the wall leaves a door on the floor.
         if(drag.lift!==null && (drag.raised || Math.abs(hit.z-drag.z)>=.3)) {drag.raised=true;g.sill=ferroOpenings.lift(state,sel.group,hit.z-drag.lift);}
         render();
@@ -1351,14 +1623,14 @@ ferroSketchLink.whenReady(linked => {
     }
     if (drag.kind==='orbit') {angle=drag.angle+(e.clientX-drag.x)*.012;tilt=Math.max(.12,Math.min(.91,drag.tilt+(e.clientY-drag.y)*.004));}
     else if (drag.kind==='zone') {
-      const cut=drag.split, vertical=cut.axis==='x', pt=sheetPoint(e);
-      const delta=vertical?(pt.x-drag.start.x)/cut.w:(pt.y-drag.start.y)/cut.h;
+      const cut=drag.split, vertical=cut.axis==='x', now=localPoint(sheetPoint(e)), from=localPoint(drag.start);
+      const delta=vertical?(now[0]-from[0])/cut.w:(now[1]-from[1])/cut.h;
       const total=[...cut.first,...cut.second].reduce((n,i)=>n+drag.shares[i],0);
-      const first=Math.max(cut.first.length*5,Math.min(total-cut.second.length*5,Math.round(total*(cut.ratio+delta/projection.scale))));
+      const first=Math.max(cut.first.length*5,Math.min(total-cut.second.length*5,Math.round(total*(cut.ratio+delta))));
       ferroZones.distribute(state.zones,cut.first,first,drag.shares);
       ferroZones.distribute(state.zones,cut.second,total-first,drag.shares);
     } else {
-      const pt=sheetPoint(e), dx=(pt.x-drag.start.x)/projection.scale, dy=(pt.y-drag.start.y)/projection.scale;
+      const now=localPoint(sheetPoint(e)), from=localPoint(drag.start), dx=now[0]-from[0], dy=now[1]-from[1];
       const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
       if(drag.kind==='loftWidth' || drag.kind==='loftLength') {
         const wide=drag.kind==='loftWidth',delta=wide?dy:dx;
@@ -1382,6 +1654,13 @@ ferroSketchLink.whenReady(linked => {
   };
   drawing.onpointerup=e=>{
     if(!drag || drag.id!==e.pointerId) return;
+    if(drag.kind==='body') {
+      const was=drag;drag=null;drawing.classList.remove('dragging');
+      try {drawing.releasePointerCapture(e.pointerId);} catch {}
+      if(was.moved) {clearCovered();update();showInspector(false);return;}
+      if(was.room) {selectKey(was.room);return;}
+      closePop(false);render();return;
+    }
     if(drag.kind==='orbit' && drag.room && !drag.far) {
       const key=drag.room;clearTimeout(drag.timer);
       drag=null;drawing.releasePointerCapture(e.pointerId);drawing.classList.remove('dragging');
@@ -1392,9 +1671,19 @@ ferroSketchLink.whenReady(linked => {
       drag=null;drawing.releasePointerCapture(e.pointerId);drawing.classList.remove('dragging');
       if(surface) {
         const [kind,extra]=surface;
+        if(extra.body!==undefined && extra.body!==active) {
+          activate(extra.body);
+          if(kind!=='body') {openSurface(kind,extra);return;}
+          // In the plan and the open model a tap on another part goes on to the room under it.
+          render();
+          const room=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-key^="r:"]');
+          if(room && drawing.contains(room)) {selectKey(room.dataset.key);return;}
+          if(active) openSurface('body',extra); else {closePop(false);render();}
+          return;
+        }
         // A second tap on the same thing closes it again.
-        if(pop?.kind===kind && (kind==='roof' || pop.wall===extra.wall && pop.side===extra.side)) {closePop(false);render();}
-        else {openPop(kind,extra,false);popReturn=drawing;}
+        if(pop?.kind===(kind==='roof' || kind==='body'?(active?'body':'roof'):kind) && (kind==='roof' || kind==='body' || pop.wall===extra.wall && pop.side===extra.side)) {closePop(false);render();}
+        else openSurface(kind,extra);
       } else if(popKind()) {closePop(false);render();}
       return;
     }
@@ -1422,6 +1711,7 @@ ferroSketchLink.whenReady(linked => {
     drawing.querySelector('[data-dock-preview]')?.remove();drawing.querySelector('.room-drop')?.classList.remove('room-drop');
     const was=drag;drag=null;drawing.classList.remove('dragging');persist();
     if(was?.kind==='opening') {if(was.moved) render();showInspector();}
+    if(was?.kind==='body' && was.moved) {clearCovered();update();}
   };
   const downloadButton=find('[data-download]');
   const downloadStatus=find('[data-pdf-status]');
@@ -1563,6 +1853,7 @@ ferroSketchLink.whenReady(linked => {
     for(const [prop] of dimensions) start.elements.namedItem(prop).value=state[prop];
   }
   function applyStart() {
+    activate(0);
     const before=dims();
     for(const [prop,name] of dimensions){
       state[prop]=start.elements.namedItem(prop).valueAsNumber;
@@ -1570,10 +1861,11 @@ ferroSketchLink.whenReady(linked => {
     }
     state.purpose=start.elements.purpose.value;
     if(start.elements.roof.value!==state.roof){state.roof=start.elements.roof.value;buildRoomEditor();}
-    fitOpenings(before);update();
+    fitOpenings(before);stash();settle();clearCovered();update();
   }
   function showStep(n,focus=true) {
     step=n;
+    if(n!==2) {attaching=false;closePop(false);}
     start.hidden=n!==1;bench.hidden=n!==2;review.hidden=n!==3;
     root.querySelectorAll('[data-step]').forEach(b=>Number(b.dataset.step)===n?b.setAttribute('aria-current','step'):b.removeAttribute('aria-current'));
     if(n===1) fillStart();

@@ -192,20 +192,36 @@
                   <button type="button" data-cancel-dimension aria-label="Avbryt">×</button>
                 </div>
                 <div class="model-add" data-add-tools><button type="button" class="model-add-toggle" data-add-toggle aria-expanded="false" aria-controls="sketch-add-menu" aria-label="Legg til">+</button>
-                  <div class="add-menu" id="sketch-add-menu" data-add-menu role="group" aria-label="Legg til på modellen" hidden><button type="button" data-place-type="window">Vindu</button><button type="button" data-place-type="door">Dør</button><button type="button" data-place-type="gate">Port</button><button type="button" data-add-inside="zone">Rom/sone</button><button type="button" data-add-inside="deck">Mesanin</button><button type="button" data-add-inside="loft">Loft</button><button type="button" data-add-part="wing">Sidefløy/tilbygg</button><button type="button" data-add-part="terrace">Terrasse/balkong</button></div></div>
+                  <div class="add-menu" id="sketch-add-menu" data-add-menu role="group" aria-label="Legg til på modellen" hidden><button type="button" data-place-type="window">Vindu</button><button type="button" data-place-type="door">Dør</button><button type="button" data-place-type="gate">Port</button><button type="button" data-add-inside="zone">Rom/sone</button><button type="button" data-add-inside="deck">Mesanin</button><button type="button" data-add-inside="loft">Loft</button><button type="button" data-add-body>Tilbygg</button><button type="button" data-add-part="terrace">Terrasse/balkong</button></div></div>
                 <div class="model-levels" data-model-levels role="group" aria-label="Vis etasjer" hidden></div>
                 <p class="placing-note" data-placing-note role="status" hidden></p>
                 <input class="room-rename" data-room-rename aria-label="Nytt romnavn" maxlength="40" list="ferro-room-types" hidden>
                 <div class="sketch-pop" id="sketch-tools" role="dialog" aria-labelledby="inspector-title" hidden>
                   <div class="tools-heading"><strong id="inspector-title" data-inspector-title tabindex="-1">Bygget</strong><button type="button" data-close-tools>Ferdig</button></div>
-                  <div data-inspect="roof" hidden>
+                  <div data-inspect="body" hidden>
+                    <div class="inspect-grid">
+                      <label class="sketch-field">Langs veggen (m)<input name="bodyAlong" type="number" min="1" max="200" step="0.1" required></label>
+                      <label class="sketch-field">Ut fra veggen (m)<input name="bodyOut" type="number" min="1" max="200" step="0.1" required></label>
+                      <label class="sketch-field">Vegghøyde (m)<input name="bodyHeight" type="number" min="1" max="20" step="0.1" required></label>
+                    </div>
+                    <div class="sketch-field nudge-field" data-body-place><label for="sketch-body-offset">Plassering langs veggen (m)</label>
+                      <div class="nudge"><button type="button" data-body-nudge="-0.1" aria-label="Flytt 0,1 m mot venstre">−</button><input id="sketch-body-offset" name="bodyOffset" type="number" min="-200" max="200" step="0.1" required><button type="button" data-body-nudge="0.1" aria-label="Flytt 0,1 m mot høyre">+</button></div></div>
+                    <div class="inspect-actions body-snap"><button type="button" data-body-snap="left">Venstre hjørne</button><button type="button" data-body-snap="middle">Midt</button><button type="button" data-body-snap="right">Høyre hjørne</button></div>
+                    <p class="inspector-note" data-body-note></p>
+                    <label class="sketch-check"><input type="checkbox" name="bodyExisting"> Dette står der fra før (eksisterende bygg)</label>
+                  </div>
+                  <div data-inspect="roof" data-also="body" hidden>
                     <fieldset class="roof-picker"><legend>Takform</legend><div>
                       <button type="button" data-roof="gable" aria-pressed="false"><svg viewBox="0 0 48 32" aria-hidden="true"><path d="M4 30V16L24 4l20 12v14z"/></svg>Saltak</button>
                       <button type="button" data-roof="mono" aria-pressed="false"><svg viewBox="0 0 48 32" aria-hidden="true"><path d="M4 30V16L44 6v24z"/></svg>Pulttak</button>
                       <button type="button" data-roof="flat" aria-pressed="false"><svg viewBox="0 0 48 32" aria-hidden="true"><path d="M4 30V10h40v20z"/></svg>Flatt tak</button>
                     </div></fieldset>
                     <label class="sketch-field" data-rise>Mønehøyde over raft (m, valgfritt)<input type="number" name="ridgeRise" min="0.1" max="30" step="0.01" placeholder="Automatisk"></label>
+                    <fieldset class="way-picker" data-body-way hidden><legend>Retning</legend><div><button type="button" data-way="a" aria-pressed="false"></button><button type="button" data-way="b" aria-pressed="false"></button></div></fieldset>
                     <fieldset class="cover-picker"><legend>Tak</legend><div><button type="button" data-cover="membrane" aria-pressed="false">TRP + taktekking</button><button type="button" data-cover="sandwich" aria-pressed="false">Sandwichtak (SW)</button></div></fieldset>
+                  </div>
+                  <div data-inspect="body" hidden>
+                    <div class="inspect-actions"><button type="button" class="danger" data-body-delete>Slett bygningsdel</button></div>
                   </div>
                   <div data-inspect="wall" hidden>
                     <fieldset class="sketch-swatches" data-wall-colour><legend>Farge på vegg</legend><div><label title="Lys grå"><input type="radio" name="wallColor" value="lysgra"><span class="swatch" aria-hidden="true"></span><span class="swatch-name">Lys grå</span></label><label title="Sølvgrå"><input type="radio" name="wallColor" value="solv"><span class="swatch" aria-hidden="true"></span><span class="swatch-name">Sølvgrå</span></label><label title="Antrasitt"><input type="radio" name="wallColor" value="antrasitt"><span class="swatch" aria-hidden="true"></span><span class="swatch-name">Antrasitt</span></label><label title="Sort"><input type="radio" name="wallColor" value="sort"><span class="swatch" aria-hidden="true"></span><span class="swatch-name">Sort</span></label><label title="Rød"><input type="radio" name="wallColor" value="rod"><span class="swatch" aria-hidden="true"></span><span class="swatch-name">Rød</span></label><label title="Hvit"><input type="radio" name="wallColor" value="hvit"><span class="swatch" aria-hidden="true"></span><span class="swatch-name">Hvit</span></label></div></fieldset>
@@ -215,7 +231,7 @@
                   <div data-inspect="part" hidden>
                     <div class="sketch-pair">
                       <label class="sketch-field">Plassering ved hovedbygget<select name="partSide"></select></label>
-                      <label class="sketch-field">Bygningsdel<select name="partType"><option value="">Ingen</option><option value="wing">Sidefløy med flatt tak</option><option value="terrace">Terrasse på terreng</option><option value="balcony">Balkong</option></select></label>
+                      <label class="sketch-field">Bygningsdel<select name="partType"><option value="">Ingen</option><option value="terrace">Terrasse på terreng</option><option value="balcony">Balkong</option></select></label>
                     </div>
                     <div data-part-controls hidden>
                       <label class="sketch-field">Lengde langs fasaden <output data-part-length></output><input name="partShare" type="range" min="5" max="100" step="1"></label>
