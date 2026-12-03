@@ -991,8 +991,13 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
     const base=p(nearX,nearY), oppositeX=p(length-nearX,nearY),oppositeY=p(nearX,width-nearY);
     const end=oppositeX[0]>oppositeY[0]?[length-nearX,nearY]:[nearX,width-nearY];
     const middle=(a,b)=>a.map((v,i)=>(v+b[i])/2);
-    handles=groundDims?{length:middle(p(0,dimY),p(length,dimY)),width:middle(p(dimX,0),p(dimX,width)),height:middle(p(nearX,heightY),p(nearX,heightY,height)),...(handlesRoof?{roof:handlesRoof}:{})}:
-      {length:anchor(base,oppositeX,0,24),width:anchor(base,oppositeY,0,24),height:anchor(p(...end),p(...end,height),16,0)};
+    // ends: each measurement line on the sheet, from its 0 end to its full length, so a pull can be read in metres.
+    const shifted=(q,dx,dy)=>[q[0]+dx,q[1]+dy];
+    const ends=groundDims?{length:[p(0,dimY),p(length,dimY)],width:[p(dimX,0),p(dimX,width)],height:[p(nearX,heightY),p(nearX,heightY,height)]}:
+      {length:[shifted(p(0,nearY),0,24),shifted(p(length,nearY),0,24)],width:[shifted(p(nearX,0),0,24),shifted(p(nearX,width),0,24)],
+        height:[shifted(p(...end),16,0),shifted(p(...end,height),16,0)]};
+    handles=groundDims?{length:middle(...ends.length),width:middle(...ends.width),height:middle(...ends.height),...(handlesRoof?{roof:handlesRoof}:{}),ends}:
+      {length:anchor(base,oppositeX,0,24),width:anchor(base,oppositeY,0,24),height:anchor(p(...end),p(...end,height),16,0),ends};
   }
   // The building's silhouette on the sheet, so overlaid chips can keep clear of it.
   const body=away?hull([...bodyCorners.map(([u,v])=>[ox+u*scale,oy+v*scale]),...tagCorners]):undefined;
@@ -1086,7 +1091,7 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
   });
   let frame, projections=[], order=parts.map(q=>q.i);
   if(single) {
-    projections[0]=drawFerroBody(drawing,model,view,angle,interactive);
+    projections[0]=drawFerroBody(drawing,model.frameLock?{...model,frame:model.frameLock}:model,view,angle,interactive);
     frame={scale:projections[0].scale,ox:projections[0].left,oy:projections[0].top};
   } else {
     const points=parts.flatMap(q=>drawFerroBody(drawing,{...q.m,measure:true},view,q.angle,q.own && interactive));

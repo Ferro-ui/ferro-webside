@@ -353,6 +353,17 @@
 .sketch .model-handles .roof-chip{min-width:44px;min-height:44px;padding:4px 10px;text-align:center;font:600 .875rem/1 Arial,sans-serif;background:#fff;border-color:var(--ferro-ink)}
 .sketch .model-handles .roof-chip[aria-expanded=true]{background:var(--ferro-ink);color:#fff}
 .model-handles small{font-size:11px}
+/* Pulling a measurement: the chip and the round grip at the moving end of its line follow the pointer. */
+.sketch .model-handles [data-model-dimension]{touch-action:none;user-select:none;-webkit-user-select:none}
+.model-grip{position:absolute;width:30px;height:30px;transform:translate(-50%,-50%);pointer-events:auto;touch-action:none;cursor:ew-resize;border-radius:50%}
+.model-grip[hidden]{display:none}
+.model-grip::before{content:"";position:absolute;inset:50% auto auto 50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:var(--ferro-ink);border:2px solid #fff;box-shadow:0 1px 4px #16334e59;box-sizing:border-box}
+.model-grip:hover::before,.model-grip.is-pulled::before{width:18px;height:18px;margin:-9px 0 0 -9px}
+@media(pointer:coarse){.model-grip{width:44px;height:44px}}
+@media(prefers-reduced-motion:no-preference){.model-grip::before{transition:width .12s,height .12s,margin .12s}}
+.sketch .model-handles button.is-pulled{border-color:var(--ferro-ink);background:#fff;box-shadow:0 0 0 2px #fff,0 0 0 4px var(--ferro-ink)}
+.model-readout{position:absolute;transform:translate(-50%,-100%);padding:5px 9px;border-radius:5px;background:var(--ferro-ink);color:#fff;font:600 .875rem/1.1 Arial,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none;box-shadow:0 2px 6px #16334e40}
+.model-readout[hidden]{display:none}
 /* The + menu: a list under the button. */
 .model-add{flex-direction:column;align-items:flex-start}
 .add-menu{display:grid;gap:2px;min-width:12rem;padding:4px;background:#fff;border:1px solid var(--ferro-ink);box-shadow:0 3px 12px #16334e30}

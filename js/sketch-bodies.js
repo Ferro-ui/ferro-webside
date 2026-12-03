@@ -134,6 +134,20 @@ const ferroBodies=(()=>{
     return out;
   }
   const valid=bodies=>!problems(bodies).length;
+  // After a change of size, every further part is kept against its wall: its offset is drawn back into the wall's range.
+  // Changes the offsets in place and returns what still does not fit.
+  function settle(bodies) {
+    let rects=layout(bodies);
+    bodies.forEach((b,i)=>{
+      if(!i) return;
+      const p=bodies.findIndex(q=>q.id===b.attach.to);
+      if(p<0 || !rects[p]) return;
+      const [lo,hi]=range(rects[p],b.attach.side,along(b,b.attach.side));
+      b.attach.offset=round(Math.max(lo,Math.min(hi,b.attach.offset)));
+      rects=layout(bodies);
+    });
+    return problems(bodies,rects);
+  }
   // Quarter turn that gives the roof its direction against the wall it stands on.
   // Gable: the ridge runs along the wall or out from it. Mono: the high side is against the wall or away from it.
   function turnFor(roof,side,way) {
@@ -199,5 +213,5 @@ const ferroBodies=(()=>{
     return {numbers,letters};
   }
   return {MAX,TOUCH,sides,grid,globalSide,localWall,extent,span,start,along,out,against,layout,origin,toGlobal,toLocal,overlaps,touch,onSide,
-    covered,junctions,outline,bounds,range,snap,problems,valid,turnFor,wayOf,restore};
+    covered,junctions,outline,bounds,range,snap,problems,valid,settle,turnFor,wayOf,restore};
 })();

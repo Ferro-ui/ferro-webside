@@ -152,9 +152,9 @@
           <form class="sketch-start">
             <h2>Hva skal du bygge?</h2>
             <label>Byggtype<select name="purpose"><option>Lager</option><option>Verksted</option><option>Butikk</option><option>Kontor</option><option>Produksjon</option><option>Annet</option></select></label>
-            <label>Lengde (m)<input name="length" type="number" min="3" max="200" step="1" value="10" required></label>
-            <label>Bredde (m)<input name="width" type="number" min="3" max="200" step="1" value="8" required></label>
-            <label>Vegghøyde (m)<input name="height" type="number" min="2" max="20" step="0.5" value="4" required></label>
+            <label>Lengde (m)<input name="length" type="number" min="3" max="200" step="0.1" value="10" required></label>
+            <label>Bredde (m)<input name="width" type="number" min="3" max="200" step="0.1" value="8" required></label>
+            <label>Vegghøyde (m)<input name="height" type="number" min="2" max="20" step="0.1" value="4" required></label>
             <label>Takform<select name="roof"><option value="gable">Saltak</option><option value="mono">Pulttak</option><option value="flat">Flatt tak</option></select></label>
             <label class="start-addition"><input type="checkbox" name="addition"> Tilbygg til eksisterende bygg</label>
             <button type="submit">Vis i 3D <span aria-hidden="true">→</span></button>
@@ -186,9 +186,14 @@
                   <button type="button" data-model-dimension="width"><small>Bredde</small><b></b></button>
                   <button type="button" data-model-dimension="height"><small>Høyde</small><b></b></button>
                   <button type="button" class="roof-chip" data-roof-chip aria-haspopup="dialog">Tak</button>
+                  <span class="model-grip" data-model-grip="length" aria-hidden="true"></span>
+                  <span class="model-grip" data-model-grip="width" aria-hidden="true"></span>
+                  <span class="model-grip" data-model-grip="height" aria-hidden="true"></span>
+                  <output class="model-readout" data-model-readout aria-hidden="true" hidden></output>
+                  <p class="visually-hidden" data-model-live aria-live="polite"></p>
                 </div>
                 <div class="dimension-editor" data-dimension-editor hidden role="group" aria-label="Endre modellmål">
-                  <div class="sketch-dimensions"><label>Lengde (m)<input type="number" name="lengde" min="3" max="200" value="10" step="1" required></label><label>Bredde (m)<input type="number" name="bredde" min="3" max="200" value="8" step="1" required></label><label>Vegghøyde (m)<input type="number" name="hoyde" min="2" max="20" value="4" step="0.5" required></label></div>
+                  <div class="sketch-dimensions"><label>Lengde (m)<input type="number" name="lengde" min="3" max="200" value="10" step="0.1" required></label><label>Bredde (m)<input type="number" name="bredde" min="3" max="200" value="8" step="0.1" required></label><label>Vegghøyde (m)<input type="number" name="hoyde" min="2" max="20" value="4" step="0.1" required></label></div>
                   <button type="button" data-apply-dimension>Bruk</button>
                   <button type="button" data-cancel-dimension aria-label="Avbryt">×</button>
                 </div>

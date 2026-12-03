@@ -92,6 +92,8 @@ ferroSketchLink.whenReady(linked => {
   let layer='shell', level='ground', selected=0, tilt=.49;
   function persist() {}
   let view='volume', angle=-.64, projection, drag=null;
+  // pull: a measurement being pulled on the model (the chips Lengde, Bredde, Høyde). swallow: the click that ends a pull opens nothing.
+  let pull=null, swallow=false;
   let roomPath='', section='all';
   field('stories').value=state.stories;
   for (const [prop,name] of dimensions) field(name).value=state[prop];
@@ -233,18 +235,7 @@ ferroSketchLink.whenReady(linked => {
   let attaching=false, existingNext=false;
   const bodyNotes=[];
   // Keeps every part against its wall after a change, and reports what still does not fit.
-  function settle() {
-    const list=allBodies();
-    let rects=ferroBodies.layout(list);
-    list.forEach((b,i)=>{
-      if(!i) return;
-      const p=list.findIndex(q=>q.id===b.attach.to);
-      const [lo,hi]=ferroBodies.range(rects[p],b.attach.side,ferroBodies.along(b,b.attach.side));
-      b.attach.offset=Math.round(Math.max(lo,Math.min(hi,b.attach.offset))*1000)/1000;
-      rects=ferroBodies.layout(list);
-    });
-    return ferroBodies.problems(list,rects);
-  }
+  function settle() {return ferroBodies.settle(allBodies());}
   // Openings on a stretch of wall that another part now covers move aside, or go with a note in the checks.
   function clearCovered() {
     const list=allBodies(), rects=ferroBodies.layout(list);
@@ -777,7 +768,7 @@ ferroSketchLink.whenReady(linked => {
       sel?.kind==='opening' && view!=='plan'?'Dra åpningen langs veggen, eller opp og ned.'+(phone.matches?'':' Piltastene flytter 0,1 m, med Shift 0,5 m. Esc lukker.'):
       sel?.kind==='room' && view!=='plan'?'Trykk på et annet rom for å endre det. Dobbeltklikk eller hold på rommet for å gi det nytt navn.':
       sel?.kind==='room'?'Dra en skillevegg for å endre størrelsen. Dobbeltklikk eller hold på rommet for å gi det nytt navn.':
-      {volume:layer==='steel'?'Prinsippskisse av bæresystemet. Dra for å rotere.'+keys:'Trykk på taket, en vegg eller et mål for å endre. Dra for å rotere.'+keys,
+      {volume:layer==='steel'?'Prinsippskisse av bæresystemet. Dra for å rotere.'+keys:'Dra i målene for å endre størrelsen, eller trykk for å skrive inn. Dra ellers for å rotere.'+(keys?' Trykk på taket eller en vegg for å endre den.'+keys:''),
         plan:level==='loft'?'Loftrommet er sentrert under mønet. Dra en kant for å endre bredde eller lengde.':level==='deck'?'Dra krysset for å flytte mesaninen. Dra i kanten for å endre størrelsen.':'Trykk på et rom for å endre det. Dra en hel sone mot en kant av en annen sone for å plassere den der.',
         facade:'Trykk på veggen eller en åpning for å endre den, eller dra åpningen langs veggen og opp og ned.'}[view];
 
@@ -785,14 +776,15 @@ ferroSketchLink.whenReady(linked => {
     const focusKey=drawing.contains(document.activeElement)?document.activeElement.dataset.key:'';
     drawingModel={...state,figureDraft:preview,activeFigure,measurements:measurements && view==='volume' && layer==='shell',showAxes,zoneGeometry,roomPath,section,layer,level,tilt,selected,placed:openingLayout.placed,elevationWall:field('elevation').value,zones:zones.map((z,i)=>({...z,color:colors[i]})),
       bodies:drawnBodies(),active,existing:bodies[active].existing,covered:null,attaching,area:newArea(),
-      caption:bodies.length>1?(bodies.some(b=>b.existing)?'Tilbygg til eksisterende bygg':bodies.length+' bygningsdeler')+' · grunnflate '+fmt.format(newArea())+' m²':'',frameLock:drag?.kind==='body' && drag.moved?drag.frame:null};
+      caption:bodies.length>1?(bodies.some(b=>b.existing)?'Tilbygg til eksisterende bygg':bodies.length+' bygningsdeler')+' · grunnflate '+fmt.format(newArea())+' m²':'',frameLock:drag?.kind==='body' && drag.moved?drag.frame:pull?.moving?pull.frame:null};
     drawingModel.covered=drawingModel.bodies[active].covered;
     drawnInset=levelInset();drawnWidth=drawing.clientWidth;
     projection=drawFerroSketch(drawing,{...drawingModel,assemble,scene:true,scaleFigures,tagScale:520/(drawing.clientWidth || 720),scaleVehicle:scaleFigures && !narrow.matches,rightInset:drawnInset,selection:sel || pop,hit:hitSize(),dragging:drag?.kind==='opening' && drag.moved?drag.wall:''},view,angle,true);
     assemble=false;
     drawing.classList.toggle('placing',!!placing || attaching);
     if(focusKey) drawing.querySelector('[data-key="'+focusKey+'"]')?.focus({preventScroll:true});
-    fillInspector();
+    // An open popover keeps its fields while a measurement is pulled; they show the new value when it is let go.
+    if(!pull?.moving) fillInspector();
     renderOverview();
     placeHandles();placeTools();placePop();holdSheet();
     drawing.setAttribute('aria-label',find('[data-sheet-title]').textContent+'. '+summary());
@@ -1413,7 +1405,13 @@ ferroSketchLink.whenReady(linked => {
     dimBox.hidden=false;field(name).focus();field(name).select();
   }
   const dimensionChips=[...handleBar.querySelectorAll('[data-model-dimension]')], roofChip=find('[data-roof-chip]');
-  for(const button of dimensionChips) button.onclick=()=>{closePop(false,true);render();startDimension(button.dataset.modelDimension);};
+  const grips=Object.fromEntries([...handleBar.querySelectorAll('[data-model-grip]')].map(el=>[el.dataset.modelGrip,el]));
+  const readout=find('[data-model-readout]'), liveValue=find('[data-model-live]');
+  const fieldOf=key=>dimensions.find(([id])=>id===key)[1];
+  for(const button of dimensionChips) button.onclick=()=>{
+    if(swallow) {swallow=false;return;}
+    closePop(false,true);render();startDimension(button.dataset.modelDimension);
+  };
   roofChip.onclick=()=>{
     if(pop?.kind==='roof' || pop?.kind==='body') {closePop();render();return;}
     closeDimension();openPop(active?'body':'roof');popReturn=roofChip;
@@ -1434,8 +1432,43 @@ ferroSketchLink.whenReady(linked => {
   document.addEventListener('pointerdown',e=>{
     if(editingDimension && !dimBox.contains(e.target) && !handleBar.contains(e.target)) closeDimension();
   });
+  // The chip's name: a further part is measured along the wall it stands on and out from it.
+  function measureName(key) {
+    if(!active) return {length:'Lengde',width:'Bredde',height:'Høyde'}[key];
+    if(key==='height') return 'Vegghøyde';
+    const b=bodies[active], alongX=b.attach.side==='sideA' || b.attach.side==='sideB';
+    return (key==='length')===(alongX===((b.turn || 0)%2===0))?'Langs veggen':'Ut fra veggen';
+  }
+  // Each measurement line of the active part on the sheet, {key: [end at 0 m, end at the full value]}.
+  // The 3D model has its drawn dimension lines; the plan and the facade measure along the part's own walls, just outside them.
+  function measureLines() {
+    if(!projection) return null;
+    if(view==='volume') return projection.handles?.ends || null;
+    if(!projection.toSheet || (view==='plan' && level!=='ground')) return null;
+    const at=projection.toSheet, L=state.length, W=state.width, b=bodies[active];
+    const centre=at(L/2,W/2);
+    const outside=(a,z,d)=>{
+      const m=[(a[0]+z[0])/2,(a[1]+z[1])/2], n=Math.hypot(m[0]-centre[0],m[1]-centre[1]) || 1, k=[(m[0]-centre[0])*d/n,(m[1]-centre[1])*d/n];
+      return [[a[0]+k[0],a[1]+k[1]],[z[0]+k[0],z[1]+k[1]]];
+    };
+    if(view==='plan') {
+      // The lines go on the walls that do not stand against the part this one is attached to.
+      const against=active?ferroBodies.localWall(b.turn || 0,{sideA:'sideB',sideB:'sideA',front:'back',back:'front'}[b.attach.side]):'';
+      const y=against==='sideB'?W:0, x=against==='back'?0:L;
+      // A building of one part has its own dimension lines just there: the chips sit on them.
+      const [dl,dw]=bodies.length>1?[24,24]:[14,12];
+      return {length:outside(at(0,y),at(L,y),dl),width:outside(at(x,0),at(x,W),dw)};
+    }
+    const wall=ferroBodies.localWall(b.turn || 0,field('elevation').value), key=wall.startsWith('side')?'length':'width', span=state[key];
+    const point=t=>wall==='sideA'?[t,W]:wall==='sideB'?[t,0]:wall==='front'?[0,t]:[L,t];
+    const a=at(...point(0)), z=at(...point(span)), right=point(a[0]>z[0]?0:span), foot=at(...right), top=at(...right,state.height);
+    return {[key]:[[a[0],a[1]+24],[z[0],z[1]+24]],height:[[foot[0]+14,foot[1]],[top[0]+14,top[1]]]};
+  }
   function placeHandles() {
-    const positions=projection?.handles;
+    const lines=measureLines();
+    // In the plan and the facade a chip covers the figure of the drawn dimension line: above a level line, right of an upright one.
+    const onFigure=([a,z])=>{const m=[(a[0]+z[0])/2,(a[1]+z[1])/2];return Math.abs(z[0]-a[0])>=Math.abs(z[1]-a[1])?[m[0],m[1]-12]:[m[0]+31,m[1]];};
+    const positions=view==='volume'?projection?.handles:lines && Object.fromEntries(Object.entries(lines).map(([k,ends])=>[k,onFigure(ends)]));
     handleBar.hidden=!positions;
     if(!positions){closeDimension();return;}
     const w=handleBar.clientWidth,h=handleBar.clientHeight;
@@ -1460,9 +1493,22 @@ ferroSketchLink.whenReady(linked => {
       roofChip.style.top=Math.max(roofChip.offsetHeight/2+3,positions.roof[1]*h/440)+'px';
     }
     for(const button of dimensionChips){
-      const key=button.dataset.modelDimension,value=fmt.format(state[key])+' m';
+      const key=button.dataset.modelDimension,value=fmt.format(state[key])+' m',grip=grips[key];
+      button.hidden=grip.hidden=!positions[key];
+      if(!positions[key]) continue;
+      button.querySelector('small').textContent=measureName(key);
       button.querySelector('b').textContent=value;
-      button.setAttribute('aria-label','Endre '+button.querySelector('small').textContent.toLowerCase()+', '+value);
+      button.setAttribute('aria-label','Endre '+measureName(key).toLowerCase()+', '+value+'. Piltastene endrer målet.');
+      // The round grip sits on the end of the line that moves when the part grows; both point the cursor along the line.
+      const ends=lines?.[key];
+      // While a wall is being chosen for something new, a tap near a corner goes to the wall, not to a grip.
+      grip.hidden=!ends || attaching || !!placing;
+      if(ends) {
+        const sign=pull?.key===key && pull.moving?pull.sign:ferroResize.grows(allBodies(),active,key), end=sign>0?ends[1]:ends[0];
+        grip.style.left=Math.max(6,Math.min(w-6,end[0]*w/720))+'px';grip.style.top=Math.max(6,Math.min(h-6,end[1]*h/440))+'px';
+        const cursor=Math.abs(ends[1][0]-ends[0][0])*w/720>=Math.abs(ends[1][1]-ends[0][1])*h/440?'ew-resize':'ns-resize';
+        grip.style.cursor=button.style.cursor=cursor;
+      }
       const [u,v]=positions[key],bw=button.offsetWidth,bh=button.offsetHeight;
       const bound=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
       const right=w-bw/2-3-(levelBar.hidden?0:levelBar.offsetWidth+12);
@@ -1482,6 +1528,101 @@ ferroSketchLink.whenReady(linked => {
       used.push({x,y,w:bw});button.style.left=x+'px';button.style.top=y+'px';
     }
   }
+  // Pulling a measurement: press the chip or the round grip and pull along the line. The building follows live,
+  // with the sheet held still, and the same rules as a typed size; less than 4 px is a tap and opens the number editor.
+  const limitsOf=key=>{const input=field(fieldOf(key));return [Number(input.min),Number(input.max)];};
+  const sizeText=key=>measureName(key)+' '+fmt.format(state[key])+' m';
+  function snapshotBodies() {return allBodies().map(b=>({length:b.length,width:b.width,height:b.height,attach:b.attach && {...b.attach},openings:b.openings.map(g=>({...g}))}));}
+  function restoreBodies(snapshot) {
+    snapshot.forEach((o,i)=>Object.assign(bodies[i],{...o,attach:o.attach && {...o.attach},openings:o.openings.map(g=>({...g}))}));
+    for(const k of BODY_KEYS) state[k]=bodies[active][k];
+    for(const [prop,name] of dimensions) field(name).value=state[prop];
+  }
+  function pullDown(e,key,el) {
+    swallow=false;
+    if(e.button!==0 || pull || drag || step!==2) return;
+    e.preventDefault();el.setPointerCapture(e.pointerId);
+    pull={id:e.pointerId,key,el,x:e.clientX,y:e.clientY,start:sheetPoint(e),touch:e.pointerType==='touch',moving:false};
+  }
+  function beginPull() {
+    const key=pull.key, ends=measureLines()?.[key];
+    if(!ends) return false;
+    const sign=ferroResize.grows(allBodies(),active,key);
+    Object.assign(pull,{sign,axis:ferroResize.axis(ends[0],ends[1],state[key],sign),frame:{scale:projection.scale,ox:projection.left,oy:projection.top},
+      snapshot:snapshotBodies(),before:dims(),from:state[key],value:state[key],limits:limitsOf(key),moving:true});
+    closeDimension();
+    for(const el of [grips[key],find('[data-model-dimension='+key+']')]) el.classList.add('is-pulled');
+    return true;
+  }
+  function showReadout(e) {
+    const box=handleBar.getBoundingClientRect();
+    readout.textContent=sizeText(pull.key);readout.hidden=false;
+    // Above the pointer, well clear of a finger; beside it when there is no room above.
+    const w=readout.offsetWidth, h=readout.offsetHeight, lift=pull.touch?64:24;
+    let x=e.clientX-box.left, y=e.clientY-box.top-lift;
+    if(y-h<4) {y=e.clientY-box.top+h/2;x+=(x+w+(pull.touch?48:24)>box.width?-1:1)*(w/2+(pull.touch?48:24));}
+    readout.style.left=Math.max(w/2+4,Math.min(box.width-w/2-4,x))+'px';readout.style.top=Math.max(h+4,y)+'px';
+  }
+  function endPull(p) {
+    try {p.el.releasePointerCapture(p.id);} catch {}
+    readout.hidden=true;
+    for(const el of handleBar.querySelectorAll('.is-pulled')) el.classList.remove('is-pulled');
+  }
+  function onPullMove(e) {
+    if(!pull || pull.id!==e.pointerId) return;
+    if(!pull.moving && (Math.hypot(e.clientX-pull.x,e.clientY-pull.y)<4 || !beginPull())) return;
+    const pt=sheetPoint(e), key=pull.key, size=ferroResize.step(key,e.shiftKey), [min,max]=pull.limits;
+    const want=ferroResize.pull({from:pull.from,axis:pull.axis,delta:[pt.x-pull.start.x,pt.y-pull.start.y],step:size,min,max});
+    // Every move starts again from the building as it was, so openings narrowed on the way come back when it grows again.
+    restoreBodies(pull.snapshot);
+    pull.value=ferroResize.reach(pull.value,want,size,v=>ferroResize.fits(allBodies(),active,key,v));
+    state[key]=pull.value;field(fieldOf(key)).value=pull.value;fitOpenings(pull.before);stash();settle();
+    render();showReadout(e);
+  }
+  function onPullUp(e) {
+    if(!pull || pull.id!==e.pointerId) return;
+    const p=pull;pull=null;endPull(p);
+    if(!p.moving) {
+      // A tap on the grip opens the number editor, as a tap on the chip does.
+      if(p.el.dataset.modelGrip) {closePop(false,true);render();startDimension(p.key);}
+      return;
+    }
+    swallow=true;
+    clearCovered();update();
+    liveValue.textContent=sizeText(p.key);
+  }
+  function cancelPull() {
+    const p=pull;pull=null;endPull(p);
+    if(!p.moving) return;
+    swallow=true;restoreBodies(p.snapshot);stash();update();
+    liveValue.textContent=sizeText(p.key);
+  }
+  for(const el of [...dimensionChips,...Object.values(grips)]) {
+    const key=el.dataset.modelDimension || el.dataset.modelGrip;
+    el.addEventListener('pointerdown',e=>pullDown(e,key,el));
+    el.addEventListener('pointermove',onPullMove);
+    el.addEventListener('pointerup',onPullUp);
+    el.addEventListener('pointercancel',e=>{if(pull?.id===e.pointerId) cancelPull();});
+  }
+  // Esc during a pull puts the measurement back as it was before the pull.
+  document.addEventListener('keydown',e=>{
+    if(e.key!=='Escape' || !pull) return;
+    e.preventDefault();e.stopImmediatePropagation();cancelPull();
+  },true);
+  // A focused chip: the arrows change the measurement by one step (Shift: 0.1 m), Enter opens the number editor.
+  for(const button of dimensionChips) button.addEventListener('keydown',e=>{
+    swallow=false;
+    if(!['ArrowUp','ArrowRight','ArrowDown','ArrowLeft'].includes(e.key) || pull) return;
+    e.preventDefault();e.stopPropagation();
+    const key=button.dataset.modelDimension, [min,max]=limitsOf(key);
+    const value=ferroResize.nudge(state[key],e.key==='ArrowUp' || e.key==='ArrowRight'?1:-1,ferroResize.step(key,e.shiftKey),min,max);
+    if(Math.abs(value-state[key])>1e-9) {
+      closeDimension();
+      const before=dims();
+      reshape(()=>{state[key]=value;field(fieldOf(key)).value=value;fitOpenings(before);});
+    }
+    liveValue.textContent=sizeText(key);
+  });
   // The level buttons keep the same pixel width while the sheet scales, so the free strip is refitted on resize.
   new ResizeObserver(()=>{
     if(drawingModel && (Math.abs(levelInset()-drawnInset)>4 || Math.abs(drawing.clientWidth-drawnWidth)>40)) render(); else {placeHandles();placePop(true);}
