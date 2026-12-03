@@ -205,7 +205,7 @@
                       <button type="button" data-roof="flat" aria-pressed="false"><svg viewBox="0 0 48 32" aria-hidden="true"><path d="M4 30V10h40v20z"/></svg>Flatt tak</button>
                     </div></fieldset>
                     <label class="sketch-field" data-rise>Mønehøyde over raft (m, valgfritt)<input type="number" name="ridgeRise" min="0.1" max="30" step="0.01" placeholder="Automatisk"></label>
-                    <fieldset class="sketch-swatches" data-roof-colour><legend>Farge på tak</legend><div><label title="Antrasitt"><input type="radio" name="roofColor" value="antrasitt"><span class="swatch" aria-hidden="true"></span><span class="swatch-name">Antrasitt</span></label><label title="Sort"><input type="radio" name="roofColor" value="sort"><span class="swatch" aria-hidden="true"></span><span class="swatch-name">Sort</span></label><label title="Lys grå"><input type="radio" name="roofColor" value="lysgra"><span class="swatch" aria-hidden="true"></span><span class="swatch-name">Lys grå</span></label></div></fieldset>
+                    <fieldset class="cover-picker"><legend>Tak</legend><div><button type="button" data-cover="membrane" aria-pressed="false">TRP + taktekking</button><button type="button" data-cover="sandwich" aria-pressed="false">Sandwichtak (SW)</button></div></fieldset>
                   </div>
                   <div data-inspect="wall" hidden>
                     <fieldset class="sketch-swatches" data-wall-colour><legend>Farge på vegg</legend><div><label title="Lys grå"><input type="radio" name="wallColor" value="lysgra"><span class="swatch" aria-hidden="true"></span><span class="swatch-name">Lys grå</span></label><label title="Sølvgrå"><input type="radio" name="wallColor" value="solv"><span class="swatch" aria-hidden="true"></span><span class="swatch-name">Sølvgrå</span></label><label title="Antrasitt"><input type="radio" name="wallColor" value="antrasitt"><span class="swatch" aria-hidden="true"></span><span class="swatch-name">Antrasitt</span></label><label title="Sort"><input type="radio" name="wallColor" value="sort"><span class="swatch" aria-hidden="true"></span><span class="swatch-name">Sort</span></label><label title="Rød"><input type="radio" name="wallColor" value="rod"><span class="swatch" aria-hidden="true"></span><span class="swatch-name">Rød</span></label><label title="Hvit"><input type="radio" name="wallColor" value="hvit"><span class="swatch" aria-hidden="true"></span><span class="swatch-name">Hvit</span></label></div></fieldset>
@@ -230,10 +230,12 @@
                       <label class="sketch-field">Fasade<select name="opWall"></select></label>
                       <label class="sketch-field">Bredde (m)<input name="opWidth" type="number" min="0.1" max="200" step="0.1" required></label>
                       <label class="sketch-field">Høyde (m)<input name="opHeight" type="number" min="0.1" max="200" step="0.1" required></label>
-                      <label class="sketch-field" data-op-sill>Brystning (m)<input name="opSill" type="number" min="0" max="200" step="0.1" required></label>
-                      <label class="sketch-field" data-op-left>Fra venstre hjørne (m)<input name="opLeft" type="number" min="0" max="200" step="0.1" required></label>
-                      <label class="sketch-field" data-op-count>Antall<input name="opCount" type="number" min="1" max="999" step="1" required></label>
                     </div>
+                    <div class="sketch-field nudge-field" data-op-left><label for="sketch-op-left">Fra venstre hjørne (m)</label>
+                      <div class="nudge"><button type="button" data-nudge="left" data-by="-0.1" aria-label="Flytt 0,1 m mot venstre">−</button><input id="sketch-op-left" name="opLeft" type="number" min="0" max="200" step="0.1" required><button type="button" data-nudge="left" data-by="0.1" aria-label="Flytt 0,1 m mot høyre">+</button></div></div>
+                    <div class="sketch-field nudge-field" data-op-sill><label for="sketch-op-sill" data-op-sill-label>Brystning over gulv (m)</label>
+                      <div class="nudge"><button type="button" data-nudge="sill" data-by="-0.1" aria-label="Senk 0,1 m">−</button><input id="sketch-op-sill" name="opSill" type="number" min="0" max="200" step="0.1" required><button type="button" data-nudge="sill" data-by="0.1" aria-label="Hev 0,1 m">+</button></div></div>
+                    <label class="sketch-field" data-op-count>Antall<input name="opCount" type="number" min="1" max="999" step="1" required></label>
                     <p class="inspector-note" data-op-note></p>
                     <div class="inspect-actions"><button type="button" data-op-duplicate>Dupliser</button><button type="button" class="danger" data-op-delete>Slett</button></div>
                   </div>

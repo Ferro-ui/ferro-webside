@@ -318,7 +318,7 @@
 /* Primary buttons and the buttons in step 3 use the site's button type; the toolbar keeps the condensed face of the drawing sheet. */
 .sketch .step-next,.sketch .sketch-actions .send-button,.sketch .sketch-start button,.sketch .review-send .sketch-actions :is(a,button){font:600 .875rem/1 "Helvetica Neue",Helvetica,Arial,sans-serif;letter-spacing:0;min-height:48px;padding:10px 17px}
 
-/* Colour swatches for walls and roof: round chips over visually hidden radio inputs. */
+/* Colour swatches for the walls: round chips over visually hidden radio inputs. */
 .sketch-swatches{border:0;margin:12px 0 0;padding:0;min-width:0}
 .sketch-swatches legend{font:600 .83rem/1.4 Arial,sans-serif;color:#193451;padding:0;margin-bottom:4px}
 .sketch-swatches div{display:flex;flex-wrap:wrap;gap:4px}
@@ -380,6 +380,18 @@
 .sketch .roof-picker button[aria-pressed=true]{background:var(--ferro-ink);color:#fff;border-color:var(--ferro-ink)}
 .sketch .roof-picker button[aria-pressed=true] svg{fill:#4a6b8f}
 .sketch-pop .sketch-swatches{margin-top:4px}
+/* The roof build-up: two plain choices under the roof form. */
+.cover-picker{border:0;margin:0 0 12px;padding:0;min-width:0}
+.cover-picker legend{padding:0;margin-bottom:6px;font:600 .875rem/1.4 Arial,sans-serif}
+.cover-picker div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.sketch .cover-picker button{min-height:48px;padding:8px 6px;border:1px solid var(--field-rule);border-radius:2px;background:#f2f6fa;color:var(--ferro-ink);font:600 .875rem/1.2 Arial,sans-serif}
+.sketch .cover-picker button[aria-pressed=true]{background:var(--ferro-ink);color:#fff;border-color:var(--ferro-ink)}
+/* An opening's place on the wall and its height above the floor: a number between two 0.1 m steps. */
+.nudge-field label{display:block}
+.nudge{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:4px;margin-top:5px}
+.sketch-pop .nudge input:not([type=range]){margin-top:0}
+.sketch .nudge button{min-height:44px;padding:0;border:1px solid var(--field-rule);border-radius:2px;background:#f2f6fa;color:var(--ferro-ink);font:600 1.2rem/1 Arial,sans-serif}
+.sketch .nudge button:disabled{color:#9aa8b4;background:#f6f8fa}
 .sketch-pop .sketch-swatches label{width:44px;height:44px}
 /* Phones: a low bottom sheet, so the model stays in view above it. */
 .sketch-pop.as-sheet{position:fixed;left:0;right:0;bottom:0;top:auto;width:auto;max-height:45vh;max-height:45dvh;padding-bottom:calc(14px + env(safe-area-inset-bottom));border:0;border-top:2px solid var(--ferro-ink);box-shadow:0 -8px 24px #16334e33;z-index:60}

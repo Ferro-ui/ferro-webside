@@ -19,7 +19,7 @@ const ferroOpenings = (() => {
     const out=groups.map(g=>{
       const c={type:g.type,count:g.count,width:g.width,height:g.height,wall:g.wall};
       if(finite(g.x)) c.x=g.x;
-      if(g.type==='window' && finite(g.sill)) c.sill=g.sill;
+      if(finite(g.sill)) c.sill=g.sill;
       return c;
     });
     for(const wall of Object.keys(walls)) {
@@ -117,16 +117,35 @@ const ferroOpenings = (() => {
     if(g.width>span-2*corner) g.width=Math.max(.5,round1((span-2*corner)*.5));
     const limit=clearance(model,wall,t-g.width/2,t+g.width/2);
     if(g.height>limit) g.height=Math.max(.5,round1(limit*(type==='window'?.5:.85)));
-    g.x=snap(model,wall,t-g.width/2,g.width);
+    g.x=freeSpot(model,wall,snap(model,wall,t-g.width/2,g.width),g.width);
     model.openings.push(g);
     return model.openings.length-1;
+  }
+  // Nearest start to x where an opening of this width fits between the corners and the hand-placed openings
+  // on the wall, 0.3 m clear of each. x itself when it is free, or when there is no such place.
+  function freeSpot(model,wall,x,width) {
+    const span=spanOf(model,wall);
+    const taken=model.openings.filter(o=>o.wall===wall && Number.isFinite(o.x)).map(o=>[o.x-corner,o.x+o.width+corner]).sort((a,b)=>a[0]-b[0]);
+    const gaps=[];
+    let from=corner;
+    for(const [a,b] of taken) {if(a>from) gaps.push([from,a]);from=Math.max(from,b);}
+    if(span-corner>from) gaps.push([from,span-corner]);
+    let best=null;
+    for(const [a,b] of gaps) {
+      if(b-a<width-eps) continue;
+      const v=Math.min(b-width,Math.max(a,x));
+      // On the 0.1 m grid where the gap allows it.
+      const grid=round1(v), at=grid>=a-eps && grid+width<=b+eps?grid:v;
+      if(!best || Math.abs(at-x)<Math.abs(best-x)) best=at;
+    }
+    return best===null?x:round3(best);
   }
   // Copy of a hand-placed opening next to it: to the right when there is room, otherwise to the left.
   function duplicate(model,index) {
     const g=model.openings[index], span=spanOf(model,g.wall), gap=.5;
     const c={...g};
     const right=g.x+g.width+gap, left=g.x-gap-g.width;
-    c.x=snap(model,g.wall,right+g.width<=span-corner+eps || left<corner?right:left,g.width);
+    c.x=freeSpot(model,g.wall,snap(model,g.wall,right+g.width<=span-corner+eps || left<corner?right:left,g.width),g.width);
     model.openings.push(c);
     return model.openings.length-1;
   }
@@ -145,7 +164,52 @@ const ferroOpenings = (() => {
     }
     return out;
   }
-  const sill=(model,g)=>g.type!=='window'?0:Number.isFinite(g.sill)?g.sill:Math.max(0,(model.height-g.height)*.5);
+  // Height above the floor: a window's sill (brystning), a door's or gate's threshold (terskel). Doors and gates stand on the floor unless raised.
+  const sill=(model,g)=>Number.isFinite(g.sill)?g.sill:g.type!=='window'?0:Math.max(0,(model.height-g.height)*.5);
+  const round3=n=>Math.round(n*1000)/1000;
+  // Free stretch of wall for a hand-placed opening: 0.3 m from each corner and from the openings on either side.
+  // The opening's own place always counts as free, so an older sketch that is too tight never jumps.
+  function room(model,index) {
+    const g=model.openings[index], span=spanOf(model,g.wall);
+    let lo=corner, hi=span-corner;
+    model.openings.forEach((o,i)=>{
+      if(i===index || o.wall!==g.wall || !Number.isFinite(o.x)) return;
+      if(o.x+o.width<=g.x+eps) lo=Math.max(lo,o.x+o.width+corner);
+      else if(o.x>=g.x+g.width-eps) hi=Math.min(hi,o.x-corner);
+    });
+    return {lo:Math.min(lo,g.x),hi:Math.max(hi,g.x+g.width)};
+  }
+  // Start of a hand-placed opening moved to x: on a 0.1 m grid, inside its free stretch, never over another opening.
+  function moveTo(model,index,x) {
+    const g=model.openings[index], {lo,hi}=room(model,index), max=hi-g.width;
+    if(!Number.isFinite(x) || max<lo-eps) return g.x;
+    return round3(Math.min(max,Math.max(lo,round1(x))));
+  }
+  // Highest sill or threshold that keeps the opening under the roof line, and the value kept in that range on a 0.1 m grid.
+  const sillMax=(model,index)=>Math.max(0,limits(model)[index]-model.openings[index].height);
+  function lift(model,index,value) {
+    if(!Number.isFinite(value)) return sill(model,model.openings[index]);
+    return round3(Math.min(sillMax(model,index),Math.max(0,round1(value))));
+  }
+  // Largest width and height for an opening where it stands. A hand-placed opening keeps to its free stretch;
+  // the height leaves room for the sill or threshold under the roof line.
+  function sizeLimits(model,index) {
+    const g=model.openings[index], span=spanOf(model,g.wall);
+    const r=Number.isFinite(g.x)?room(model,index):{lo:corner,hi:span-corner};
+    return {width:Math.max(.1,round3(r.hi-r.lo)),height:Math.max(.1,round3(limits(model)[index]-sill(model,g)))};
+  }
+  // New width and height, kept inside sizeLimits. A wider hand-placed opening grows to the right and slides left when it meets something.
+  function resize(model,index,{width,height}={}) {
+    const g=model.openings[index];
+    if(Number.isFinite(width) && width>0) {
+      // The free stretch is measured before the opening changes, while it still sits between its neighbours.
+      const free=Number.isFinite(g.x)?room(model,index):null, max=sizeLimits(model,index).width;
+      g.width=round3(Math.min(max,width));
+      if(free) g.x=round3(Math.max(free.lo,Math.min(g.x,free.hi-g.width)));
+    }
+    if(Number.isFinite(height) && height>0) g.height=round3(Math.min(sizeLimits(model,index).height,height));
+    return g;
+  }
   function layout(model) {
     const placed=[], issues=[], limit=limits(model);
     for(const wall of Object.keys(walls)) {
@@ -163,5 +227,5 @@ const ferroOpenings = (() => {
     }
     return {placed,issues};
   }
-  return {walls,types,restore,tidy,layout,example,rise,wallTop,clearance,positions,limits,pinned,fromLeft,snap,pin,placeAt,duplicate,sill,spanOf,corner};
+  return {walls,types,restore,tidy,layout,example,rise,wallTop,clearance,positions,limits,pinned,fromLeft,snap,pin,placeAt,freeSpot,duplicate,sill,spanOf,corner,room,moveTo,sillMax,lift,sizeLimits,resize};
 })();

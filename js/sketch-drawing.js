@@ -11,7 +11,7 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
   const moduleWidth=1.1; // Sketch spacing of the sandwich panel seams.
   const prefix=interactive?'ferro-live':'ferro-sheet-'+model.level;
   const finish={gable:'#e6edf6',side:'#f7f9fc',glass:'#d6ebf8',shutter:'#e4e8eb','roof-lit':'#fafbfd','roof-shade':'#e9eef4',seam:'#93a7ba'};
-  const wallHex=ferroColors.hex('wall',model.wallColor), roofHex=ferroColors.hex('roof',model.roofColor);
+  const wallHex=ferroColors.hex('wall',model.wallColor), roofHex=ferroColors.hex('roof');
   function tone(hex,k) {
     const n=parseInt(hex.slice(1),16),f=v=>Math.max(0,Math.min(255,Math.round(v*k)));
     return 'rgb('+f(n>>16)+','+f(n>>8&255)+','+f(n&255)+')';
@@ -174,19 +174,6 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
   function wallPoint(wall,t,z=0,out=0) {
     if(wall==='front' || wall==='back') return p(wall==='front'?-out:length+out,t,z);
     return p(t,wall==='sideA'?width+out:-out,z);
-  }
-  function facadeBase(wall) {
-    const span=wall.startsWith('side')?length:width;
-    if(wall.startsWith('side') && (roof==='gable' || (roof==='mono' && wall==='sideB'))) {
-      const t=Math.min(.25,span*.035), radius=Math.min(.06,span*.007);
-      if(placed.some(op=>op.wall===wall && op.start<t+radius && op.end>t-radius)) return;
-      const out=Math.min(.14,height*.04);
-      for(const [offset,color,weight] of [[0,'#5e7487',2.5],[radius*.45,'#bdcdd8',1]]) {
-        const pipe=(x,z)=>wallPoint(wall,x+offset,z,out);
-        line(pipe(t,height),pipe(t,height*.12),color,weight);
-        line(pipe(t,height*.12),pipe(t+radius*1.8,height*.065),color,weight);
-      }
-    }
   }
   const selection=interactive?model.selection:null;
   const navy='#20395d';
@@ -371,7 +358,7 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
     const side=x===0?'front':'back',k=wallLight[side];
     const outline=[p(x,0),p(x,width),...folds.slice().reverse().map(y=>p(x,y,top(y)))];
     if(rendered) face(outline,tone(wallHex,k),tone(wallHex,k*.7),.9); else face(outline,finish.gable);
-    drawCladding(side);if(rendered) plinthBand(side);facadeBase(side);wallTarget(side,outline);openings(side);
+    drawCladding(side);if(rendered) plinthBand(side);wallTarget(side,outline);openings(side);
   }
   const formatArea=new Intl.NumberFormat('nb-NO',{maximumFractionDigits:1});
   let roomOutline=null, roofShapes=[], handlesRoof=null;
@@ -471,7 +458,7 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
     const outline=[p(0,y),p(length,y),p(length,y,top(y)),p(0,y,top(y))];
     if(rendered) face(outline,tone(wallHex,k),tone(wallHex,k*.7),.9); else face(outline,finish.side);
     drawCladding(sideWall);if(rendered) plinthBand(sideWall);
-    facadeBase(sideWall);wallTarget(sideWall,outline);openings(sideWall);
+    wallTarget(sideWall,outline);openings(sideWall);
   }
   function drawFigures(floor,z) {
     const items=ferroFigures.entries(model,floor);

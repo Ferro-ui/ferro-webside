@@ -38,7 +38,32 @@ test('one popover holds the roof, wall, part, opening and room fields', () => {
   assert.match(pop, /data-close-tools>Ferdig</)
   for (const roof of ['gable', 'mono', 'flat']) assert.match(pop, new RegExp(`data-roof="${roof}"`))
   assert.match(pop, /name="wallColor"/)
-  assert.match(pop, /name="roofColor"/)
+  assert.doesNotMatch(pop, /roofColor|Farge på tak|data-roof-colour/)
+})
+
+test('the roof popover offers the roof form and two roof build-ups, and no colour', () => {
+  const roof = region(html, /<div data-inspect="roof"[\s\S]*?<div data-inspect="wall"/)
+  const covers = [...roof.matchAll(/<button type="button" data-cover="(\w+)" aria-pressed="false">([^<]*)<\/button>/g)].map(m => [m[1], m[2]])
+  assert.deepEqual(covers, [['membrane', 'TRP + taktekking'], ['sandwich', 'Sandwichtak (SW)']])
+  assert.match(roof, /<legend>Tak<\/legend>/)
+  assert.doesNotMatch(roof, /swatch|Farge/)
+})
+
+test('the opening popover has size, place on the wall, height above the floor, duplicate and delete', () => {
+  const op = region(html, /<div data-inspect="opening"[\s\S]*?<div data-inspect="room"/)
+  for (const name of ['opWidth', 'opHeight', 'opLeft', 'opSill']) assert.match(op, new RegExp(`name="${name}" type="number"[^>]*step="0.1"`), name)
+  assert.match(op, /Bredde \(m\)/)
+  assert.match(op, /Høyde \(m\)/)
+  assert.match(op, /Fra venstre hjørne \(m\)/)
+  assert.match(op, /Brystning over gulv \(m\)/)
+  // Each of the place and the height above the floor has a − and a + of 0.1 m.
+  for (const what of ['left', 'sill']) {
+    assert.deepEqual([...op.matchAll(new RegExp(`data-nudge="${what}" data-by="([-0-9.]+)"`, 'g'))].map(m => m[1]), ['-0.1', '0.1'], what)
+  }
+  assert.match(op, /data-op-duplicate>Dupliser</)
+  assert.match(op, /data-op-delete>Slett</)
+  // Fields are not hidden by default inside the opening part; only the whole part is.
+  assert.doesNotMatch(op.replace(/^<div data-inspect="opening" hidden>/, ''), /data-op-(left|sill)[^>]*hidden/)
 })
 
 test('step 3 has the one comment field, the request type and the drawings', () => {
@@ -49,18 +74,31 @@ test('step 3 has the one comment field, the request type and the drawings', () =
   assert.equal((html.match(/data-drawing-picker/g) || []).length, 1)
 })
 
-test('an old sketch with removed options loads as sandwich panels, and its comments become one', () => {
-  const old = {length: 24, width: 15, height: 6, roof: 'mono', cold: true, wall: 'sheet', cover: 'trp', wallColor: 'rod',
+test('an old sketch with removed options loads with sandwich walls, and its comments become one', () => {
+  const old = {length: 24, width: 15, height: 6, roof: 'mono', cold: true, wall: 'sheet', cover: 'trp', wallColor: 'rod', roofColor: 'lysgra',
     projectNote: ' Tilbygg ', envelopeNote: 'Stående panel', planNote: '', scope: ['Råbygg']}
   const now = plain(state.migrate(old))
   assert.equal(now.wall, 'horizontal')
-  assert.equal(now.cover, 'sandwich')
+  assert.equal(now.cover, 'membrane', 'TRP without roofing reads as TRP with roofing')
+  assert.ok(!('roofColor' in now), 'the roof is always drawn dark')
   assert.equal(now.roof, 'mono')
   assert.equal(now.wallColor, 'rod')
   assert.deepEqual(now.scope, ['Råbygg'])
   assert.equal(now.comment, 'Tilbygg\n\nStående panel')
   for (const gone of ['cold', 'projectNote', 'envelopeNote', 'planNote']) assert.ok(!(gone in now), gone)
   assert.equal(old.wall, 'sheet', 'the saved sketch itself is left alone')
+})
+
+test('the roof build-up: TRP + taktekking by default, sandwich kept, anything else read as TRP', () => {
+  assert.equal(state.coverDefault, 'membrane')
+  assert.equal(plain(state.migrate({})).cover, 'membrane')
+  assert.equal(plain(state.migrate(null)).cover, 'membrane')
+  // Links made while the sketch only offered sandwich panels keep the sandwich roof.
+  assert.equal(plain(state.migrate({cover: 'sandwich', roofColor: 'sort'})).cover, 'sandwich')
+  assert.equal(plain(state.migrate({cover: 'membrane'})).cover, 'membrane')
+  for (const old of ['trp', 'other', 'tegl', 7, null]) assert.equal(plain(state.migrate({cover: old})).cover, 'membrane', String(old))
+  assert.equal(state.covers.membrane, 'TRP + taktekking')
+  assert.equal(state.covers.sandwich, 'Sandwichpanel (SW)')
 })
 
 test('comment merge keeps the order and a new sketch keeps its own comment', () => {
