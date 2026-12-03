@@ -1,7 +1,6 @@
 // Parts are attached to a main-hall face. Along-wall fractions keep them attached on resize.
 const ferroMassing=(()=>{
   const types={wing:'Sidefløy',terrace:'Terrasse',balcony:'Balkong'};
-  const fields=model=>model.bays || Math.max(1,Math.min(24,Math.round(model.length/5)));
   const span=(model,side)=>side.startsWith('side')?model.length:model.width;
   function restore(saved) {
     const result={};
@@ -25,5 +24,5 @@ const ferroMassing=(()=>{
     });
   }
   const enclosedArea=model=>parts(model).reduce((n,s)=>n+(s.type==='wing'?s.area:0),model.length*model.width);
-  return {types,fields,span,restore,parts,enclosedArea};
+  return {types,span,restore,parts,enclosedArea};
 })();
