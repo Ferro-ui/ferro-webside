@@ -986,12 +986,14 @@ async function ferroSketchPdf(model,angle,brief,files,brand,review={rows:[],hint
     ['Vedlagte originaltegninger',attachmentNames]].filter(([,lines])=>lines.some(l=>l.trim()));
   const TEXT=9.5, TLEAD=4.9, TCOL=281-38, TW=146;
   const partLine=/^(Hovedbygg|Tilbygg|Del \d+|Eksisterende bygg) · /;
-  const measureText=size=>v=>fits(regular,v)?regular.widthOfTextAtSize(v,size):v.length*size*.6;
+  const measureText=(size,font=regular)=>v=>fits(font,v)?font.widthOfTextAtSize(v,size):v.length*size*.6;
   const textLines=sections.flatMap(([title,lines],i)=>[{head:title,first:!i},
     ...lines.flatMap(line=>{
       if(!line.trim()) return [{text:''}];
       const sub=partLine.test(line) && several, indent=/^\s/.test(line)?4:0;
-      return ferroSheets.wrap(line.trim(),(TW-indent)*mm,measureText(TEXT)).map((text,k)=>({text,sub:sub && !k,indent}));
+      // A part's heading is set in bold over the first of its lines; the rest of a long heading follows in plain text.
+      const lines=ferroSheets.wrap(line.trim(),(TW-indent)*mm,measureText(TEXT,sub?bold:regular));
+      return lines.map((text,k)=>({text,sub:sub && !k,indent}));
     })]);
   const lineHeight=l=>l.head?(l.first?7:11):l.sub?TLEAD+2.4:TLEAD;
   // Two even columns: the text is split near its middle, never right after a heading.
