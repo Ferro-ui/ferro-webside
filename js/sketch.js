@@ -1380,6 +1380,7 @@ ferroSketchLink.whenReady(linked => {
   state.purpose=[...start.elements.purpose.options].some(o=>o.value===saved?.purpose)?saved.purpose:'Lager';
   function fillStart() {
     start.elements.purpose.value=state.purpose;
+    start.elements.roof.value=state.roof;
     for(const [prop] of dimensions) start.elements.namedItem(prop).value=state[prop];
   }
   function applyStart() {
@@ -1389,6 +1390,7 @@ ferroSketchLink.whenReady(linked => {
       field(name).value=state[prop];
     }
     state.purpose=start.elements.purpose.value;
+    if(start.elements.roof.value!==state.roof){state.roof=start.elements.roof.value;field('tak').value=state.roof;buildRoomEditor();}
     fitOpenings(before);update();
   }
   function showStep(n,focus=true) {

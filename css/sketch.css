@@ -196,7 +196,8 @@
 .sketch-start :is(input,select,button){width:100%;min-height:44px;padding:8px;font:inherit}
 .sketch-start :is(input,select){border:1px solid var(--field-rule);border-radius:0;background:#fff;color:#173452;font-size:1rem;padding:8px 10px}
 .sketch-start button {background:#21395d;color:white;border:0;grid-column:1/-1}
-@media(min-width:800px){.sketch-start {grid-template-columns:repeat(4,minmax(0,1fr)) minmax(160px,auto)}.sketch-start button {grid-column:auto}}
+.sketch-start label:first-of-type {grid-column:1/-1}
+@media(min-width:800px){.sketch-start {grid-template-columns:repeat(5,minmax(0,1fr)) minmax(150px,auto)}.sketch-start button,.sketch-start label:first-of-type {grid-column:auto}}
 .sketch-start[hidden],.sketch-workbench[hidden]{display:none}
 
 /* Steps, live summary, checks and the review step. */
