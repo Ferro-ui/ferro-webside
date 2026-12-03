@@ -417,7 +417,9 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
   // The open hall in the plan: the building type and the floor no room covers, in the biggest free stretch.
   function hallLabel() {
     if(existing) return;
-    const ground=levelRooms('ground'), free=ferroRooms.largestFree(levelModel,ground,'ground');
+    // Stairs standing in the hall are kept clear of the label too.
+    const ground=levelRooms('ground'), steps=stairs.filter(q=>q.from==='ground').map(q=>({...q,level:'ground'}));
+    const free=ferroRooms.largestFree(levelModel,[...ground,...steps],'ground');
     if(!free) return;
     const a=p(free.x,free.y), b=p(free.x+free.w,free.y+free.d), [cx,cy]=p(free.x+free.w/2,free.y+free.d/2);
     const w=Math.abs(b[0]-a[0]), h=Math.abs(b[1]-a[1]);
@@ -1135,9 +1137,16 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
       const a=ferroBodies.onSide(rects[j.a],j.side,j.lo), b=ferroBodies.onSide(rects[j.a],j.side,j.hi);
       line(g(...a),g(...b),'#b4472f',2,'6 4');
     }
+    // Each part's name in the top corner of its biggest free stretch of floor on this level, so it never covers a room.
     list.forEach((b,i)=>{
-      const [x,y]=g(b.rect.x0,b.rect.y0);
-      if((b.rect.x1-b.rect.x0)*frame.scale>46 && (b.rect.y1-b.rect.y0)*frame.scale>20) label(x+6,y+15,b.label,12,'start',b.existing?'#5b6571':'#20395d');
+      const own=(i===active?model.rooms:b.rooms) || [], level=model.level || 'ground';
+      const part={length:b.length,width:b.width,height:b.height,roof:b.roof,rooms:own};
+      const steps=b.existing?[]:ferroStairs.place(part).filter(q=>!q.missing && q.from===level).map(q=>({...q,level}));
+      const free=ferroRooms.largestFree(part,b.existing?[]:[...own,...steps],level) || {x:0,y:0,w:b.length,d:b.width};
+      const corners=[[free.x,free.y],[free.x+free.w,free.y+free.d]].map(q=>ferroBodies.toGlobal(b.rect,b.turn,q));
+      const [x,y]=g(Math.min(corners[0][0],corners[1][0]),Math.min(corners[0][1],corners[1][1]));
+      const w=Math.abs(corners[1][0]-corners[0][0])*frame.scale, h=Math.abs(corners[1][1]-corners[0][1])*frame.scale;
+      if(w>46 && h>20) label(x+6,y+15,b.label,12,'start',b.existing?'#5b6571':'#20395d');
     });
     const [x0,y0]=g(box.x0,box.y0),[x1,y1]=g(box.x1,box.y1);
     label((x0+x1)/2,y1+48,'Langside A',12,'middle','#445e75');

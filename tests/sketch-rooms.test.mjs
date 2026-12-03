@@ -151,3 +151,9 @@ test('rooms go round a link and come back the same, without the old zone fields'
   assert.deepEqual(back.rooms, sketch.rooms)
   assert.ok(!('zones' in back))
 })
+
+test('the hall label keeps clear of stairs too, and prefers a roomy spot to a long thin strip', () => {
+  const m = hall({rooms: [room(1, 0, 0, 20, 4)]})
+  const stair = {x: 0, y: 4, w: 8, d: 1, level: 'ground'}
+  assert.deepEqual(plain(rooms.largestFree(m, [...m.rooms, stair])), {x: 0, y: 5, w: 20, d: 5})
+})

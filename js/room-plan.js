@@ -49,7 +49,7 @@ const ferroRooms=(()=>{
   }
   const inside=(r,L,W)=>r.x>=-EPS && r.y>=-EPS && r.x+r.w<=L+EPS && r.y+r.d<=W+EPS;
   const overlaps=(a,b)=>Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x)>EPS && Math.min(a.y+a.d,b.y+b.d)-Math.max(a.y,b.y)>EPS;
-  const onLevel=(rooms,level,except)=>rooms.filter(r=>r.level===level && r.id!==except);
+  const onLevel=(rooms,level,except)=>rooms.filter(r=>r.level===level && (except===undefined || r.id!==except));
   // True when item stands inside the part and clear of every other room on its level.
   function fits(model,rooms,item) {
     return inside(item,model.length,model.width) && !onLevel(rooms,item.level,item.id).some(r=>overlaps(r,item));
@@ -148,7 +148,7 @@ const ferroRooms=(()=>{
     }
     return null;
   }
-  // The biggest free rectangle of a level (for the open hall's label), or null when the rooms cover it all.
+  // The roomiest free rectangle of a level (for the open hall's label), or null when the rooms cover it all.
   function largestFree(model,rooms,level='ground') {
     const L=model.length, W=model.width, same=onLevel(rooms,level);
     const xs=[...new Set([0,L,...same.flatMap(r=>[r.x,r.x+r.w])].map(round))].filter(v=>v>=0 && v<=L).sort((a,b)=>a-b);
@@ -167,8 +167,8 @@ const ferroRooms=(()=>{
           if(!open[i]) continue;
           let k=i;while(k+1<open.length && open[k+1]) k++;
           const w=xs[k+1]-xs[i];
-          // A squarer rectangle of the same area reads better: area counts, with the shorter side as a tie-break.
-          const score=w*h+Math.min(w,h)*1e-3;
+          // A label needs room both ways: a long thin strip counts as no more than three times as long as it is wide.
+          const short=Math.min(w,h), score=short*Math.min(Math.max(w,h),3*short)+short*1e-3;
           if(!best || score>best.score) best={x:xs[i],y:ys[top],w,d:h,score};
           i=k;
         }

@@ -646,7 +646,7 @@ ferroSketchLink.whenReady(linked => {
         find('[data-loft-floor]').setAttribute('d',`M${x(y0)} ${eave}V${h(y0)}${crest}L${x(y1)} ${h(y1)}V${eave}Z`);
       } else find('[data-loft-floor]').setAttribute('d','');
       find('[data-roof-description]').textContent=loft
-        ? ferroRooms.label(loft)+' · '+fmt.format(loft.d)+' m bredde · høyde til taklinjen '+fmt.format(roofAt(state,loft.y))+' og '+fmt.format(roofAt(state,loft.y+loft.d))+' m ved kantene'
+        ? ferroRooms.label(loft)+' · '+fmt.format(loft.d)+' m bredde · høyde til taklinjen '+fmt.format(roofAt(state,loft.y))+' og '+fmt.format(roofAt(state,loft.y+loft.d))+' m ved kantene'+(loft.y<state.width/2 && loft.y+loft.d>state.width/2?', '+fmt.format(rise)+' m under mønet':'')
         : (state.purpose || 'Lager')+' · '+fmt.format(rise)+' m fra raft til møne';
       find('[data-add-loft]').hidden=!!loft;
       find('[data-add-loft]').setAttribute('aria-label','Legg til loft');
