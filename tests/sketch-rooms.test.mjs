@@ -94,7 +94,8 @@ test('a stair stands at the edge of a mezzanine, on free floor, climbing towards
   const [s] = plain(stairs.place(m))
   assert.equal(s.to, 1)
   assert.equal(s.rise, 2)
-  assert.deepEqual([s.x, s.y, s.w, s.d, s.up], [.1, 4, 1, 2.7, 'y-'])
+  // 2 m in 12 steps of 16,7 cm over 11 treads of 25 cm: a run of 2,75 m, drawn as 2,8 m.
+  assert.deepEqual([s.x, s.y, s.w, s.d, s.up], [.1, 4, 1, 2.8, 'y-'])
   // A ground room under that edge pushes the stair along it.
   m.rooms.push(room(2, 0, 4, 2, 3))
   const [t] = plain(stairs.place(m))

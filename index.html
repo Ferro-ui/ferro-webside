@@ -253,13 +253,13 @@
                     <div class="inspect-grid">
                       <label class="sketch-field">Bruk<select name="roomUse"></select></label>
                       <label class="sketch-field">Etasje<select name="roomLevel"></select></label>
-                      <label class="sketch-field">Bredde (m)<input name="roomW" type="number" min="1" max="200" step="0.1" required></label>
-                      <label class="sketch-field">Dybde (m)<input name="roomD" type="number" min="1" max="200" step="0.1" required></label>
+                      <label class="sketch-field">Langs bygget (m)<input name="roomW" type="number" min="1" max="200" step="0.1" required></label>
+                      <label class="sketch-field">Tvers (m)<input name="roomD" type="number" min="1" max="200" step="0.1" required></label>
                     </div>
-                    <div class="sketch-field nudge-field"><label for="sketch-room-x">Fra venstre vegg (m)</label>
-                      <div class="nudge"><button type="button" data-room-nudge="x" data-by="-0.1" aria-label="Flytt 0,1 m mot venstre">−</button><input id="sketch-room-x" name="roomX" type="number" min="0" max="200" step="0.1" required><button type="button" data-room-nudge="x" data-by="0.1" aria-label="Flytt 0,1 m mot høyre">+</button></div></div>
-                    <div class="sketch-field nudge-field"><label for="sketch-room-y">Fra bakre vegg (m)</label>
-                      <div class="nudge"><button type="button" data-room-nudge="y" data-by="-0.1" aria-label="Flytt 0,1 m mot bakre vegg">−</button><input id="sketch-room-y" name="roomY" type="number" min="0" max="200" step="0.1" required><button type="button" data-room-nudge="y" data-by="0.1" aria-label="Flytt 0,1 m bort fra bakre vegg">+</button></div></div>
+                    <div class="sketch-field nudge-field"><label for="sketch-room-x" data-room-x-label>Fra fremre gavl (m)</label>
+                      <div class="nudge"><button type="button" data-room-nudge="x" data-by="-0.1" aria-label="Flytt 0,1 m mot fremre gavl">−</button><input id="sketch-room-x" name="roomX" type="number" min="0" max="200" step="0.1" required><button type="button" data-room-nudge="x" data-by="0.1" aria-label="Flytt 0,1 m bort fra fremre gavl">+</button></div></div>
+                    <div class="sketch-field nudge-field"><label for="sketch-room-y" data-room-y-label>Fra langside B (m)</label>
+                      <div class="nudge"><button type="button" data-room-nudge="y" data-by="-0.1" aria-label="Flytt 0,1 m mot langside B">−</button><input id="sketch-room-y" name="roomY" type="number" min="0" max="200" step="0.1" required><button type="button" data-room-nudge="y" data-by="0.1" aria-label="Flytt 0,1 m bort fra langside B">+</button></div></div>
                     <label class="sketch-field" data-room-height><span data-room-height-label>Romhøyde (m)</span><input name="roomH" type="number" min="0.5" max="30" step="0.1"></label>
                     <label class="sketch-field" data-loft-insulation hidden>Isolering av loftet<select name="loftInsulation"><option>Avklares</option><option>Isolert</option><option>Uisolert</option></select></label>
                     <p class="inspector-note" data-room-note></p>

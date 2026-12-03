@@ -157,7 +157,8 @@ test('the plan has no tools for drawing and labelling figures, and the page does
 test('a room has its name, use, storey, size and place in the popover, and no zone controls are left', () => {
   const room = region(html, /<div data-inspect="room" hidden>[\s\S]*?<div class="inspect-delete"/)
   for (const name of ['roomName', 'roomUse', 'roomLevel', 'roomW', 'roomD', 'roomX', 'roomY', 'roomH']) assert.match(room, new RegExp(`name="${name}"`), name)
-  for (const label of ['Navn', 'Bruk', 'Etasje', 'Bredde (m)', 'Dybde (m)', 'Fra venstre vegg (m)', 'Fra bakre vegg (m)']) assert.ok(room.includes(label), label)
+  // Size along and across the part, and the place measured from the walls by their real names (filled in for turned parts).
+  for (const label of ['Navn', 'Bruk', 'Etasje', 'Langs bygget (m)', 'Tvers (m)', 'Fra fremre gavl (m)', 'Fra langside B (m)', 'data-room-x-label', 'data-room-y-label']) assert.ok(room.includes(label), label)
   for (const what of ['x', 'y']) assert.deepEqual([...room.matchAll(new RegExp(`data-room-nudge="${what}" data-by="([-0-9.]+)"`, 'g'))].map(m => m[1]), ['-0.1', '0.1'], what)
   assert.match(room, /data-room-duplicate>Dupliser</)
   for (const gone of ['zoneShare', 'Sonens andel', 'Etasjer i bygget', 'name="stories"', 'data-split', 'data-row', 'rowWall', 'deckDepth', 'loftWidth', 'sone']) assert.ok(!html.includes(gone), gone)

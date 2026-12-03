@@ -7,10 +7,27 @@ const ferroRooms=(()=>{
   const titles={ground:'1. etasje',deck:'Mesanin',second:'2. etasje',third:'3. etasje',loft:'Loft'};
   const order=Object.keys(titles);
   const storeys=['ground','second','third'];
-  const uses=['Verksted','Lager','Kontor','Produksjon','Butikk','Annet'];
+  // What a room is used for, offered in this order. Older sketches may still carry Produksjon or Butikk; they keep them.
+  const uses=['Kontor','Møterom','Spiserom','Garderobe','WC','Teknisk rom','Bod','Lager','Verksted','Annet'];
+  const older=['Produksjon','Butikk'];
+  // Rooms where a small floor is normal: no tip about rooms under 6 m².
+  const smallUses=['WC','Bod','Teknisk rom','Garderobe'];
   const insulations=['Avklares','Isolert','Uisolert'];
-  const palette={Verksted:'#7ab0cb',Lager:'#afc6ac',Kontor:'#dfbd8c',Produksjon:'#c4add1',Butikk:'#d8a6a0',Annet:'#c9cfd4'};
-  const upperColors={deck:'#d3b789',loft:'#b6ced9'};
+  const palette={Kontor:'#dfbd8c','Møterom':'#e3a98f',Spiserom:'#ead27f',Garderobe:'#a8d5b8',WC:'#9fd0d6','Teknisk rom':'#c2b0d8',
+    Bod:'#d3c6b1',Lager:'#c4cd9b',Verksted:'#7ab0cb',Annet:'#c9cfd4',Produksjon:'#c4add1',Butikk:'#d8a6a0'};
+  // A mezzanine is a steel platform, not a room: its own cool grey-blue, unlike any use.
+  const upperColors={deck:'#a9bccf',loft:'#b6ced9'};
+  // The use a typed name points to: «Kontor 2» is an office, «Toalett» a WC. '' when the name says nothing.
+  const synonyms={toalett:'WC',wc:'WC',dusj:'Garderobe',omkledning:'Garderobe',pauserom:'Spiserom',pauseplass:'Spiserom',kantine:'Spiserom',lunsjrom:'Spiserom',
+    teknisk:'Teknisk rom',tavlerom:'Teknisk rom',bøttekott:'Bod',vaskerom:'Bod',lagerrom:'Lager',møte:'Møterom',verksted:'Verksted',kontor:'Kontor'};
+  function useFor(name) {
+    const n=(name || '').trim().toLowerCase();
+    if(!n) return '';
+    const exact=uses.find(u=>n===u.toLowerCase() || n.startsWith(u.toLowerCase()+' '));
+    if(exact) return exact;
+    const word=Object.keys(synonyms).find(k=>n.startsWith(k));
+    return word?synonyms[word]:'';
+  }
   // A storey needs 2.5 m of wall height: two storeys need 5 m, three 7.5 m.
   const STOREY=2.5, MIN=1, STEP=.1, SNAP=.3, MAX=60, EPS=1e-6;
   const round=n=>Math.round(n*1000)/1000;
@@ -214,9 +231,11 @@ const ferroRooms=(()=>{
       let id=Number.isInteger(raw.id) && raw.id>0 && !ids.has(raw.id)?raw.id:0;
       const w=round(Math.min(raw.w,model.length)), d=round(Math.min(raw.d,model.width));
       const r={id,level:raw.level,x:round(clamp(raw.x,0,model.length-w)),y:round(clamp(raw.y,0,model.width-d)),w,d,
-        name:typeof raw.name==='string'?raw.name.slice(0,40):'',use:uses.includes(raw.use)?raw.use:raw.level==='ground'?'Kontor':'Lager'};
+        name:typeof raw.name==='string'?raw.name.slice(0,40):'',use:uses.includes(raw.use) || older.includes(raw.use)?raw.use:raw.level==='ground'?'Kontor':'Lager'};
       if(Number.isFinite(raw.height) && raw.height>=.5 && raw.height<=30) r.height=round(raw.height);
       if(r.level==='loft') r.insulation=insulations.includes(raw.insulation)?raw.insulation:'Avklares';
+      // A door the visitor placed. Without one (every older sketch) the room gets its door by itself (doorOf).
+      if(raw.door && sideKeys.includes(raw.door.side) && Number.isFinite(raw.door.t)) r.door={side:raw.door.side,t:round(raw.door.t)};
       if(out.some(q=>q.level===r.level && overlaps(q,r))) continue;
       out.push(r);if(id) ids.add(id);
     }
@@ -240,6 +259,144 @@ const ferroRooms=(()=>{
     rooms.splice(0,rooms.length,...kept);
     return gone;
   }
-  return {titles,order,storeys,uses,insulations,STOREY,MIN,STEP,SNAP,MAX,ridgeRise,color,label,names,allowed,storeyNeed,deckDefault,floorHeight,roomHeight,
+  // Inner doors. A room on a storey has one door, 0,9 m wide, in one of its four walls ('x0' the wall at its own x, 'x1' the
+  // opposite one, 'y0' and 'y1' likewise), t metres from the wall's start (its lower x or y end). Never in an outer wall.
+  // By itself the door goes in the wall with the longest stretch facing free floor, in the middle of that stretch; a room
+  // with no such wall opens into a neighbouring room; a room whose every wall is an outer wall has no inner door.
+  const DOOR=.9, sideKeys=['x0','x1','y0','y1'];
+  const walled=r=>r.level==='ground' || storeys.includes(r.level);
+  const sideLength=(r,side)=>side[0]==='x'?r.d:r.w;
+  function onOuter(model,r,side) {
+    return side==='x0'?r.x<=EPS:side==='x1'?r.x+r.w>=model.length-EPS:side==='y0'?r.y<=EPS:r.y+r.d>=model.width-EPS;
+  }
+  // Stretches of a room's wall (in its own t) that another room of the level lies against.
+  function neighbours(rooms,r,side) {
+    const out=[], line=side==='x0'?r.x:side==='x1'?r.x+r.w:side==='y0'?r.y:r.y+r.d;
+    for(const q of rooms) {
+      if(q.id===r.id || q.level!==r.level) continue;
+      const touch=side[0]==='x'?Math.abs((side==='x0'?q.x+q.w:q.x)-line)<EPS:Math.abs((side==='y0'?q.y+q.d:q.y)-line)<EPS;
+      if(!touch) continue;
+      const [a,b]=side[0]==='x'?[Math.max(q.y,r.y)-r.y,Math.min(q.y+q.d,r.y+r.d)-r.y]:[Math.max(q.x,r.x)-r.x,Math.min(q.x+q.w,r.x+r.w)-r.x];
+      if(b-a>EPS) out.push([a,b]);
+    }
+    return out.sort((a,b)=>a[0]-b[0]);
+  }
+  // The parts of [lo, hi] not inside any of the stretches.
+  function minus(lo,hi,cuts) {
+    let out=[[lo,hi]];
+    for(const [a,b] of cuts) out=out.flatMap(([u,v])=>[[u,Math.min(v,a)],[Math.max(u,b),v]]).filter(([u,v])=>v-u>EPS);
+    return out;
+  }
+  const doorWidth=r=>Math.min(DOOR,Math.max(.6,Math.min(r.w,r.d)-.2));
+  // Where a door may stand in a wall: 0,1 m clear of the corners. Free floor first, then a neighbouring room.
+  function doorPlaces(model,rooms,r,side) {
+    const len=sideLength(r,side), w=doorWidth(r);
+    if(onOuter(model,r,side) || len<w+.2-EPS) return null;
+    const near=neighbours(rooms,r,side), free=minus(.1,len-.1,near).filter(([a,b])=>b-a>=w-EPS);
+    return {len,w,free,near:near.map(([a,b])=>[Math.max(a,.1),Math.min(b,len-.1)]).filter(([a,b])=>b-a>=w-EPS)};
+  }
+  function placeDoor(model,rooms,r) {
+    let best=null;
+    for(const side of sideKeys) {
+      const at=doorPlaces(model,rooms,r,side);
+      if(!at) continue;
+      const span=at.free.reduce((m,q)=>q[1]-q[0]>m[1]-m[0]?q:m,[0,0]), freeLen=span[1]-span[0];
+      const room=at.near[0], score=[freeLen>=at.w-EPS?1:0,freeLen,room?room[1]-room[0]:0,at.len];
+      const better=!best || (()=>{for(let i=0;i<score.length;i++) {if(score[i]>best.score[i]+EPS) return true;if(score[i]<best.score[i]-EPS) return false;}return false;})();
+      if(better) {
+        if(!score[0] && !room) continue;
+        const [a,b]=score[0]?span:room;
+        best={score,side,t:round(clamp(grid((a+b)/2-at.w/2),a,b-at.w)),w:at.w,into:score[0]?'free':'room'};
+      }
+    }
+    return best && {side:best.side,t:best.t,w:best.w,into:best.into};
+  }
+  // The door of a room: the one the visitor placed while its wall still allows it, else the automatic one; null when none.
+  function doorOf(model,rooms,r) {
+    if(!walled(r)) return null;
+    if(r.door) {
+      const at=doorPlaces(model,rooms,r,r.door.side);
+      if(at) {
+        const t=round(clamp(r.door.t,.1,at.len-.1-at.w));
+        return {side:r.door.side,t,w:at.w,into:at.free.some(([a,b])=>t>=a-EPS && t+at.w<=b+EPS)?'free':'room'};
+      }
+    }
+    return placeDoor(model,rooms,r);
+  }
+  // A door dragged to the point (x, y) of the part: onto the nearest wall of the room that may take a door, snapped to 0.1 m.
+  function dragDoor(model,rooms,r,x,y) {
+    let best=null;
+    for(const side of sideKeys) {
+      const at=doorPlaces(model,rooms,r,side);
+      if(!at) continue;
+      const line=side==='x0'?r.x:side==='x1'?r.x+r.w:side==='y0'?r.y:r.y+r.d;
+      const off=side[0]==='x'?Math.abs(x-line):Math.abs(y-line), along=(side[0]==='x'?y-r.y:x-r.x)-at.w/2;
+      if(!best || off<best.off) best={off,side,t:round(clamp(grid(along),.1,at.len-.1-at.w))};
+    }
+    return best && {side:best.side,t:best.t};
+  }
+  // The wall line a door stands in and the stretch it takes on that line, in the part's own metres.
+  function doorLine(r,d) {
+    const x=d.side[0]==='x';
+    return {axis:x?'y':'x',at:d.side==='x0'?r.x:d.side==='x1'?r.x+r.w:d.side==='y0'?r.y:r.y+r.d,start:(x?r.y:r.x)+d.t,end:(x?r.y:r.x)+d.t+d.w};
+  }
+  // Whether a room can be reached: through its inner door, or through an outer door or gate in an outer wall it stands against.
+  // placed: the outer openings as laid out (js/openings.js).
+  function reachable(model,rooms,r,placed=[]) {
+    if(!walled(r) || doorOf(model,rooms,r)) return true;
+    if(r.level!=='ground') return true;
+    const walls={x0:['front',r.y,r.y+r.d],x1:['back',r.y,r.y+r.d],y0:['sideB',r.x,r.x+r.w],y1:['sideA',r.x,r.x+r.w]};
+    return sideKeys.some(side=>onOuter(model,r,side) && placed.some(o=>o.type!=='window' && o.wall===walls[side][0] && Math.min(o.end,walls[side][2])-Math.max(o.start,walls[side][1])>.5-EPS));
+  }
+  // The inner walls of a level as runs along the part: every room edge that is not an outer wall, each line drawn once,
+  // with a gap where a door stands. {axis:'x' (a run along x at y = at) | 'y', at, start, end}.
+  function wallRuns(model,rooms,level) {
+    const items=rooms.filter(r=>r.level===level && walled(r)), runs=[];
+    for(const r of items) for(const side of sideKeys) {
+      if(onOuter(model,r,side)) continue;
+      const x=side[0]==='x', at=side==='x0'?r.x:side==='x1'?r.x+r.w:side==='y0'?r.y:r.y+r.d;
+      runs.push({axis:x?'y':'x',at:round(at),start:x?r.y:r.x,end:x?r.y+r.d:r.x+r.w});
+    }
+    const merged=[];
+    for(const q of runs.sort((a,b)=>a.axis.localeCompare(b.axis) || a.at-b.at || a.start-b.start)) {
+      const last=merged.at(-1);
+      if(last && last.axis===q.axis && Math.abs(last.at-q.at)<EPS && q.start<=last.end+EPS) last.end=Math.max(last.end,q.end);
+      else merged.push({...q});
+    }
+    const gaps=items.map(r=>{const d=doorOf(model,items,r);return d && doorLine(r,d);}).filter(Boolean);
+    return merged.flatMap(q=>minus(q.start,q.end,gaps.filter(g=>g.axis===q.axis && Math.abs(g.at-q.at)<EPS).map(g=>[g.start,g.end]))
+      .map(([start,end])=>({axis:q.axis,at:q.at,start:round(start),end:round(end)})));
+  }
+  // The text of a room in the plan: name, «5 × 4 m» and «20 m²», set as large as fits in a box of w × h sheet units.
+  // charW: a character's width per unit of font size; lineH: line height per unit of size. Lines go from the bottom up
+  // when they do not fit; a long name takes two lines; «…» only when even the smallest size cannot hold the name.
+  // Returns {size, lines} (lines empty when nothing fits).
+  function labelLines(name,extra,w,h,{sizes=[13,12,11,10,9,8],charW=.56,lineH=1.25}={}) {
+    const wrap=(text,max)=>{
+      if(text.length<=max) return [text];
+      const out=[''];
+      for(const word of text.split(/\s+/)) {
+        const cur=out.at(-1), next=cur?cur+' '+word:word;
+        if(next.length<=max) out[out.length-1]=next;
+        else if(word.length>max) return null;
+        else out.push(word);
+      }
+      return out.filter(Boolean);
+    };
+    for(const size of sizes) {
+      const max=Math.floor(w/(size*charW)), rows=Math.floor(h/(size*lineH));
+      if(max<3 || rows<1) continue;
+      // A word is never broken: a name with a word longer than the line is set smaller instead.
+      const head=wrap(name,max);
+      if(!head || head.length>2 || head.length>rows || head.some(l=>l.length>max)) continue;
+      const lines=[...head];
+      for(const e of extra) if(lines.length<rows && e.length<=max) lines.push(e); else break;
+      return {size,lines};
+    }
+    const size=sizes.at(-1), max=Math.floor(w/(size*charW));
+    if(max>=3 && h>=size*lineH) return {size,lines:[name.slice(0,max-1)+'…']};
+    return {size,lines:[]};
+  }
+  return {titles,order,smallUses,useFor,DOOR,doorOf,placeDoor,dragDoor,doorLine,reachable,wallRuns,onOuter,labelLines,storeys,uses,insulations,STOREY,MIN,STEP,SNAP,MAX,ridgeRise,color,label,names,allowed,storeyNeed,deckDefault,floorHeight,roomHeight,
     inside,overlaps,fits,targets,snapPosition,snapEdge,reach,move,resize,freeSpot,largestFree,hall,levels,below,nextId,restore,fitInside,area};
 })();

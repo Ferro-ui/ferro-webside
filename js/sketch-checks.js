@@ -79,9 +79,13 @@ const ferroChecks=(()=>{
   function roomChecks(model,o) {
     const hints=[], rooms=model.rooms || [], name=ferroRooms.names(rooms);
     for(const l of o.levels) for(const r of l.rooms) {
-      if(l.level==='ground' || l.level==='second' || l.level==='third') if(r.area<minRoom-eps) hints.push({id:'small-'+r.id,level:'tips',
+      if(l.level==='ground' || l.level==='second' || l.level==='third') if(r.area<minRoom-eps && !ferroRooms.smallUses.includes(r.use)) hints.push({id:'small-'+r.id,level:'tips',
         text:r.name+(o.levels.length>1?' ('+l.title.toLowerCase()+')':'')+' er bare '+m2(r.area)+'. Rom under '+m2(minRoom)+' blir trange.',target:{tab:'rooms',room:r.id}});
     }
+    // Every room on 1. etasje needs a way in: its inner door, or an outer door in a wall it stands against.
+    const placed=ferroOpenings.layout(model).placed;
+    for(const r of rooms.filter(q=>q.level==='ground')) if(!ferroRooms.reachable(model,rooms,r,placed)) hints.push({id:'access-'+r.id,level:'tips',target:{tab:'openings',add:'door'},
+      text:name(r)+' har ingen vei inn: alle veggene er yttervegger. Legg en dør i ytterveggen.'});
     for(const level of ['second','third']) {
       const first=rooms.find(r=>r.level===level);
       if(first && !ferroRooms.allowed(model,level)) hints.push({id:'storey-'+level,level:'viktig',target:{tab:'rooms',room:first.id},

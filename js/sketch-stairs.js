@@ -3,8 +3,10 @@
 // part and clear of the rooms on the floor it stands on; edges that face into the hall are tried first. Pure: no DOM.
 const ferroStairs = (() => {
   const WIDTH=1;
-  // Steps of about 18 cm rising and 24 cm going: the run is 1.35 times the height to climb.
-  const run=rise=>Math.round(Math.max(1.2,rise*1.35)*10)/10;
+  // Steps no higher than 18 cm and 25 cm deep: risers(rise) steps climb over one tread fewer, so that is the run.
+  const RISE=.18, GOING=.25;
+  const risers=rise=>Math.max(2,Math.ceil(rise/RISE-1e-9));
+  const run=rise=>Math.max(1.2,Math.ceil((risers(rise)-1)*GOING*10-1e-9)/10);
   const sides={y1:'langside A',y0:'langside B',x0:'fremre gavl',x1:'bakre gavl'};
   // The level a stair to this level stands on.
   const from=level=>level==='third'?'second':'ground';
@@ -48,5 +50,5 @@ const ferroStairs = (() => {
     }
     return out.map(s=>({...s,x:Math.round(s.x*1000)/1000,y:Math.round(s.y*1000)/1000}));
   }
-  return {WIDTH,run,sides,from,place};
+  return {WIDTH,RISE,GOING,risers,run,sides,from,place};
 })();
