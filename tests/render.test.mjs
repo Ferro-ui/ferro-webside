@@ -28,8 +28,47 @@ for (const [name, page] of [['home', {type: 'home'}], ['byggskisse', {type: 'ske
 
 test('header menu and footer equal the template, with page addresses', () => {
   const page = {type: 'home'}
-  assert.equal(region(home, /<header class="h26-header[\s\S]*?<\/header>/), normalise(rewriteLinks(template.match(/<header class="h26-header[\s\S]*?<\/header>/)[0], page, base)))
+  // The home page leaves out the header button «Skisser ditt bygg»; everything else is the template's.
+  const header = template.match(/<header class="h26-header[\s\S]*?<\/header>/)[0].replace(/\n\s*<a class="h26-header-contact"[^>]*>[\s\S]*?<\/a>/, '')
+  assert.equal(region(home, /<header class="h26-header[\s\S]*?<\/header>/), normalise(rewriteLinks(header, page, base)))
   assert.equal(region(home, /<footer[\s\S]*?<\/footer>/), normalise(rewriteLinks(template.match(/<footer[\s\S]*?<\/footer>/)[0], page, base)))
+})
+
+test('the header button «Skisser ditt bygg» is left out on the home page only; the menu still links to the sketch tool', () => {
+  const headerOf = html => html.match(/<header class="h26-header[\s\S]*?<\/header>/)[0]
+  assert.doesNotMatch(headerOf(home), /h26-header-contact/)
+  assert.match(headerOf(home), /<a class="site-menu-sketch" href="\/ferro-webside\/skisser-ditt-bygg\/"[^>]*>Skisser ditt bygg<\/a>/)
+  for (const page of allPages.filter(p => p.type !== 'home')) {
+    assert.match(headerOf(render(page)), /<a class="h26-header-contact" href="\/ferro-webside\/skisser-ditt-bygg\/"[^>]*>Skisser ditt bygg<\/a>/, pagePath(page))
+  }
+})
+
+test('the featured projects are three cards with the same markup and image sizes', () => {
+  const grid = home.match(/<div class="h26-project-grid">([\s\S]*?)<\/div>\s*<\/section>/)[1]
+  const cards = grid.match(/<a class="[^"]*"[^>]*>[\s\S]*?<\/a>/g)
+  assert.equal(cards.length, 3)
+  assert.equal(new Set(cards.map(c => c.match(/<a class="([^"]*)"/)[1])).size, 1)
+  const sizes = cards.map(c => c.match(/sizes="([^"]*)"/)?.[1])
+  assert.deepEqual(sizes, Array(3).fill('(max-width: 760px) 92vw, (max-width: 1520px) 30vw, 460px'))
+  for (const c of cards) assert.match(c.replace(/>\s+</g, "><"), /<img [^>]*><p class="h26-metadata">[^<]+<\/p><h3>[^<]+<\/h3><p>[^<]+<\/p><\/a>$/)
+})
+
+test('the footer has the approval mark beside its sentence in the brand column', () => {
+  const brand = home.match(/<div class="site-footer__brand">([\s\S]*?)<\/div>/)[1]
+  assert.match(brand, /<p class="site-footer__approved"><img src="\/ferro-webside\/assets\/[^"]+\.webp" alt="" width="64" height="69"[^>]*><span>Ferro Stålentreprenør AS er sentralt godkjent\.<\/span><\/p>/)
+  assert.doesNotMatch(home, /site-footer__badge/)
+})
+
+test('the photo viewer has a title, a counter, steps, thumbnails and a close button', () => {
+  const dialog = home.match(/<dialog class="lightbox"[\s\S]*?<\/dialog>/)[0]
+  assert.match(dialog, /aria-labelledby="lightbox-title"/)
+  assert.match(dialog, /<span id="lightbox-title" data-lightbox-title>/)
+  assert.match(dialog, /data-position aria-live="polite"/)
+  assert.match(dialog, /<button class="lightbox__close" aria-label="Lukk galleriet" type="button">/)
+  assert.match(dialog, /data-prev aria-label="Forrige bilde"/)
+  assert.match(dialog, /data-next aria-label="Neste bilde"/)
+  assert.match(dialog, /<div class="lightbox__stage" data-lightbox-stage><\/div>/)
+  assert.match(dialog, /<div class="lightbox__thumbs" data-lightbox-thumbs role="group" aria-label="Alle bilder"><\/div>/)
 })
 
 test('every page holds only its own content: one h1, one block, no other screens', () => {
@@ -114,6 +153,7 @@ test('a project page has the text, facts, gallery and three other projects in th
   assert.deepEqual(facts, ['Sted', 'Byggherre', 'Bruker', 'Entreprise', 'Bruk', 'Areal', 'Byggetid'])
   assert.match(html, /<div class="h26-gallery" data-count="4" data-title="[^"]+">/)
   assert.match(html, /data-src="\/ferro-webside\/assets\/photos\/2024\/09\/IMG_8596\.webp"/)
+  assert.match(html, /<button type="button" class="h26-gallery-item" data-gallery-img data-src="[^"]+\.webp" data-thumb="[^"]+-640\.webp" aria-haspopup="dialog" aria-label="Vis bilde 1 fra [^"]+ i større format"><img [^>]+><span class="h26-gallery-zoom" aria-hidden="true">/)
   assert.match(html, new RegExp(`sizes="${gallerySizes(4, 0).replace(/[()]/g, '\\$&')}"`))
   const related = html.match(/<h2>Flere prosjekter<\/h2>[\s\S]*?<\/section>/)[0]
   assert.equal((related.match(/class="h26-project h26-project-link"/g) || []).length, 3)
