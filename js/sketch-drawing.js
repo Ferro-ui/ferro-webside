@@ -381,7 +381,8 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
     const z={ground:0,deck:band*.5,second:band,third:band*2,loft:height}[floor];
     const {x:x0,y:y0,w:span,h:depth}=ferroRooms.surface(model,i,floor);
     const upperColors={deck:'#d3b789',second:'#9bb9be',third:'#b6acbe',loft:'#b6ced9'};
-    function tag(node,path) {node.dataset.zone=i;node.dataset.room=path;}
+    // Only the part being edited takes presses on its rooms; another part's rooms belong to that part.
+    function tag(node,path) {if(interactive) {node.dataset.zone=i;node.dataset.room=path;}}
     const cells=ferroRooms.cells(zone.layouts[floor]);
     for(const [j,cell] of cells.entries()) {
       const a=x0+cell.x*span, b=a+span*cell.w, lo=y0+cell.y*depth, hi=lo+cell.h*depth;

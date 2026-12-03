@@ -573,11 +573,14 @@ ferroSketchLink.whenReady(linked => {
   // A room inside a zone merges into its neighbour; a whole mezzanine or loft is taken away; a whole zone is removed when there are others.
   const canDelete=()=>!!sel && sel.kind==='room' && (!!sel.path || ['deck','loft'].includes(sel.level) || (state.zones.length>1 && sel.level==='ground'));
   function deleteRoom() {
-    const r=selectedRoom();if(!r) return;
-    if(sel.path) {const next=ferroRooms.merge(r.zone,sel.level,sel.path);selectRoom(sel.zone,sel.level,ferroRooms.cells(r.zone.layouts[sel.level]).find(c=>c.path.startsWith(next)).path);persist();return;}
-    if(sel.level==='deck') {r.zone.mezzanine=false;selectRoom(sel.zone,'ground','');return;}
-    if(sel.level==='loft') {r.zone.loft=false;selectRoom(sel.zone,'ground','');return;}
-    if(state.zones.length>1 && sel.level==='ground') {removeZone(sel.zone);clearSelection();return;}
+    const r=selectedRoom();if(!r || !canDelete()) return;
+    const zone=sel.zone;
+    if(sel.path) ferroRooms.merge(r.zone,sel.level,sel.path);
+    else if(sel.level==='deck') r.zone.mezzanine=false;
+    else if(sel.level==='loft') r.zone.loft=false;
+    else removeZone(zone);
+    selected=Math.min(selected,state.zones.length-1);level='ground';roomPath='';buildRoomEditor();
+    deleted();
   }
   find('[data-room-delete]').onclick=deleteRoom;
   field('rowCount').onchange=buildRoomEditor;
@@ -939,6 +942,12 @@ ferroSketchLink.whenReady(linked => {
     popReturn=null;
   }
   function toggleTools(open) {panelBox.hidden=!open;}
+  // A tilbygg or an existing building whose wall, or whose only room, has the popover open: «Slett» takes the whole part.
+  function partDeletable(kind=popKind()) {return !!active && (kind==='wall' || (kind==='room' && !canDelete()));}
+  // After anything is deleted: the popover closes, the drawing, summary and checks are redrawn and the drawing has focus.
+  function deleted() {
+    closePop(false);update();drawing.focus({preventScroll:true});
+  }
   find('[data-close-tools]').onclick=()=>{closePop();render();};
   // Shows the popover; on phones the drawing scrolls so the selection stays visible above the sheet.
   function showInspector(focus) {
@@ -985,7 +994,8 @@ ferroSketchLink.whenReady(linked => {
     if(phone.matches) {panelBox.style.left=panelBox.style.top=panelBox.style.maxHeight='';return;}
     const box=paper.getBoundingClientRect(), a=popAnchor(), gap=10;
     const viewTop=Math.max(box.top,0)+4, viewBottom=Math.min(box.bottom,innerHeight)-4;
-    panelBox.style.maxHeight=Math.max(220,Math.min(box.height-8,innerHeight-16))+'px';
+    // No taller than the part of the sheet in view, so its bottom edge with «Slett» is on screen; the content scrolls inside it.
+    panelBox.style.maxHeight=Math.max(220,Math.min(box.height-8,innerHeight-16,viewBottom-viewTop))+'px';
     const w=panelBox.offsetWidth, h=panelBox.offsetHeight;
     if(popMoved) {setPop(popMoved.x,popMoved.y);return;}
     const fitsX=x=>x>=box.left+4 && x+w<=box.right-4, fitsY=y=>y>=box.top+4 && y+h<=box.bottom-4;
@@ -1070,6 +1080,10 @@ ferroSketchLink.whenReady(linked => {
     const kind=popKind(), title=find('[data-inspector-title]');
     root.querySelectorAll('[data-inspect]').forEach(p=>{const off=p.dataset.inspect!==kind && p.dataset.also!==kind;if(p.hidden!==off) p.hidden=off;});
     if(!kind) {panelBox.hidden=true;filledFor='';return;}
+    // A further part is reached through its wall, or through its only room in the plan: those popovers take it away whole.
+    const wholePart=partDeletable(kind);
+    find('[data-body-delete]').parentElement.hidden=kind!=='body' && !wholePart;
+    if(wholePart && kind==='room') find('[data-room-delete]').parentElement.hidden=true;
     // The roof direction is a part's own choice; the main building's ridge runs along its length.
     find('[data-body-way]').hidden=kind!=='body' || state.roof==='flat';
     if(kind==='opening') {
@@ -1115,11 +1129,15 @@ ferroSketchLink.whenReady(linked => {
       setValue(field('stories'),state.stories);
       const del=find('[data-room-delete]');
       del.disabled=!canDelete();
-      text(del,sel.path?'Slett rom':{deck:'Fjern mesaninen',loft:'Fjern loftrommet'}[sel.level] || 'Slett sone');
+      text(del,sel.path?'Slett rom':{deck:'Slett mesaninen',loft:'Slett loftrommet'}[sel.level] || 'Slett sone');
     } else if(kind==='roof') text(title,'Tak');
     else if(kind==='wall') text(title,(bodies.length>1?bodyLabel(active)+' · ':'')+'Vegg · '+wallName(pop.wall));
     else if(kind==='body') fillBody(title);
-    else if(kind==='part') text(title,state.parts[pop.side]?ferroMassing.types[state.parts[pop.side].type]+' · '+ferroOpenings.walls[pop.side]:'Tilbygg');
+    else if(kind==='part') {
+      const part=state.parts[pop.side];
+      text(title,part?ferroMassing.types[part.type]+' · '+ferroOpenings.walls[pop.side]:'Tilbygg');
+      const del=find('[data-part-delete]');del.disabled=!part;text(del,part?'Slett '+ferroMassing.types[part.type].toLowerCase():'Slett');
+    }
     if(panelBox.hidden) panelBox.hidden=false;
     filledFor=keyOf(sel);
   }
@@ -1190,7 +1208,7 @@ ferroSketchLink.whenReady(linked => {
   function deleteOpening() {
     const g=currentOpening();if(!g) return;
     if(g.count>1) g.count--;else state.openings.splice(sel.group,1);
-    clearSelection(false);update();find('[data-add-toggle]').focus({preventScroll:true});
+    deleted();
   }
   find('[data-op-duplicate]').onclick=duplicateOpening;
   find('[data-op-delete]').onclick=deleteOpening;
@@ -1279,12 +1297,19 @@ ferroSketchLink.whenReady(linked => {
   root.querySelectorAll('[data-way]').forEach(b=>b.onclick=()=>{
     if(active && b.dataset.value) turnBody(ferroBodies.turnFor(state.roof,bodies[active].attach.side,b.dataset.value));
   });
-  find('[data-body-delete]').onclick=()=>{
+  function deleteBody() {
     if(!active) return;
     const id=bodies[active].id;
     if(bodies.some(b=>b.attach?.to===id)) {addFlag('Slett først bygningsdelen som står inntil denne.');return;}
-    const i=active;activate(0);bodies.splice(i,1);closePop(false);update();addToggle.focus({preventScroll:true});
-  };
+    const i=active;activate(0);bodies.splice(i,1);deleted();
+  }
+  find('[data-body-delete]').onclick=deleteBody;
+  // A terrace or balcony goes with its popover's «Slett», as with «Ingen» in its list.
+  function deletePart() {
+    if(pop?.kind!=='part' || !state.parts[pop.side]) return;
+    setPart(pop.side,'');loadPart();deleted();
+  }
+  find('[data-part-delete]').onclick=deletePart;
   find('[data-add-body]').onclick=()=>startAttaching();
   function placingUI() {
     find('[data-add-tools]').hidden=!!figureDraft || (view==='plan' && level!=='ground');
@@ -1352,9 +1377,15 @@ ferroSketchLink.whenReady(linked => {
       return;
     }
     if(typing(e.target)) return;
-    if((e.key==='Delete' || e.key==='Backspace') && sel) {
+    if((e.key==='Delete' || e.key==='Backspace') && popKind()) {
+      const kind=popKind();
+      if(kind==='opening') deleteOpening();
+      else if(partDeletable(kind)) deleteBody();
+      else if(kind==='room') deleteRoom();
+      else if(kind==='part') deletePart();
+      else if(kind==='body') deleteBody();
+      else return;
       e.preventDefault();
-      if(sel.kind==='opening') deleteOpening();else deleteRoom();
       return;
     }
     // Choosing a wall for a new part: the arrows go from one free wall to the next.

@@ -74,7 +74,6 @@ test('the opening popover has size, place on the wall, height above the floor, d
     assert.deepEqual([...op.matchAll(new RegExp(`data-nudge="${what}" data-by="([-0-9.]+)"`, 'g'))].map(m => m[1]), ['-0.1', '0.1'], what)
   }
   assert.match(op, /data-op-duplicate>Dupliser</)
-  assert.match(op, /data-op-delete>Slett</)
   // Fields are not hidden by default inside the opening part; only the whole part is.
   assert.doesNotMatch(op.replace(/^<div data-inspect="opening" hidden>/, ''), /data-op-(left|sill)[^>]*hidden/)
 })
@@ -135,4 +134,17 @@ test('a side wing from an older sketch becomes a building part with the same siz
   assert.ok(now.bodies.every(b => b.attach.to === 1 && b.existing === false && b.wallColor === 'rod'))
   assert.equal(old.parts.sideA.type, 'wing', 'the saved sketch itself is left alone')
   assert.ok(!('bodies' in plain(state.migrate({length: 9, width: 6, parts: {}}))))
+})
+
+test('everything that can be added has a «Slett» at the bottom of its popover, in one style', () => {
+  const pop = region(html, /<div class="sketch-pop"[\s\S]*?<div class="sheet-caption">/)
+  // opening: vindu, dør, port; room: rom/sone, inner room, mesanin, loft; part: terrasse, balkong; body: tilbygg, eksisterende bygg.
+  const kinds = {opening: 'data-op-delete', room: 'data-room-delete', part: 'data-part-delete', body: 'data-body-delete'}
+  const footers = [...pop.matchAll(/<div class="inspect-delete" data-inspect="(\w+)" hidden><button type="button" class="danger" (data-[\w-]+)>Slett[^<]*<\/button><\/div>/g)]
+  assert.deepEqual(Object.fromEntries(footers.map(m => [m[1], m[2]])), kinds)
+  // The footers come after every other part of the popover, so «Slett» is always last.
+  const last = pop.lastIndexOf('<div data-inspect=')
+  assert.ok(footers.every(m => pop.indexOf(m[0]) > last))
+  // No delete button is left inside the content of a popover part.
+  assert.equal((pop.match(/class="danger"/g) || []).length, 4)
 })
