@@ -45,7 +45,7 @@
       var cell = cells[index], full = cell.dataset.src;
       var image = document.createElement('img');
       image.className = 'lightbox__img';
-      image.alt = title + ', bilde ' + (index + 1);
+      image.alt = cell.dataset.alt || title + ', bilde ' + (index + 1);
       image.draggable = false;
       image.src = ready[full] ? full : quickCopy(cell);
       current = image;

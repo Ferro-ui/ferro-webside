@@ -537,3 +537,8 @@ dialog.lightbox[open] { position: fixed; inset: 0; z-index: 200; display: grid; 
 @media (prefers-reduced-motion: reduce) {
   .lightbox__img, .lightbox__thumb { transition: none; }
 }
+
+/* Gallery layout «Stort første bilde» (galleryLayout: feature): the first photo covers two columns and two rows. */
+.h26-gallery.h26-gallery--feature .h26-gallery-item:first-child { grid-column: span 2; grid-row: span 2; aspect-ratio: 4 / 3; }
+.h26-gallery.h26-gallery--feature:is([data-count="1"], [data-count="2"], [data-count="4"]) .h26-gallery-item:first-child { grid-row: auto; aspect-ratio: 16 / 9; }
+@media (max-width: 760px) { .h26-gallery.h26-gallery--feature .h26-gallery-item:first-child { grid-column: 1 / -1; grid-row: auto; aspect-ratio: 16 / 9; } }

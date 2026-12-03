@@ -131,8 +131,15 @@ export function renderProjectEdit(doc, ctx) {
     h('div', {class: 'field field-boolean field-published'},
       h('label', {for: 'project-published'}, published, ' Vis på nettstedet'),
       h('p', {class: 'hint'}, 'Slå av for å skjule prosjektet uten å slette det. Endringen gjelder når du publiserer.')),
-    ...renderFields(projectFields(cats), doc.current, ctx),
+    ...renderFields(editOrder(projectFields(cats)), doc.current, ctx),
   ]
+}
+
+// The photo editor takes the place of the main photo field; it edits the main photo and the gallery.
+function editOrder(fields) {
+  const byKey = Object.fromEntries(fields.map(f => [f.key, f]))
+  return fields.flatMap(f => f.key === 'hero' ? [byKey.gallery, byKey.galleryLayout]
+    : ['heroAlt', 'heroFocus', 'gallery', 'galleryLayout'].includes(f.key) ? [] : [f])
 }
 
 export async function confirmDelete(doc) {

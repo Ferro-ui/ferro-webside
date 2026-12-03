@@ -78,6 +78,17 @@ Velg en versjon for å se den i forhåndsvisningen. **Gjenopprett** legger den i
 Admin gjør bildet mindre i nettleseren før det lastes opp. Det lagres som WebP på maks 2400 px, og i tillegg 1280 og 640 px for mobil.
 Bildet lastes opp sammen med neste utkast eller publisering. Til da ligger det bare i nettleseren.
 
+### Bildene til et prosjekt
+
+Under **Bilder** i et prosjekt ser du hovedbildet først og så bildene i galleriet, som små ruter.
+
+- **+ Legg til bilder** lar deg velge flere bilder på en gang. Du kan også dra bilder fra maskinen og slippe dem på rutene.
+- Dra et bilde i håndtaket ⋮⋮ for å flytte det. Pilene ← og → gjør det samme.
+- **Beskrivelse** er teksten for dem som ikke ser bildet. Den vises også i bildeviseren. Står feltet tomt, heter bildet «prosjektnavn, bilde 1» som før.
+- **Bruk som hovedbilde** bytter plass på bildet og hovedbildet. Hovedbildet vises på prosjektkortet og øverst på prosjektsiden.
+- **Utsnitt** velger hva som alltid skal synes når bildet beskjæres, for eksempel på prosjektkortet. Klikk på det viktigste i bildet, eller bruk piltastene, og trykk **Ferdig**. **Midt i bildet** tar utsnittet bort.
+- **Oppsett for bildegalleriet**: «Rutenett» gir like store bilder. «Stort første bilde» gjør det første bildet dobbelt så stort.
+
 ## Demomodus
 
 `admin/?mock=1` henter innholdet fra nettstedet og lar deg prøve alt: skrive, lagre utkast, publisere, se historikk og laste opp bilder. Ingenting sendes til GitHub. Øverst står «Demomodus – endringer lagres ikke».

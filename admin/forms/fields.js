@@ -4,6 +4,7 @@
 
 import {h, nextId, toast, announce} from '../dom.js'
 import {sortable, moveInPlace} from '../sortable.js'
+import {renderGallery} from './gallery.js'
 import {prepareImage, imageUrl, slugifyName} from '../images.js'
 import {store, projectDocs, siteDoc} from '../store.js'
 
@@ -37,7 +38,8 @@ export function renderField(def, obj, ctx, path) {
   const key = def.key
   const set = value => { obj[key] = value; ctx.changed(false) }
 
-  if (def.type === 'list') return renderList(def, obj, ctx, path)
+  if (def.type === 'list') return def.editor === 'gallery' ? renderGallery(def, obj, ctx, path) : renderList(def, obj, ctx, path)
+  if (def.type === 'focus') return ""
   if (def.type === 'object') {
     obj[key] ??= {}
     return h('fieldset', {class: 'group', dataset: {path: path.join('.')}}, h('legend', {}, def.label), renderFields(def.fields, obj[key], ctx, path))
