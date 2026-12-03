@@ -148,3 +148,7 @@ test('everything that can be added has a «Slett» at the bottom of its popover,
   // No delete button is left inside the content of a popover part.
   assert.equal((pop.match(/class="danger"/g) || []).length, 4)
 })
+
+test('the plan has no tools for drawing and labelling figures, and the page does not load them', () => {
+  for (const gone of ['data-figure-tools', 'Tegn og merk figurer', 'name="figureName"', 'sketch-figures.js']) assert.ok(!html.includes(gone), gone)
+})

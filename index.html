@@ -165,15 +165,6 @@
               <p class="sketch-hint" data-gesture></p>
               <label class="sketch-layer elevation-picker" hidden data-elevation>Vis fasade <select name="elevation"></select></label>
               <div class="sketch-layer" data-plan-tools role="group" aria-label="Plannivå" hidden><button type="button" data-level="ground" aria-pressed="true">1. etasje</button><button type="button" data-level="deck" aria-pressed="false">Mesanin</button><button type="button" data-level="second">2. etasje</button><button type="button" data-level="third">3. etasje</button><button type="button" data-level="loft" hidden>Loft</button></div>
-              <details class="plan-figures" data-figure-tools hidden>
-                <summary>Tegn og merk figurer</summary>
-                <div class="figure-actions"><button type="button" data-figure-start="polygon">+ Fri kontur</button><button type="button" data-figure-start="rectangle">+ Rektangel</button></div>
-                <label class="sketch-field" data-figure-chooser hidden>Figur på dette nivået<select name="figurePick"></select></label>
-                <label class="sketch-field" data-figure-naming hidden>Hva viser figuren?<input name="figureName" maxlength="60" placeholder="F.eks. pakkelinje eller maskinsone"></label>
-                <div class="figure-actions" data-figure-draft hidden><button type="button" data-figure-undo>Angre punkt</button><button type="button" data-figure-save>Lagre figur</button><button type="button" data-figure-cancel>Avbryt</button></div>
-                <button type="button" data-figure-delete hidden>Fjern valgt figur</button>
-                <p data-figure-message role="status"></p>
-              </details>
               <div class="sketch-layer roof-section" data-roof-section hidden>
                 <svg viewBox="0 0 104 54" width="104" height="54" aria-hidden="true"><g data-roof-profile><path data-roof-walls fill="#e2eaf1" stroke="#4a6883"/><path data-roof-space fill="#bbd8e9" stroke="#294f70"/><path data-loft-floor fill="#79accd" stroke="#193451"/></g></svg>
                 <div><strong>Saltak · tverrsnitt</strong><small data-roof-description></small></div>
@@ -568,7 +559,6 @@
 <script src="js/zone-plan.js"></script>
 <script src="js/room-plan.js"></script>
 <script src="js/sketch-massing.js"></script>
-<script src="js/sketch-figures.js"></script>
 <script src="js/sketch-stairs.js"></script>
 <script src="js/sketch-colors.js"></script>
 <script src="js/sketch-drawing.js"></script>

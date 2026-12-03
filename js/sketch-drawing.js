@@ -481,39 +481,6 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
     drawCladding(sideWall);if(rendered) plinthBand(sideWall);
     wallTarget(sideWall,outline);openings(sideWall);
   }
-  function drawFigures(floor,z) {
-    const items=ferroFigures.entries(model,floor);
-    const draft=interactive && plan && model.figureDraft;
-    if(draft) items.push({box:draft.box,shape:{points:draft.points,name:''},draft:true});
-    for(const item of items) {
-      const {box,shape}=item;
-      const projectPoint=([u,v])=>p(box.x+box.w*u,box.y+box.h*v,z);
-      const points=shape.points.map(projectPoint);
-      const active=interactive && plan && shape.id && model.activeFigure===shape.id;
-      function pick(node) {
-        if(interactive && plan && shape.id) node.dataset.figureId=shape.id;
-      }
-      if(points.length>=2) {
-        const attrs={points:points.map(pt=>pt.join(',')).join(' '),fill:'#f7d393','fill-opacity':item.draft?.20:.68,
-          stroke:'#814617','stroke-width':active?2.8:1.7,'stroke-linejoin':'round'};
-        if(item.draft) attrs['stroke-dasharray']='5 3';
-        const outline=element(item.draft?'polyline':'polygon',attrs);pick(outline);
-        if(shape.name) {
-          const [cx,cy]=projectPoint(ferroFigures.anchor(shape.points));
-          const caption=label(cx,cy+4,shape.name,13,'middle','#432b19');
-          caption.setAttribute('stroke','#fff1d4');caption.setAttribute('stroke-width','3');
-          caption.setAttribute('paint-order','stroke');pick(caption);
-        }
-      }
-      if(active || item.draft) points.forEach(([cx,cy],i)=>{
-        const grip=element('circle',{cx,cy,r:4.8,fill:'#fff5df',stroke:'#874619','stroke-width':1.6});
-        if(active){
-          const target=element('circle',{cx,cy,r:9,fill:'transparent'});pick(target);target.dataset.vertex=i;
-          pick(grip);grip.dataset.vertex=i;
-        }
-      });
-    }
-  }
   // The main volume separates attachments on its far faces from those on its near faces.
   const vx=elevation?(isSide?0:elevationWall==='front'?-1:1):Math.sin(angle);
   const vy=elevation?(isSide?(elevationWall==='sideA'?1:-1):0):Math.cos(angle);
@@ -719,7 +686,6 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
       for(const node of [dot,arrow]) {node.dataset.divider=index;node.dataset.axis=d.axis;}
     }
     parts.forEach(drawPart);
-    drawFigures(level,0);
     drawStairs(level);
     const minX=Math.min(0,...parts.map(b=>b.x)),maxX=Math.max(length,...parts.map(b=>b.x+b.w));
     const minY=Math.min(0,...parts.map(b=>b.y)),maxY=Math.max(width,...parts.map(b=>b.y+b.d));
@@ -839,7 +805,6 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
     for(const floor of Object.keys(ferroRooms.titles)) {
       const edges=[];
       for(const i of indices) drawFloor(zones[i],i,floor,true,edges);
-      if(edges.length) drawFigures(floor,{ground:0,deck:band*.5,second:band,third:band*2,loft:height}[floor]);
       if(floor==='ground') {
         transparentWalls(edges,0,hasDeck?band/2:band);
         groundEdges=edges;
@@ -854,7 +819,7 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
       drawStairs(floor);
       if(floor===model.section) break;
     }
-    // Only floors take clicks: walls, stairs and figures let them through, the rest of the picture rotates the model.
+    // Only floors take clicks: walls and stairs let them through, the rest of the picture rotates the model.
     if(roomPick) for(const node of [...art.childNodes].slice(openStart)) if(!node.dataset?.key) node.setAttribute('pointer-events','none');
     if(roomOutline) {
       const tint=face(roomOutline,navy,'none');
@@ -1085,7 +1050,7 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
       const R=b.rect, beyond=rects.filter((q,k)=>k!==i && q).map(q=>sd==='sideA'?q.y1-R.y1:sd==='sideB'?R.y0-q.y0:sd==='front'?R.x0-q.x0:q.x1-R.x1);
       reach[ferroBodies.localWall(b.turn,sd)]=Math.max(0,...beyond);
     }
-    const m=single?model:{...model,...b,...(own?{}:{selection:null,measurements:false,figureDraft:null,activeFigure:'',dragging:''}),
+    const m=single?model:{...model,...b,...(own?{}:{selection:null,measurements:false,dragging:''}),
       compose:true,reach,dims:own && !elevation,axes:false,turn:b.turn,shift:shiftOf(b),idSuffix:'-b'+i,scaleFigures:model.scaleFigures && i===0,
       elevationWall:elevation?ferroBodies.localWall(b.turn,side):model.elevationWall};
     return {i,b,m,own,angle:studio?angle+b.turn*Math.PI/2:angle};

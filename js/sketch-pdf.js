@@ -143,7 +143,7 @@ async function ferroSketchPdf(model,angle,brief,files,brand,review={rows:[],hint
     return page;
   }
   const views=[
-    {view:'volume',title:'Oppsummering',layer:'shell',summary:true,measurements:false,figureDraft:null},
+    {view:'volume',title:'Oppsummering',layer:'shell',summary:true,measurements:false},
     {view:'volume',title:'Tegningsvisning',layer:'drawing'},
     ...[['open','Åpen modell']].map(([layer,title])=>({view:'volume',title,layer})),
     ...Object.entries(ferroRooms.titles).filter(([level])=>[model,...(model.bodies || []).filter(b=>b.zones)].some(m=>m.zones.some(z=>ferroRooms.levels(z,m).includes(level))))

@@ -143,16 +143,6 @@
 [data-rise]{margin:10px 0;}
 [data-rise] input{display:block;width:100%;min-height:42px;padding:7px;border:1px solid var(--field-rule);color:var(--ferro-ink);background:#fff;font:inherit;font-size:1rem;margin-top:5px;}
 
-.plan-figures{padding:8px 16px;color:#20395d;background:#f4f7fa;border-top:1px solid #ccd7e1;}
-.plan-figures summary{cursor:pointer;font-weight:600;padding:5px 0;}
-.plan-figures button,.plan-figures input{min-height:40px;padding:5px 10px;border:1px solid #9eafbf;border-radius:2px;background:white;color:#20395d;}
-.plan-figures input{display:block;width:100%;margin:4px 0 7px;}
-.figure-actions{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0;}
-.plan-figures [data-figure-save]{background:#20395d;color:white;}
-.plan-figures p{margin:5px 0;font-size:.84rem;}
-#sketch-drawing.figure-drawing{cursor:crosshair;}
-#sketch-drawing [data-figure-id]{cursor:move;}
-#sketch-drawing.figure-editing{touch-action:none;}
 
 .sketch-workbench {grid-template-columns:minmax(0,1fr)}
 .sketch-workbench .sketch-sheet {border:1px solid #afc0d1}
