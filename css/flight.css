@@ -113,3 +113,15 @@
 .h26-build-layout .h26-build-list a:hover,.h26-build-layout .h26-build-list a:focus-visible { color:#24568a; background:#e6eff9; }
 .h26-build-layout .h26-build-list a span { font:400 1.15rem sans-serif; }
 .h26-field select { width:100%; min-height:48px; background:white; color:var(--ink); border:1px solid var(--field-rule); padding:10px 12px; font:inherit; }
+/* Two quiet ways to get in touch under the intro: ask for a quote or call. */
+.flight-lead {display:grid;align-self:center}
+.flight-actions {display:flex;flex-wrap:wrap;gap:0 24px;margin-top:4px}
+.flight-actions .h26-text-link {font-size:clamp(.95rem,1.05vw,1.05rem);color:var(--ink)}
+@media (max-width:760px) {
+  .flight-lead {display:contents}
+  .flight-actions {grid-column:1/-1;grid-row:3;gap:0 20px;margin-top:-10px}
+  .flight-actions .h26-text-link {font-size:.94rem}
+}
+@media (max-width:360px) {
+  .flight-actions .h26-text-link {font-size:.875rem}
+}

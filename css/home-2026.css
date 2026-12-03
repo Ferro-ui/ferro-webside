@@ -427,3 +427,41 @@ html:has(.lightbox[open]) { overflow:hidden; }
 .drawing-file span { overflow-wrap: anywhere; }
 .drawing-file button { background: #eff4f5; color: #193451; border: 1px solid var(--field-rule); padding: 6px 10px; min-height: 44px; align-self: end; }
 [data-drawing-picker] { min-width: 0; }
+
+/* Phone button in the header, shown where the menu folds into «Meny». */
+.h26-header-call { display: none; }
+@media (max-width: 979px) {
+  .h26-header { grid-template-columns: 1fr auto auto auto; }
+  .h26-header-call { display: inline-flex; align-items: center; justify-content: center; width: 44px; min-height: 44px; border: 1px solid var(--field-rule); background: var(--paper); color: var(--ink); }
+}
+/* Room for the phone button on small phones: tighter gaps and padding, so the logo keeps its size. */
+@media (max-width: 490px) {
+  .h26-header { gap: 6px; }
+  .h26-header .site-menu-toggle { font-size: .875rem; padding-inline: 10px; }
+  .h26-header-contact { padding-inline: 8px; }
+}
+@media (max-width: 374px) {
+  .h26-header { gap: 4px; }
+  .h26-header .site-menu-toggle { padding-inline: 6px; }
+  .h26-header-contact { padding-inline: 6px; }
+}
+
+/* Outlined button on light ground. */
+.h26-button-outline { color: var(--ink); background: var(--paper); border-color: var(--ink); }
+.h26-button-outline:hover { background: var(--surface); }
+
+/* Kontakt on phones: call and e-mail above the form. On wide screens the facts beside the form do this. */
+.h26-contact-quick { display: none; }
+@media (max-width: 760px) {
+  .h26-contact-quick { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; grid-row: 1; }
+  .h26-contact-quick .h26-button { justify-content: center; height: 48px; padding-inline: 8px; text-align: center; }
+  .h26-contact-page .h26-form { grid-row: 2; }
+}
+
+/* Project pages: the link to the Kontakt form under the facts. */
+.h26-ask-link { display: flex; width: fit-content; margin-top: var(--space-2); }
+.h26-detail-body--compact .h26-ask-link + .h26-text-link { margin-top: 0; }
+/* Three actions in the band on project pages: one under the other on phones. */
+@media (max-width: 490px) {
+  .h26-contact-links--stack { display: grid; grid-template-columns: 1fr; }
+}

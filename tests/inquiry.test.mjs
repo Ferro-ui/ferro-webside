@@ -5,7 +5,7 @@ import {read} from './helpers.mjs'
 
 const ctx = {}
 vm.runInNewContext(read('js/inquiry-send.js') + ';this.inquiry=ferroInquiry', ctx)
-const {buildMessage, relayPayload, mailtoHref} = ctx.inquiry
+const {buildMessage, relayPayload, mailtoHref, pickBuildingType} = ctx.inquiry
 const plain = v => JSON.parse(JSON.stringify(v))
 
 const sketchInput = {
@@ -127,4 +127,15 @@ test('sendViaEndpoint posts multipart with files, and network errors fall throug
   assert.deepEqual(plain(await sandbox.inquiry.sendViaEndpoint('', m)), {ok: false, reason: 'no-endpoint', fallback: true})
   const many = Array.from({length: 7}, (_, i) => ({blob: pdf, name: i + '.pdf'}))
   assert.equal((await sandbox.inquiry.sendViaEndpoint('https://w.test/inquiry', m, many)).fallback, true)
+})
+
+test('?bygg= on the Kontakt page picks only a Byggtype the form has', () => {
+  const options = ['', 'Næringslokaler', 'Kontor', 'Lagerhall']
+  assert.equal(pickBuildingType('Lagerhall', options), 'Lagerhall')
+  assert.equal(pickBuildingType(' næringslokaler ', options), 'Næringslokaler')
+  assert.equal(pickBuildingType('Ridehall', options), '')
+  assert.equal(pickBuildingType('<img src=x onerror=alert(1)>', options), '')
+  assert.equal(pickBuildingType('', options), '')
+  assert.equal(pickBuildingType(null, options), '')
+  assert.equal(pickBuildingType('Kontor', []), '')
 })

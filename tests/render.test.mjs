@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {renderPage, rewriteLinks, pageMeta, projectTitle, projectDescription} from '../lib/render.mjs'
 import {homeScenes} from '../lib/views/home.mjs'
-import {gallerySizes} from '../lib/views/projects.mjs'
+import {gallerySizes, CATEGORY_BUILDING} from '../lib/views/projects.mjs'
 import {publishedProjects} from '../lib/content.mjs'
 import {sitePages, pagePath} from '../lib/pages.mjs'
 import {read, loadSeed, screen, region, normalise} from './helpers.mjs'
@@ -279,4 +279,31 @@ test('llms.txt names the company, the contact facts and every project page', asy
   assert.match(text, /^# Ferro Stålentreprenør\n/)
   assert.match(text, /- Telefon: 958 37 123/)
   for (const p of live) assert.match(text, new RegExp(`\\(https://ferro-ui\\.github\\.io/ferro-webside/prosjekter/${p.slug}/\\)`))
+})
+
+test('the home intro has a quote link to Kontakt and a phone link from content', () => {
+  const intro = region(home, /<div class="flight-intro h26-shell">[\s\S]*?<a class="sketch-launch"/)
+  assert.match(intro, /<div class="flight-actions"><a class="h26-text-link" href="\/ferro-webside\/kontakt\/">Be om tilbud <span aria-hidden="true">→<\/span><\/a><a class="h26-text-link" href="tel:\+4795837123" data-contact="phone" data-prefix="Ring ">Ring 958 37 123<\/a><\/div>/)
+})
+
+test('a project page asks for a similar building under the facts and has three actions in the band', () => {
+  const html = render({type: 'project', slug: 'skiensvegen-740'})
+  const ask = '/ferro-webside/kontakt/?bygg=Kontor'
+  assert.match(html, new RegExp(`<dl class="h26-facts">[\\s\\S]*?</dl><a class="h26-text-link h26-ask-link" href="${ask.replace(/[?/]/g, '\\$&')}">Spør om et lignende bygg <span aria-hidden="true">→</span></a></aside>`))
+  const band = region(html, /<div class="h26-contact-links[^"]*">[\s\S]*?<\/div>/)
+  const actions = [...band.matchAll(/<a class="h26-button [^"]*" href="([^"]*)"[^>]*>([^<]*)/g)].map(m => [m[1], m[2].trim()])
+  assert.deepEqual(actions, [[ask, 'Send forespørsel'], ['/ferro-webside/skisser-ditt-bygg/', 'Skisser ditt bygg'], ['tel:+4795837123', 'Ring 958 37 123']])
+  // Projects without text show the facts in a row; the link sits under them there too.
+  assert.match(render({type: 'project', slug: 'storvegen-97'}), /<dl class="h26-facts h26-facts--row">[\s\S]*?<\/dl><a class="h26-text-link h26-ask-link" href="\/ferro-webside\/kontakt\/\?bygg=Lagerhall">/)
+})
+
+test('each project category asks for a Byggtype the form has; others link to Kontakt without one', () => {
+  for (const type of Object.values(CATEGORY_BUILDING)) assert.ok(seed.site.contact.buildingTypes.includes(type), type)
+  assert.match(render({type: 'project', slug: 'lave-melum'}), /href="\/ferro-webside\/kontakt\/\?bygg=Landbruk">Spør om/)
+  assert.match(render({type: 'project', slug: 'ringsevja-9'}), /href="\/ferro-webside\/kontakt\/">Spør om/)
+  const site = structuredClone(seed.site)
+  site.contact.buildingTypes = site.contact.buildingTypes.filter(t => t !== 'Kontor')
+  const html = render({type: 'project', slug: 'skiensvegen-740'}, {...seed, site})
+  assert.match(html, /href="\/ferro-webside\/kontakt\/">Spør om/)
+  assert.doesNotMatch(html, /\?bygg=/)
 })

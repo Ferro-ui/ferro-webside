@@ -10,6 +10,11 @@ const inquirySubmit = inquiry.querySelector('[data-inquiry-submit]');
 const inquiryStatus = inquiry.querySelector('[data-inquiry-status]');
 const inquirySent = inquiry.querySelector('[data-inquiry-sent]');
 const ferroEmail = () => ferroInquiry.recipient();
+// A link from a project page (kontakt/?bygg=Lagerhall) chooses that Byggtype, if the form has it.
+try {
+  const building = ferroInquiry.pickBuildingType(new URLSearchParams(location.search).get('bygg'), [...inquiry.elements.byggtype.options].map(option => option.value));
+  if (building) inquiry.elements.byggtype.value = building;
+} catch {}
 document.querySelectorAll('[data-building]').forEach(link => {
   link.addEventListener('click', event => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;

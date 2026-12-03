@@ -200,11 +200,19 @@ const ferroInquiry = (() => {
     } finally { if (timer) clearTimeout(timer) }
   }
 
+  // The Byggtype a project page asks for (kontakt/?bygg=…): the form option with that value, or ''
+  // when the form has no such option. options: the values of the select's options.
+  function pickBuildingType(wanted, options) {
+    const value = String(wanted ?? '').trim().toLocaleLowerCase('nb')
+    if (!value) return ''
+    return Array.from(options || []).find(option => option && String(option).trim().toLocaleLowerCase('nb') === value) || ''
+  }
+
   const endpoint = () => (typeof window !== 'undefined' && window.ferroContact?.inquiryEndpoint) || ''
   const RATE_LIMITED_TEXT = 'Du har sendt flere forespørsler på kort tid. Prøv igjen om noen minutter.'
 
   const recipient = () => (typeof window !== 'undefined' && (window.ferroContact?.inquiryEmail || window.ferroContact?.email)) || 'vegard@ferrostal.no'
 
   return {buildMessage, relayPayload, formFields, mailtoHref, send, sendWithFiles, canAttach, filesSize, FILE_LIMIT, recipient,
-    endpointFields, endpointOutcome, sendViaEndpoint, endpoint, ENDPOINT_FILE_LIMIT, RATE_LIMITED_TEXT}
+    endpointFields, endpointOutcome, sendViaEndpoint, endpoint, ENDPOINT_FILE_LIMIT, RATE_LIMITED_TEXT, pickBuildingType}
 })()
