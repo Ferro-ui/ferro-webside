@@ -439,3 +439,9 @@
 .sketch-start .start-addition{grid-column:1/-1;display:flex;align-items:center;gap:10px;min-height:44px;font-size:.95rem}
 .sketch-start .start-addition input{width:22px;height:22px;min-height:0;padding:0;accent-color:#21395d;flex:none}
 @media(min-width:800px){.sketch-start .start-addition{grid-column:1/6}.sketch-start button{grid-column:6}}
+
+.sketch-pop:not(.as-sheet) .tools-heading{cursor:grab;touch-action:none;user-select:none}
+.sketch-pop:not(.as-sheet) .tools-heading::before{content:"";flex:none;width:10px;height:16px;margin-right:-4px;opacity:.55;background:radial-gradient(circle,#21395d 1.3px,transparent 1.6px) 0 0/5px 5px}
+.sketch-pop.is-moving .tools-heading{cursor:grabbing}
+.sketch-pop.is-moving{box-shadow:0 14px 34px rgb(16 30 50 / .28)}
+.sketch-pop:not(.as-sheet) .tools-heading strong{margin-right:auto}

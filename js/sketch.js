@@ -995,6 +995,7 @@ ferroSketchLink.whenReady(linked => {
     const viewTop=Math.max(box.top,0)+4, viewBottom=Math.min(box.bottom,innerHeight)-4;
     panelBox.style.maxHeight=Math.max(220,Math.min(box.height-8,innerHeight-16))+'px';
     const w=panelBox.offsetWidth, h=panelBox.offsetHeight;
+    if(popMoved) {setPop(popMoved.x,popMoved.y);return;}
     const fitsX=x=>x>=box.left+4 && x+w<=box.right-4, fitsY=y=>y>=box.top+4 && y+h<=box.bottom-4;
     const midY=Math.max(viewTop,Math.min(viewBottom-h,(a.top+a.bottom)/2-h/2));
     const midX=Math.max(box.left+4,Math.min(box.right-w-4,(a.left+a.right)/2-w/2));
@@ -1003,6 +1004,24 @@ ferroSketchLink.whenReady(linked => {
     x=Math.max(box.left+4,Math.min(box.right-w-4,x));y=Math.max(box.top+4,Math.min(box.bottom-h-4,y));
     panelBox.style.left=(x-box.left)+'px';panelBox.style.top=(y-box.top)+'px';
   }
+  // The visitor can drag the box by its heading; it then stays where it was put, also for the next thing it opens for.
+  let popMoved=null;
+  function setPop(x,y) {
+    const box=paper.getBoundingClientRect();
+    x=Math.max(4,Math.min(box.width-panelBox.offsetWidth-4,x));y=Math.max(4,Math.min(box.height-panelBox.offsetHeight-4,y));
+    panelBox.style.left=x+'px';panelBox.style.top=y+'px';
+    return {x,y};
+  }
+  const popHead=panelBox.querySelector('.tools-heading');
+  popHead.addEventListener('pointerdown',e=>{
+    if(phone.matches || e.button || e.target.closest('button')) return;
+    const from={x:e.clientX-panelBox.offsetLeft,y:e.clientY-panelBox.offsetTop};
+    popHead.setPointerCapture(e.pointerId);panelBox.classList.add('is-moving');e.preventDefault();
+    const move=m=>{popMoved=setPop(m.clientX-from.x,m.clientY-from.y);};
+    const end=()=>{popHead.removeEventListener('pointermove',move);panelBox.classList.remove('is-moving');};
+    popHead.addEventListener('pointermove',move);
+    popHead.addEventListener('pointerup',end,{once:true});popHead.addEventListener('pointercancel',end,{once:true});
+  });
   // On phones the sheet stands on the bottom edge: while it shows the same thing it never gets lower,
   // so a field that hides (the ridge height under a flat roof) does not make its top edge jump.
   function holdSheet() {
