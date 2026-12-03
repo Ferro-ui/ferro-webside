@@ -5,7 +5,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
-import {renderSite} from '../lib/render.mjs'
+import {renderPage, usedCategories} from '../lib/render.mjs'
+import {sitePages, pagePath} from '../lib/pages.mjs'
 import {validateSite, validateProject, formatPath} from '../lib/schema.mjs'
 import {SITE_PATH, PROJECT_DIR, publishedProjects, imagePaths, slugFromPath} from '../lib/content.mjs'
 import {uploadFamily} from '../lib/views/images.mjs'
@@ -65,13 +66,18 @@ function build() {
   const {site} = content
   const projects = content.projects.map(p => p.doc)
   const template = fs.readFileSync(abs('index.html'), 'utf8')
-  const {html, projectsJs} = renderSite(template, {site, projects})
+  const live = publishedProjects(projects)
+  const pages = sitePages(usedCategories(site.categories, live), live)
 
   fs.rmSync(out, {recursive: true, force: true})
   fs.mkdirSync(out, {recursive: true})
   for (const dir of ['assets', 'css', 'js', 'demo']) if (fs.existsSync(abs(dir))) copy(dir)
-  fs.writeFileSync(path.join(out, 'index.html'), html)
-  fs.writeFileSync(path.join(out, 'js/projects.js'), projectsJs)
+  // One HTML file per page: <path>/index.html.
+  for (const page of pages) {
+    const file = path.join(out, pagePath(page), 'index.html')
+    fs.mkdirSync(path.dirname(file), {recursive: true})
+    fs.writeFileSync(file, renderPage(template, {site, projects}, page))
+  }
 
   // Only uploads that the published content points at go on the site.
   const used = imagePaths([site, publishedProjects(projects)])
@@ -119,8 +125,7 @@ function build() {
   // iframe here (_next), and this page tells the form that the message went through.
   fs.writeFileSync(path.join(out, 'sent.html'), SENT_PAGE)
 
-  const live = publishedProjects(projects).length
-  console.log(`Bygget ${path.relative(root, out)}/: ${live} av ${projects.length} prosjekter publisert, ${uploads} opplastede bildefiler, admin for ${repo}@${branch}.`)
+  console.log(`Bygget ${path.relative(root, out)}/: ${pages.length} sider, ${live.length} av ${projects.length} prosjekter publisert, ${uploads} opplastede bildefiler, admin for ${repo}@${branch}.`)
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) build()

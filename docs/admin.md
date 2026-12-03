@@ -15,7 +15,7 @@ Vil du bare prøve den, åpner du https://ferro-ui.github.io/ferro-webside/admin
 - Admin leser og skriver disse filene direkte på GitHub med en nøkkel (et token) som du lager selv.
 - Når du publiserer, bygger GitHub Actions nettstedet på nytt. Det tar omtrent ett minutt. Øverst i admin står «Publiseres …» og så «Publisert ✓».
 - Forhåndsvisningen til høyre bruker den samme koden som byggingen. Det du ser der, er det som kommer ut på nettstedet.
-- `index.html` i repoet er malen. Byggingen fyller inn innholdet og legger resultatet i `_site/`.
+- `index.html` i repoet er malen. Byggingen fyller inn innholdet og skriver én HTML-fil per side i `_site/`. Forhåndsvisningen viser siden du redigerer: forsiden, et prosjekt, Om oss eller Kontakt. Lenker i forhåndsvisningen åpner den andre siden der.
 
 ## Lag et token (én gang)
 

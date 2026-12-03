@@ -11,6 +11,7 @@
 .flight-intro h1 {font-family:inherit;font-weight:700;font-size:clamp(2.25rem,3.8vw,4rem);line-height:1.05;letter-spacing:-.04em;max-width:22ch;text-wrap:balance}
 .flight-intro p {font-size:clamp(.95rem,1.18vw,1.2rem);line-height:1.4;align-self:center}
 .flight .sketch-launch {justify-self:end;display:grid;grid-template-columns:minmax(0,1fr);justify-items:stretch;gap:3px;width:min(100%,224px);margin:0;padding:0;background:transparent;color:var(--ink);text-decoration:none}
+.flight .sketch-launch {font:600 1.02rem/1.1 var(--flight-display);letter-spacing:.035em}
 .launch-art {display:block;width:100%;height:auto;aspect-ratio:320/150;overflow:visible}
 .launch-line {display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:7px 2px 0;border-top:1px solid #9aaec1;min-height:1.9em}
 .launch-text {position:relative;flex:1;min-width:0;display:grid;overflow:hidden}

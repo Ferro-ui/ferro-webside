@@ -86,24 +86,18 @@
 .thermal-option{display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid #cad5da;margin-bottom:12px;}
 [data-tilt]{margin-left:auto;}
 #sketch-drawing [data-zone]{cursor:pointer;}
-.opening-help,.drawing-help,.opening-status{font-size:.87rem;line-height:1.45;margin:8px 0;}
+.opening-help,.opening-status{font-size:.87rem;line-height:1.45;margin:8px 0;}
 
 .opening-group label:has(select){grid-column:span 2;}
 .opening-group :is(input,select),.elevation-picker select{min-height:40px;width:100%;padding:5px;border:1px solid #9daeb7;background:white;color:#193451;font-size:1rem;}
 
-.opening-add button,.opening-group button,.drawing-file button{background:#eff4f5;color:#193451;border:1px solid #bbcbd1;padding:6px 10px;min-height:40px;align-self:end;}
+.opening-add button,.opening-group button{background:#eff4f5;color:#193451;border:1px solid #bbcbd1;padding:6px 10px;min-height:40px;align-self:end;}
 .elevation-picker{align-items:center;color:white;font-size:.84rem;gap:10px;}
 .elevation-picker select{width:auto;}
 .opening-status{padding:10px;border-left:3px solid #b78c3e;background:#fbf4e6;}
 .sketch-files{border-top:1px solid #ccd5db;margin:16px 0;padding:10px 0;}
 .sketch-files summary{cursor:pointer;font-weight:600;padding:4px 0;}
-.drawing-input{display:block;max-width:100%;margin:8px 0;}
-.drawing-input::file-selector-button{font:600 .875rem "Helvetica Neue",Arial,sans-serif;min-height:44px;padding:0 14px;margin-right:12px;border:1px solid var(--field-rule);border-radius:0;background:#fff;color:#21395d;cursor:pointer;}
-.drawing-file{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 0;}
-.drawing-file span{overflow-wrap:anywhere;}
-[data-drawing-picker]{min-width:0;}
 .sketch-panel,.opening-group label{min-width:0;}
-.drawing-input{width:100%;}
 @media(max-width:800px){.sketch-workbench{grid-template-columns:minmax(0,1fr);}}
 
 .room-splits button,.wall-row-tool button{border:1px solid #a2b4bf;background:#edf2f4;color:#163647;padding:8px 12px;min-height:40px;}
@@ -130,7 +124,7 @@
 .sketch-toolbar button{color:var(--ferro-ink);}
 .sketch-toolbar [data-rotate]{margin-left:auto;border-color:var(--field-rule);}
 .sketch-toolbar [role=group]{gap:2px;padding:3px;border:1px solid #bbcbd8;border-radius:4px;}
-.sketch-toolbar button,.sketch-layer button,.sketch-levels button,.sketch-sections button,.sketch-actions a,.sketch-actions button,.sketch-launch{font:600 1.02rem/1.1 var(--flight-display);letter-spacing:.035em;}
+.sketch-toolbar button,.sketch-layer button,.sketch-levels button,.sketch-sections button,.sketch-actions a,.sketch-actions button{font:600 1.02rem/1.1 var(--flight-display);letter-spacing:.035em;}
 .sketch-toolbar button,.sketch-layer button,.sketch-levels button{border-radius:2px;min-height:40px;}
 .sketch-toolbar [aria-pressed=true],.sketch-layer [aria-pressed=true]{background:var(--ferro-ink);color:#fff;border-color:var(--ferro-ink);}
 .sketch-toolbar button:focus-visible,.sketch-layer button:focus-visible{outline:2px solid #346ea7;outline-offset:2px;}

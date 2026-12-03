@@ -72,6 +72,7 @@
   }
 
   const groups=draw(svg);
+  card.hidden=false;
   const texts=[...card.querySelectorAll('.launch-text > span')];
   const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
   let timers=[], turn=0, shown=-1;

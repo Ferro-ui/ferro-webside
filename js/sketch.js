@@ -1423,5 +1423,5 @@ ferroSketchLink.whenReady(linked => {
     bench.before(note);
   }
   showStep(preview || saved?2:1,false);
-  render();document.querySelector('[data-sketch-launch]').hidden=root.hidden=false;
+  render();root.hidden=false;
 });

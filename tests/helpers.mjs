@@ -24,12 +24,3 @@ export function screen(html, name) {
   return normalise(m[1])
 }
 export const region = (html, re) => normalise(html.match(re)[0])
-
-// The site as it was before content/ existed: the template's own text and js/projects.js.
-export function originalProjects() {
-  const source = read('js/projects.js')
-  return {
-    categories: JSON.parse(source.match(/const projectCategories = ([\s\S]*?);/)[1]),
-    projects: JSON.parse(source.slice(source.indexOf('const ferroProjects = ') + 22).split(/;\n\nconst ferroImageSets/)[0].trim().replace(/;$/, '')),
-  }
-}

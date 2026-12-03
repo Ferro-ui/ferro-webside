@@ -110,7 +110,8 @@ const ferroInquiry = (() => {
     if (!recipient) return Promise.resolve({ok: false, reason: 'no-recipient'})
     if (!canAttach()) return Promise.resolve({ok: false, reason: 'unsupported'})
     if (filesSize(files.map(f => f.blob)) > FILE_LIMIT) return Promise.resolve({ok: false, reason: 'too-large'})
-    const next = extra.next || new URL('sent.html', location.href).href
+    // sent.html sits at the root of the site; <html data-base> holds its path.
+    const next = extra.next || new URL((document.documentElement.getAttribute('data-base') || '') + 'sent.html', location.href).href
     const id = 'ferro-send-' + Date.now() + '-' + Math.random().toString(36).slice(2)
     const frame = document.createElement('iframe')
     frame.name = id

@@ -8,7 +8,7 @@ Publisert side: https://ferro-ui.github.io/ferro-webside/
 ## Slik henger det sammen
 
 - Innholdet ligger i `content/`. `content/site.json` har innstillinger, meny, forside, Om oss og Kontakt. Hvert prosjekt har sin egen fil i `content/projects/`.
-- `index.html` er malen. `node scripts/build.mjs` fyller malen med innholdet og legger det ferdige nettstedet i `_site/`.
+- `index.html` er malen. `node scripts/build.mjs` fyller malen med innholdet og skriver én HTML-fil per side i `_site/`.
 - GitHub Actions kjører testene, bygger og publiserer til GitHub Pages ved hver endring i `main` (`.github/workflows/pages.yml`).
 - I admin på `/admin/` endrer du tekster, bilder og prosjekter. Endringene lagres rett i `content/` på GitHub. Se [docs/admin.md](docs/admin.md).
 
@@ -28,18 +28,30 @@ npm test
 cd worker && node --test
 ```
 
-## Skjermer
+## Sider
 
-Siden bytter skjerm med adressen etter `#`: `#hjem`, `#byggskisse`, `#prosjekter`, `#prosjekter/<kategori>`, `#prosjekt/<adresse>`, `#omoss` og `#kontakt`.
+Hver side har sin egen adresse og sin egen HTML-fil. Adressene starter med stien i `settings.siteUrl` (nå `/ferro-webside/`):
+
+| Adresse | Side |
+|---------|------|
+| `/` | Forsiden. «Hva vi bygger» og «Slik jobber vi» er `#bygg` og `#prosess` på forsiden. |
+| `/prosjekter/` | Alle prosjekter, med søk. |
+| `/prosjekter/kategori/<kategori>/` | Prosjektene i én kategori. |
+| `/prosjekter/<adresse>/` | Ett prosjekt. Adressen `kategori` er reservert. |
+| `/om-oss/` | Om oss. |
+| `/kontakt/` | Kontakt og skjemaet. |
+| `/skisser-ditt-bygg/` | Skisseverktøyet. En delingslenke er `/skisser-ditt-bygg/?skisse=…`. |
+
+Gamle lenker med `#prosjekt/<adresse>`, `#prosjekter`, `#omoss`, `#kontakt` og `#byggskisse` (også med `?skisse=`) virker fortsatt. Et lite skript på forsiden sender dem videre til den nye adressen. `lib/pages.mjs` har adressene.
 
 ## Filer
 
 | Fil | Hva den gjør |
 |-----|--------------|
-| `index.html` | Malen: alle skjermene, toppmenyen, bunnteksten og lysboksen for bilder. |
-| `lib/render.mjs`, `lib/views/` | Fyller malen med innholdet og skriver prosjektdataene til `_site/js/projects.js`. |
-| `css/home-2026.css` | Stilene for alle skjermene (`h26-`-klasser). `css/styles.css` har grunnstilene, `css/flight.css` dronefilmen og `css/sketch.css` skisseverktøyet. |
-| `js/app.js` | Bytter skjerm og viser prosjektlisten, søket, prosjektsidene og lysboksen. |
+| `index.html` | Malen: toppmenyen, bunnteksten, lysboksen for bilder og en blokk per side. Hver side beholder bare sin egen blokk. |
+| `lib/render.mjs`, `lib/views/`, `lib/pages.mjs` | Lager én side av malen og innholdet: tekst, prosjektkort, prosjektsider, tittel og beskrivelse, og hvilke skript siden trenger. Byggingen og forhåndsvisningen i admin bruker de samme funksjonene. |
+| `css/home-2026.css` | Stilene for alle sidene (`h26-`-klasser). `css/styles.css` har grunnstilene, `css/flight.css` dronefilmen og `css/sketch.css` skisseverktøyet. `sketch.css` lastes bare på `/skisser-ditt-bygg/`. |
+| `js/app.js` | Menyen på mobil, søket i prosjektlisten og lysboksen for bilder. |
 | `js/home-2026.js` | Dronefilmen på forsiden: kapitler, pause og spill av. |
 | `js/sketch*.js`, `js/room-plan.js`, `js/zone-plan.js`, `js/openings.js`, `js/drawings.js` | Skisseverktøyet: 3D, plan og fasade, rom, åpninger, etasjer, PDF og delingslenke (`?skisse=`). PDF-en lages med pdf-lib i `js/vendor/`. |
 | `js/inquiry.js`, `js/inquiry-send.js` | Kontaktskjemaet og steg 3 i skissen. Meldingen går først via Ferros egen sendetjeneste (`contact.inquiryEndpoint`), ellers via FormSubmit til `contact.inquiryEmail`. Feiler sendingen, lager skjemaet et e-postutkast. |

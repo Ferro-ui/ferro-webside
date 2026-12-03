@@ -48,7 +48,7 @@
     filmLink.hidden=!scene;
     if(!scene) return;
     caption.textContent = scene.title;
-    filmLink.hash = 'prosjekt/' + scene.slug;
+    if (scene.href) filmLink.href = scene.href;
     chapters.forEach((button,i)=>button.setAttribute('aria-pressed',i===index));
     neighbors.forEach(button=>{
       const next = neighborIndex(button);

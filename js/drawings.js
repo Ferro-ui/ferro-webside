@@ -5,7 +5,8 @@ const inquiryDrawings = (() => {
   const extensions=['pdf','dwg','dxf','ifc','png','jpg','jpeg','webp'];
   const limit=15*1024*1024;
   function refresh(message='') {
-    document.querySelector('#draft').hidden=true;
+    const draft=document.querySelector('#draft');
+    if(draft) draft.hidden=true;
     for(const picker of pickers) {
       const list=picker.querySelector('.drawing-list');
       list.replaceChildren();

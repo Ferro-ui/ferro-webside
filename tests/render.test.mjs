@@ -1,102 +1,197 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import vm from 'node:vm'
-import {renderSite} from '../lib/render.mjs'
+import {renderPage, rewriteLinks, pageMeta, projectTitle, projectDescription} from '../lib/render.mjs'
 import {homeScenes} from '../lib/views/home.mjs'
+import {gallerySizes} from '../lib/views/projects.mjs'
 import {publishedProjects} from '../lib/content.mjs'
-import {read, loadSeed, screen, region, originalProjects} from './helpers.mjs'
+import {sitePages, pagePath} from '../lib/pages.mjs'
+import {read, loadSeed, screen, region, normalise} from './helpers.mjs'
 
 const template = read('index.html')
 const seed = loadSeed()
-const {html, projectsJs} = renderSite(template, seed)
+const base = '/ferro-webside/'
+const render = (page, content = seed, opts) => renderPage(template, content, page, opts)
+const home = render({type: 'home'})
+const live = publishedProjects(seed.projects)
+const allPages = sitePages(seed.site.categories, live).filter(p => p.type !== 'category' || live.some(x => x.category === p.key))
+// The template block as it was, with the old #screen links turned into page addresses.
+const templateScreen = (name, page) => {
+  const m = template.match(new RegExp(`(<div class="screen[^"]*" data-screen="${name}"[^>]*>[\\s\\S]*?\\n    </div>)\\s*(<!--|</main>)`))
+  return screen(rewriteLinks(m[1] + '\n<!--', page, base), name)
+}
 
-for (const name of ['home', 'byggskisse', 'prosjekter', 'prosjekt', 'omoss', 'kontakt']) {
-  test(`screen "${name}" rendered from seeded content equals today's site`, () => {
-    assert.equal(screen(html, name), screen(template, name))
+for (const [name, page] of [['home', {type: 'home'}], ['byggskisse', {type: 'sketch'}], ['omoss', {type: 'about'}], ['kontakt', {type: 'contact'}]]) {
+  test(`page "${name}" rendered from seeded content equals the template block`, () => {
+    assert.equal(screen(render(page), name), templateScreen(name, page))
   })
 }
 
-test('header menu and footer equal today\'s site', () => {
-  assert.equal(region(html, /<header class="h26-header[\s\S]*?<\/header>/), region(template, /<header class="h26-header[\s\S]*?<\/header>/))
-  assert.equal(region(html, /<footer[\s\S]*?<\/footer>/), region(template, /<footer[\s\S]*?<\/footer>/))
+test('header menu and footer equal the template, with page addresses', () => {
+  const page = {type: 'home'}
+  assert.equal(region(home, /<header class="h26-header[\s\S]*?<\/header>/), normalise(rewriteLinks(template.match(/<header class="h26-header[\s\S]*?<\/header>/)[0], page, base)))
+  assert.equal(region(home, /<footer[\s\S]*?<\/footer>/), normalise(rewriteLinks(template.match(/<footer[\s\S]*?<\/footer>/)[0], page, base)))
 })
 
-test('generated js/projects.js holds the same projects as today', () => {
-  const ctx = {}
-  vm.runInNewContext(projectsJs + ';this.c=projectCategories;this.p=ferroProjects', ctx)
-  const original = originalProjects()
-  assert.deepEqual(JSON.parse(JSON.stringify(ctx.c)), original.categories)
-  const withoutAlt = JSON.parse(JSON.stringify(ctx.p)).map(({heroAlt, ...rest}) => rest)
-  assert.deepEqual(withoutAlt, original.projects.map(({heroAlt, ...rest}) => rest))
+test('every page holds only its own content: one h1, one block, no other screens', () => {
+  for (const page of allPages) {
+    const html = render(page)
+    assert.equal((html.match(/<h1\b/g) || []).length, 1, pagePath(page))
+    assert.equal((html.match(/<div class="screen/g) || []).length, 1, pagePath(page))
+    assert.doesNotMatch(html, /href="#(prosjekt|prosjekter|omoss|om-oss|kontakt|byggskisse|hjem)\b/, pagePath(page))
+    assert.doesNotMatch(html, /(src|href|srcset)="(assets|css|js|content)\//, pagePath(page))
+    assert.doesNotMatch(html, /js\/projects\.js|contact-links\.js/, pagePath(page))
+    assert.match(html, new RegExp(`<link rel="canonical" href="https://ferro-ui\\.github\\.io/ferro-webside/${pagePath(page).replaceAll('/', '\\/')}">`), pagePath(page))
+  }
 })
 
-test('drone film scenes match the defaults in js/home-2026.js', () => {
-  const scenes = homeScenes(seed.site.home, publishedProjects(seed.projects))
+test('titles and descriptions differ from page to page', () => {
+  const metas = allPages.map(page => pageMeta(page, {site: seed.site, projects: live}, template))
+  const titles = metas.map(m => m.title)
+  assert.equal(new Set(titles).size, titles.length, titles.filter((t, i) => titles.indexOf(t) !== i).join(', '))
+  for (const m of metas) assert.ok(m.description && m.description.length <= 160, m.title)
+})
+
+test('the sketch tool loads its scripts and styles only on its own page', () => {
+  const sketch = render({type: 'sketch'}), contact = render({type: 'contact'})
+  assert.match(sketch, /<link rel="stylesheet" href="\/ferro-webside\/css\/sketch\.css">/)
+  assert.match(sketch, /<script defer src="\/ferro-webside\/js\/sketch\.js"><\/script>/)
+  for (const html of [home, contact]) {
+    assert.doesNotMatch(html, /css\/sketch\.css|js\/sketch\.js|sketch-drawing\.js/)
+  }
+  assert.match(home, /<script defer src="\/ferro-webside\/js\/sketch-launch\.js"><\/script>/)
+  assert.match(contact, /<script defer src="\/ferro-webside\/js\/inquiry\.js"><\/script>/)
+  assert.doesNotMatch(render({type: 'project', slug: 'skiensvegen-740'}), /src="[^"]*(inquiry|drawings|home-2026)/)
+  for (const page of allPages) assert.doesNotMatch(render(page), /<script src=/, pagePath(page))
+})
+
+test('the menu marks the current page', () => {
+  assert.match(render({type: 'project', slug: 'skiensvegen-740'}), /<a href="\/ferro-webside\/prosjekter\/" data-nav="prosjekter" aria-current="page">Prosjekter<\/a>/)
+  assert.match(render({type: 'about'}), /<a href="\/ferro-webside\/om-oss\/" data-nav="omoss" aria-current="page">Om oss<\/a>/)
+  assert.doesNotMatch(home, /aria-current="page"/)
+  // Links to the sections on the home page are anchors there and full addresses elsewhere.
+  assert.match(home, /<a href="#bygg">Hva vi bygger<\/a>/)
+  assert.match(render({type: 'contact'}), /<a href="\/ferro-webside\/#bygg">Hva vi bygger<\/a>/)
+})
+
+test('drone film scenes match the defaults in js/home-2026.js and link to the project pages', () => {
+  const scenes = homeScenes(seed.site.home, live)
   assert.deepEqual(scenes.map(s => [s.start, s.label, s.slug, s.image]), [
     [0, 'Dalen', 'tokke-teknologipark', 'assets/flight/tokke-640.webp'],
     [3.29, 'Nome', 'skiensvegen-740', 'assets/flight/nome-640.webp'],
     [7.31, 'Bø', 'folkestadvegen-3', 'assets/flight/bo-640.webp'],
     [11.66, 'Lunde', 'coop-extra-lunde', 'assets/flight/lunde-640.webp'],
   ])
-  assert.match(html, /window\.ferroHomeScenes=\[\{"start":0,"label":"Dalen"/)
+  assert.match(home, /window\.ferroHomeScenes=\[\{"start":0,"label":"Dalen","title":"Tokke Teknologipark · Dalen","slug":"tokke-teknologipark","href":"\/ferro-webside\/prosjekter\/tokke-teknologipark\/","image":"\/ferro-webside\/assets\/flight\/tokke-640\.webp"/)
+  assert.match(home, /<a href="\/ferro-webside\/prosjekter\/tokke-teknologipark\/" data-film-link>/)
 })
 
 test('head gets SEO and Open Graph tags with absolute URLs', () => {
-  assert.match(html, /<title>Stålbygg for næring og landbruk \| Ferro Stålentreprenør<\/title>/)
-  assert.match(html, /<meta property="og:image" content="https:\/\/ferro-ui\.github\.io\/ferro-webside\/assets\/img\/hero-drone-v4-poster-1080\.webp">/)
-  assert.match(html, /<link rel="canonical" href="https:\/\/ferro-ui\.github\.io\/ferro-webside\/">/)
+  assert.match(home, /<title>Stålbygg for næring og landbruk \| Ferro Stålentreprenør<\/title>/)
+  assert.match(home, /<meta property="og:image" content="https:\/\/ferro-ui\.github\.io\/ferro-webside\/assets\/img\/hero-drone-v4-poster-1080\.webp">/)
+  assert.match(home, /<meta property="og:image:width" content="1920">/)
+  assert.match(home, /<link rel="canonical" href="https:\/\/ferro-ui\.github\.io\/ferro-webside\/">/)
+  const tokke = render({type: 'project', slug: 'tokke-teknologipark'})
+  assert.match(tokke, /<title>Tokke Teknologipark, Dalen \| Ferro Stålentreprenør<\/title>/)
+  assert.match(tokke, /<meta property="og:image" content="https:\/\/ferro-ui\.github\.io\/ferro-webside\/assets\/photos\/2024\/09\/IMG_8290\.webp">/)
+  assert.match(tokke, /<meta property="og:type" content="article">/)
+})
+
+test('project titles name the place once, and seoTitle and seoDescription win', () => {
+  assert.equal(projectTitle({title: 'Vaskehall for Glitra', sted: 'Moss'}), 'Vaskehall for Glitra, Moss')
+  assert.equal(projectTitle({title: 'Vaskehall for Glitra, Moss', sted: 'Moss'}), 'Vaskehall for Glitra, Moss')
+  assert.equal(projectTitle({title: 'X', sted: 'Moss', seoTitle: 'Egen tittel'}), 'Egen tittel')
+  assert.equal(projectDescription({lead: 'Kort.', body: ['Første setning. Andre setning.']}), 'Kort. Første setning.')
+  assert.equal(projectDescription({lead: 'Kort.', body: ['x'], seoDescription: 'Egen beskrivelse.'}), 'Egen beskrivelse.')
+  assert.ok(projectDescription({lead: 'a '.repeat(120)}).length <= 160)
+})
+
+test('a project page has the text, facts, gallery and three other projects in the HTML', () => {
+  const html = render({type: 'project', slug: 'skiensvegen-740'})
+  const p = live.find(x => x.slug === 'skiensvegen-740')
+  assert.match(html, new RegExp(`<h1>${p.headline || p.title}</h1>`))
+  const facts = [...html.matchAll(/<dt>([^<]*)<\/dt>/g)].map(m => m[1])
+  // The project names its use (Bruk), so the category is left out of the facts.
+  assert.deepEqual(facts, ['Sted', 'Byggherre', 'Bruker', 'Entreprise', 'Bruk', 'Areal', 'Byggetid'])
+  assert.match(html, /<div class="h26-gallery" data-count="4" data-title="[^"]+">/)
+  assert.match(html, /data-src="\/ferro-webside\/assets\/photos\/2024\/09\/IMG_8596\.webp"/)
+  assert.match(html, new RegExp(`sizes="${gallerySizes(4, 0).replace(/[()]/g, '\\$&')}"`))
+  const related = html.match(/<h2>Flere prosjekter<\/h2>[\s\S]*?<\/section>/)[0]
+  assert.equal((related.match(/class="h26-project h26-project-link"/g) || []).length, 3)
+  assert.doesNotMatch(related, /skiensvegen-740/)
+  assert.match(html, /<a class="h26-text-link" href="\/ferro-webside\/prosjekter\/kategori\/kontor\/">Flere bygg i kategorien Kontor/)
+  assert.match(html, /<a href="\/ferro-webside\/">Forside<\/a> \/ <a href="\/ferro-webside\/prosjekter\/">Prosjekter<\/a>/)
+})
+
+test('gallery sizes follow the column count', () => {
+  assert.equal(gallerySizes(2, 0), '(max-width: 760px) 46vw, (max-width: 1520px) 47vw, 720px')
+  assert.equal(gallerySizes(3, 0), '(max-width: 760px) 92vw, (max-width: 1520px) 31vw, 480px')
+  assert.equal(gallerySizes(8, 3), '(max-width: 760px) 46vw, (max-width: 979px) 46vw, (max-width: 1520px) 24vw, 360px')
+})
+
+test('the project list has every card in the HTML, with words for the search box', () => {
+  const list = render({type: 'list'})
+  for (const p of live) assert.match(list, new RegExp(`href="/ferro-webside/prosjekter/${p.slug}/" data-search="`), p.slug)
+  assert.match(list, /<output data-result-count for="project-search" aria-live="polite">15 prosjekter<\/output>/)
+  assert.match(list, /<a href="\/ferro-webside\/prosjekter\/" aria-current="page">Alle<\/a>/)
+  const vask = render({type: 'category', key: 'vask'})
+  assert.match(vask, /<h1>Vaskehaller<\/h1>/)
+  assert.match(vask, /<a href="\/ferro-webside\/prosjekter\/kategori\/vask\/" aria-current="page">Vaskehaller<\/a>/)
+  assert.doesNotMatch(vask.match(/data-proj-grid>[\s\S]*?<\/section>/)[0], /skiensvegen-740/)
+  assert.match(vask, /<title>Vaskehaller \| Prosjekter \| Ferro Stålentreprenør<\/title>/)
 })
 
 test('unpublished projects and their cards leave the site', () => {
   const projects = seed.projects.map(p => p.slug === 'tokke-teknologipark' ? {...p, published: false} : p)
-  const out = renderSite(template, {...seed, projects})
-  assert.doesNotMatch(out.projectsJs, /tokke-teknologipark/)
-  const grid = out.html.match(/<div class="h26-project-grid">[\s\S]*?<\/section>/)[0]
+  const out = render({type: 'home'}, {...seed, projects})
+  const grid = out.match(/<div class="h26-project-grid">[\s\S]*?<\/section>/)[0]
   assert.doesNotMatch(grid, /tokke-teknologipark/)
-  assert.match(out.html, /<a href="#prosjekt\/skiensvegen-740" data-film-link>/)
+  assert.match(out, /<a href="\/ferro-webside\/prosjekter\/skiensvegen-740\/" data-film-link>/)
+  assert.doesNotMatch(render({type: 'list'}, {...seed, projects}), /prosjekter\/tokke-teknologipark\//)
+  // An unknown or hidden project falls back to the list.
+  assert.match(render({type: 'project', slug: 'tokke-teknologipark'}, {...seed, projects}), /<title>Prosjekter \|/)
 })
 
 test('text is escaped, so content cannot inject markup', () => {
   const site = structuredClone(seed.site)
   site.home.heading = '<img src=x onerror=alert(1)>'
   site.about.briefItems = ['A & B </ul><script>']
-  const out = renderSite(template, {...seed, site}).html
-  assert.match(out, /<h1>&lt;img src=x onerror=alert\(1\)&gt;<\/h1>/)
-  assert.match(out, /<li>A &amp; B &lt;\/ul&gt;&lt;script&gt;<\/li>/)
+  assert.match(render({type: 'home'}, {...seed, site}), /<h1>&lt;img src=x onerror=alert\(1\)&gt;<\/h1>/)
+  assert.match(render({type: 'about'}, {...seed, site}), /<li>A &amp; B &lt;\/ul&gt;&lt;script&gt;<\/li>/)
+  const projects = seed.projects.map(p => p.slug === 'lave-melum' ? {...p, title: '</script><b>x', lead: '"><i>'} : p)
+  const out = render({type: 'project', slug: 'lave-melum'}, {...seed, projects})
+  assert.doesNotMatch(out, /<b>x|"><i>/)
 })
 
-test('preview mode inlines the data and maps image URLs', () => {
-  const out = renderSite(template, seed, {inline: true, img: p => 'https://cdn.test/' + p})
-  assert.doesNotMatch(out.html, /<script src="js\/projects\.js">/)
-  assert.match(out.html, /const ferroProjects = /)
-  assert.match(out.html, /src="https:\/\/cdn\.test\/assets\/flight\/tokke\.webp" srcset="https:\/\/cdn\.test\/assets\/flight\/tokke-640\.webp 640w, /)
+test('preview mode maps image URLs and can set the base path', () => {
+  const out = render({type: 'home'}, seed, {img: p => 'https://cdn.test/' + p, base: '/'})
+  assert.match(out, /src="https:\/\/cdn\.test\/assets\/flight\/tokke\.webp" srcset="https:\/\/cdn\.test\/assets\/flight\/tokke-640\.webp 640w, /)
+  assert.match(out, /<link rel="stylesheet" href="\/css\/styles\.css">/)
+  assert.match(out, /<html lang="nb"[^>]* data-base="\/">/)
 })
 
 test('home editor updates the service links, process image and ordered steps', () => {
   const site = structuredClone(seed.site)
-  site.home.building.items = [{label:'Lager & logistikk', category:'lager'}]
-  site.home.process.steps = [{title:'Befaring',text:'Besøk på tomten.'}]
+  site.home.building.items = [{label: 'Lager & logistikk', category: 'lager'}]
+  site.home.process.steps = [{title: 'Befaring', text: 'Besøk på tomten.'}]
   site.home.process.image = ''
-  const out = renderSite(template, {...seed,site}).html
-  assert.match(out, /href="#prosjekter\/lager">Lager &amp; logistikk/)
+  const out = render({type: 'home'}, {...seed, site})
+  assert.match(out, /href="\/ferro-webside\/prosjekter\/kategori\/lager\/">Lager &amp; logistikk/)
   assert.match(out, /<div class="process-story"><ol class="h26-steps"><li><h3>Befaring/)
   assert.doesNotMatch(out, /<h3>Første samtale<\/h3>/)
 })
 
 test('photos with smaller copies get srcset, sizes, width and height', () => {
-  const featured = html.match(/<div class="h26-project-grid">[\s\S]*?<\/section>/)[0]
-  assert.match(featured, /<img src="assets\/flight\/tokke\.webp" srcset="assets\/flight\/tokke-640\.webp 640w, assets\/flight\/tokke-1280\.webp 1280w, assets\/flight\/tokke\.webp 1920w" sizes="[^"]+" width="1920" height="1080"/)
-  const ctx = {}
-  vm.runInNewContext(projectsJs + ';this.s=ferroImageSets', ctx)
-  assert.deepEqual(JSON.parse(JSON.stringify(ctx.s['assets/photos/2025/02/Mekan.webp'])),
-    {srcset: 'assets/photos/2025/02/Mekan-640.webp 640w, assets/photos/2025/02/Mekan-1280.webp 1280w, assets/photos/2025/02/Mekan.webp 1920w', w: 1920, h: 1440})
+  const featured = home.match(/<div class="h26-project-grid">[\s\S]*?<\/section>/)[0]
+  assert.match(featured, /<img src="\/ferro-webside\/assets\/flight\/tokke\.webp" srcset="\/ferro-webside\/assets\/flight\/tokke-640\.webp 640w, \/ferro-webside\/assets\/flight\/tokke-1280\.webp 1280w, \/ferro-webside\/assets\/flight\/tokke\.webp 1920w" sizes="[^"]+" width="1920" height="1080"/)
+  const mekan = render({type: 'project', slug: 'storvegen-97'})
+  assert.match(mekan, /<img class="h26-detail-hero" src="\/ferro-webside\/assets\/photos\/2025\/02\/Mekan\.webp" srcset="\/ferro-webside\/assets\/photos\/2025\/02\/Mekan-640\.webp 640w, \/ferro-webside\/assets\/photos\/2025\/02\/Mekan-1280\.webp 1280w, \/ferro-webside\/assets\/photos\/2025\/02\/Mekan\.webp 1920w" sizes="[^"]+" width="1920" height="1440"/)
 })
 
 test('admin uploads keep their 640/1280 copies in srcset', () => {
   const site = structuredClone(seed.site)
   site.home.featured[0].image = 'content/uploads/nytt-bygg.webp'
-  const out = renderSite(template, {...seed, site}).html
-  assert.match(out, /src="content\/uploads\/nytt-bygg\.webp" srcset="content\/uploads\/nytt-bygg-640\.webp 640w, content\/uploads\/nytt-bygg-1280\.webp 1280w, content\/uploads\/nytt-bygg\.webp 2400w"/)
+  const out = render({type: 'home'}, {...seed, site})
+  assert.match(out, /src="\/ferro-webside\/content\/uploads\/nytt-bygg\.webp" srcset="\/ferro-webside\/content\/uploads\/nytt-bygg-640\.webp 640w, \/ferro-webside\/content\/uploads\/nytt-bygg-1280\.webp 1280w, \/ferro-webside\/content\/uploads\/nytt-bygg\.webp 2400w"/)
 })
 
 test('lib/asset-images.mjs matches the files in assets/', async () => {

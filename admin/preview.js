@@ -5,40 +5,39 @@
 // instead of flashing a blank one.
 
 import {h} from './dom.js'
-import {renderSite} from '../lib/render.mjs'
+import {renderPage} from '../lib/render.mjs'
+import {pageForPath, pagePath, hashTarget} from '../lib/pages.mjs'
 import {store, content, onChange} from './store.js'
 import {imageUrl} from './images.js'
 
 const DEVICES = {mobil: {w: 390, h: 844, label: 'Mobil'}, datamaskin: {w: 1280, h: 800, label: 'Datamaskin'}}
 const DEVICE_KEY = 'ferro-admin:device'
 
-// Runs inside the preview frame. Keeps it on the right screen and scroll
-// position, stops links from leaving the page, and reports back.
+// Runs inside the preview frame. Keeps the scroll position, turns links to other pages of
+// the site into a message to the admin (which renders that page), and stops forms and
+// links that leave the site.
 const AGENT = `(function(){
   var cfg = __CFG__;
-  var base = document.baseURI.split('#')[0];
-  try { if (cfg.hash) location.hash = cfg.hash; } catch (e) {}
-  function report(type) { parent.postMessage({ferroPreview: true, type: type, id: cfg.id, hash: location.hash, y: Math.round(scrollY)}, '*'); }
+  function report(type) { parent.postMessage({ferroPreview: true, type: type, id: cfg.id, path: cfg.path, y: Math.round(scrollY)}, '*'); }
+  function toAnchor(id) { var el = id && document.getElementById(id); if (el) el.scrollIntoView({behavior: 'instant'}); }
   document.addEventListener('click', function (e) {
     var a = e.target.closest && e.target.closest('a[href]');
     if (!a || e.defaultPrevented) return;
     var url; try { url = new URL(a.href); } catch (x) { return; }
     e.preventDefault();
-    if (url.href.split('#')[0] === base && url.hash) {
-      if (location.hash === url.hash) dispatchEvent(new HashChangeEvent('hashchange')); else location.hash = url.hash;
-    }
+    if (url.origin !== location.origin && url.origin !== new URL(document.baseURI).origin) return;
+    if (url.pathname.indexOf(cfg.base) !== 0) return;
+    var path = url.pathname.slice(cfg.base.length).replace(/index\\.html$/, '');
+    if (path === cfg.path) { toAnchor(url.hash.slice(1)); if (!url.hash) scrollTo(0, 0); return; }
+    parent.postMessage({ferroPreview: true, type: 'navigate', id: cfg.id, path: path, anchor: url.hash.slice(1)}, '*');
   }, true);
   document.addEventListener('submit', function (e) { e.preventDefault(); }, true);
-  addEventListener('message', function (e) {
-    if (e.source !== parent || !e.data || !e.data.ferroPreview) return;
-    if (e.data.type === 'goto' && e.data.hash !== location.hash) location.hash = e.data.hash;
-  });
   var t; addEventListener('scroll', function () { clearTimeout(t); t = setTimeout(function () { report('state'); }, 150); }, {passive: true});
-  addEventListener('hashchange', function () { report('state'); });
+  // The frame is hidden until it is ready, and hidden frames get no animation frames, so plain timers are used.
   document.addEventListener('DOMContentLoaded', function () {
-    setTimeout(function () { requestAnimationFrame(function () { if (cfg.y) scrollTo(0, cfg.y); requestAnimationFrame(function () { report('ready'); }); }); }, 60);
+    setTimeout(function () { if (cfg.anchor) toAnchor(cfg.anchor); else if (cfg.y) scrollTo(0, cfg.y); setTimeout(function () { report('ready'); }, 30); }, 60);
   });
-  addEventListener('load', function () { if (cfg.y && Math.abs(scrollY - cfg.y) > 2) scrollTo(0, cfg.y); });
+  addEventListener('load', function () { if (!cfg.anchor && cfg.y && Math.abs(scrollY - cfg.y) > 2) scrollTo(0, cfg.y); });
 })();`
 const QUIET = `<style>*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;transition:none!important;scroll-behavior:auto!important}
 html{scrollbar-width:none}::-webkit-scrollbar{display:none}</style>
@@ -51,7 +50,7 @@ export function createPreview() {
   let override = null
   let focus = null      // slug of the project being edited; shown even when hidden
   let seq = 0
-  let state = {hash: '#hjem', y: 0}
+  let state = {path: '', y: 0, anchor: ''}
   let timer
   const frames = [0, 1].map(i => h('iframe', {class: 'preview-frame' + (i ? '' : ' is-active'), title: 'Forhåndsvisning av nettstedet',
     sandbox: 'allow-scripts', referrerpolicy: 'no-referrer', tabindex: i ? '-1' : '0'}))
@@ -91,12 +90,13 @@ export function createPreview() {
   const img = path => path.startsWith('content/uploads/') ? imageUrl(path) : path
 
   function html() {
-    const siteBase = new URL('../', location.href).href
+    const siteBase = new URL('../', location.href)
     let data = content(override)
     if (focus) data = {...data, projects: data.projects.map(p => p.slug === focus ? {...p, published: true} : p)}
-    const {html} = renderSite(template, data, {inline: true, img})
-    const cfg = JSON.stringify({hash: state.hash, y: state.y, id: seq}).replace(/</g, '\\u003c')
-    return html.replace('<head>', () => `<head>\n<base href="${siteBase}">\n<script>${AGENT.replace('__CFG__', cfg)}</script>`)
+    const page = pageForPath(state.path) || {type: 'home'}
+    const html = renderPage(template, data, page, {img, base: siteBase.pathname})
+    const cfg = JSON.stringify({path: pagePath(page), base: siteBase.pathname, anchor: state.anchor, y: state.y, id: seq}).replace(/</g, '\\u003c')
+    return html.replace('<head>', () => `<head>\n<base href="${siteBase.href}">\n<script>${AGENT.replace('__CFG__', cfg)}</script>`)
       .replace('</head>', () => QUIET + '\n</head>')
   }
 
@@ -129,7 +129,8 @@ export function createPreview() {
     const i = frames.findIndex(f => f.contentWindow === e.source)
     if (i < 0 || !e.data?.ferroPreview) return
     if (e.data.type === 'ready' && i !== active) swap(e.data.id)
-    if (i === active || e.data.type === 'ready') state = {hash: e.data.hash || '#hjem', y: e.data.y || 0}
+    if (e.data.type === 'navigate' && i === active) { state = {path: e.data.path, y: 0, anchor: e.data.anchor || ''}; render(); return }
+    if ((i === active || e.data.type === 'ready') && e.data.id === seq) state = {path: e.data.path || '', y: e.data.y || 0, anchor: ''}
   })
 
   onChange(() => schedule())
@@ -153,10 +154,14 @@ export function createPreview() {
       focus = slug
       render()
     },
+    // hash: the old screen address of a part of the site, such as #om-oss or #prosjekt/<adresse>.
     goto(hash) {
-      if (!hash) return
-      state = {hash, y: 0}
-      frames[active].contentWindow?.postMessage({ferroPreview: true, type: 'goto', hash}, '*')
+      const target = hash && hashTarget(hash)
+      if (!target) return
+      const path = pagePath(target.page)
+      if (path === state.path && !target.anchor) return
+      state = {path, y: 0, anchor: target.anchor || ''}
+      render()
     },
     showVersion(path, data, label, actions) {
       override = data ? {path, data} : null
