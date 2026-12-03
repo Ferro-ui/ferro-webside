@@ -32,6 +32,8 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
   const finish={gable:'#e6edf6',side:'#f7f9fc',glass:'#d6ebf8',shutter:'#e4e8eb','roof-lit':'#fafbfd','roof-shade':'#e9eef4',seam:'#93a7ba'};
   // Printed, the walls and roof are white or nearly so; the faint tone only tells the planes apart.
   if(model.ink===true) Object.assign(finish,{gable:'#f0f3f7',side:'#fafbfc','roof-lit':'#fdfdfe','roof-shade':'#f1f4f7'});
+  // In the open model a building that stands there already is a closed, light grey box.
+  if(model.existing===true && view==='volume' && model.layer==='open' && model.ink!==true) Object.assign(finish,{gable:'#e2e5e8',side:'#eceef0','roof-lit':'#f1f2f4','roof-shade':'#e3e6e9'});
   // A building that stands there already is drawn light grey, without panel joints.
   const wallHex=existing?'#dfe3e7':ferroColors.hex('wall',model.wallColor), roofHex=existing?'#c9ced4':ferroColors.hex('roof');
   function tone(hex,k) {
@@ -312,6 +314,7 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
       }
     }
   }
+  let pictureOnly=false;
   function openings(wall) {
     const dragging=interactive && model.dragging===wall && !plan;
     if(dragging) {
@@ -327,7 +330,7 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
       const {start:a,end:b,bottom,top,type}=op;
       const q=(t,z)=>wallPoint(wall,t,z);
       const edge={window:'#477799',door:'#516e56',gate:'#94662c'}[type];
-      const key=interactive && op.group!==undefined?'o:'+op.group+':'+op.copy:'';
+      const key=interactive && op.group!==undefined && !pictureOnly?'o:'+op.group+':'+op.copy:'';
       const chosen=key && selection?.kind==='opening' && selection.group===op.group && selection.copy===op.copy;
       const name=ferroOpenings.types[type]+' '+(op.group+1)+' på '+ferroOpenings.walls[wall];
       if(plan && ink) {
@@ -573,7 +576,8 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
       return;
     }
     if(interior && r.level!=='ground') {
-      const lip=Math.min(3/scale,.12), xx=nearX===0?r.x:r.x+r.w, yy=nearY===0?r.y:r.y+r.d;
+      // An upper floor and a mezzanine deck show their 0,4 m build-up on the sides that face the camera.
+      const lip=r.level==='loft'?Math.min(3/scale,.12):ferroRooms.BUILDUP, xx=nearX===0?r.x:r.x+r.w, yy=nearY===0?r.y:r.y+r.d;
       face([p(xx,r.y,z),p(xx,r.y+r.d,z),p(xx,r.y+r.d,z-lip),p(xx,r.y,z-lip)],ink?'#c9d0d7':'#61788d','none');
       face([p(r.x,yy,z),p(r.x+r.w,yy,z),p(r.x+r.w,yy,z-lip),p(r.x,yy,z-lip)],ink?'#dde2e7':'#899fb2','none');
     }
@@ -833,11 +837,20 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
       if(!bare) halo(label(back[0],back[1]+size*.35,arriving?'ned':'opp',size,'middle','#204760')).setAttribute('pointer-events','none');
       return;
     }
-    for(let j=0;j<steps;j++) {
-      const t0=run*j/steps, t1=run*(j+1)/steps, h0=s.rise*j/steps, h1=s.rise*(j+1)/steps;
-      quad([at(t0,0,h0),at(t0,across,h0),at(t0,across,h1),at(t0,0,h1)],'#8ea5af');
+    const base=s.from && s.from!=='ground'?zOf(s.from):0, h=v=>base+v;
+    // Climbing towards the camera: the lower steps are further away and are painted first; the risers face away then.
+    const up=alongX?[rising?1:-1,0]:[0,rising?1:-1], toward=up[0]*Math.sin(angle)+up[1]*Math.cos(angle)>0;
+    const d0=at(0,0,0), d1=at(0,across,0), nearU=d1[1]>d0[1]?across:0, farU=across-nearU;
+    const stringer=u=>quad([at(0,u,h(0)),at(run,u,h(s.rise)),at(run,u,h(s.rise-.3)),at(.4,u,h(0))],ink?'#e6eaee':'#7f97a9',.8);
+    stringer(farU);
+    const order=[...Array(steps).keys()];
+    if(!toward) order.reverse();
+    for(const j of order) {
+      const t0=run*j/steps, t1=run*(j+1)/steps, h0=h(s.rise*j/steps), h1=h(s.rise*(j+1)/steps);
+      if(!toward) quad([at(t0,0,h0),at(t0,across,h0),at(t0,across,h1),at(t0,0,h1)],'#8ea5af');
       quad([at(t0,0,h1),at(t1,0,h1),at(t1,across,h1),at(t0,across,h1)],fill);
     }
+    stringer(nearU);
   }
   // beyond: the tag goes 22 units past this point (a wing or terrace in front of the wall), the leader still starts at origin.
   // extra: further out, for the second row of a dense grid. r shrinks only when even two rows would touch.
@@ -1133,29 +1146,87 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
       }
       for(const s of stairs.filter(q=>q.level===lv)) drawStair(s);
     }
-  } else if(layer==='open') {
+  } else if(layer==='open' && !existing) {
     const openStart=art.childNodes.length;
+    // The two walls away from the camera stand as light walls with their base wall and openings; the two near walls are
+    // cut away to their outline, so the rooms read clearly. Openings here are pictures only, not things to pick.
+    const farX=length-nearX, farY=width-nearY, farWalls=[farX===0?'front':'back',farY===0?'sideB':'sideA'], nearWalls=[nearX===0?'front':'back',nearY===0?'sideB':'sideA'];
+    pictureOnly=true;
+    for(const w of farWalls) {
+      const span=w.startsWith('side')?length:width, q=(t,z)=>wallPoint(w,t,z);
+      const profile=w.startsWith('side')?[0,span]:folds, head=t=>ferroOpenings.wallTop(model,w,t);
+      face([q(0,0),q(span,0),...profile.slice().reverse().map(t=>q(t,head(t)))],ink?'#f4f6f8':'#eef2f6','#a3b4c3',.9).setAttribute('fill-opacity',ink?1:.92);
+      if(baseWall) baseBand(w);
+      openings(w);
+    }
+    pictureOnly=false;
     face([p(0,0),p(length,0),p(length,width),p(0,width)],ink?'#f7f8f9':hallFill);
     const depth=r=>(r.x+r.w/2)*Math.sin(angle)+(r.y+r.d/2)*Math.cos(angle);
-    const outer=[{axis:'x',at:0,start:0,end:length},{axis:'x',at:width,start:0,end:length},{axis:'y',at:0,start:0,end:width},{axis:'y',at:length,start:0,end:width}];
+    const onOuterEdge=(a,b)=>(Math.abs(a[0]-b[0])<1e-6 && (Math.abs(a[0])<1e-6 || Math.abs(a[0]-length)<1e-6)) || (Math.abs(a[1]-b[1])<1e-6 && (Math.abs(a[1])<1e-6 || Math.abs(a[1]-width)<1e-6));
+    const shownNames=[];
     for(const lv of ferroRooms.order) {
       const items=levelRooms(lv).sort((a,b)=>depth(a)-depth(b));
       if(lv==='ground' || items.length) {
-        for(const r of items) roomSlab(r,{interior:true});
+        // Columns under a mezzanine, at its free corners and at most 6 m apart along its free edges.
         if(lv==='deck') for(const r of items) {
-          // A railing round the platform, 1 m above its deck.
-          const z=zOf(lv,r)+1, ring=[[r.x,r.y],[r.x+r.w,r.y],[r.x+r.w,r.y+r.d],[r.x,r.y+r.d]];
+          const z=zOf(lv,r)-ferroRooms.BUILDUP, ring=[[r.x,r.y],[r.x+r.w,r.y],[r.x+r.w,r.y+r.d],[r.x,r.y+r.d]], posts=new Map();
           for(let k=0;k<4;k++) {
             const a=ring[k], b=ring[(k+1)%4];
-            line(p(...a,z),p(...b,z),'#5f7a8e',1.1);line(p(...a,z-1),p(...a,z),'#7b93a5',.9);
+            if(onOuterEdge(a,b)) continue;
+            const n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/6-1e-9));
+            for(let i=0;i<=n;i++) {const q=[a[0]+(b[0]-a[0])*i/n,a[1]+(b[1]-a[1])*i/n];posts.set(q.map(v=>v.toFixed(2)).join(),q);}
+          }
+          for(const q of [...posts.values()].sort((u,v)=>(u[0]*Math.sin(angle)+u[1]*Math.cos(angle))-(v[0]*Math.sin(angle)+v[1]*Math.cos(angle)))) {
+            const n=line(p(...q,0),p(...q,z),'#4f6a80',2.4);n.setAttribute('stroke-linecap','round');n.dataset.column='';
           }
         }
-        const edges=lv==='deck'?[]:items.flatMap(roomEdges);
-        if(lv==='ground') edges.push(...outer.map(e=>({...e,z:0,top:height})));
+        // A stair further from the camera than the platform it climbs to is painted before the platform, so it goes behind it.
+        const own=stairs.filter(q=>q.level===lv), target=q=>items.find(r=>r.id===q.to) || items[0], behind=q=>depth(q)<depth(target(q));
+        for(const q of own.filter(behind)) drawStair(q);
+        for(const r of items) {roomSlab(r,{interior:true});shownNames.push(r);}
+        if(lv==='deck') for(const r of items) {
+          // A railing 1 m above the deck along its free edges, open where a stair arrives.
+          const z=zOf(lv,r)+1, ring=[[r.x,r.y],[r.x+r.w,r.y],[r.x+r.w,r.y+r.d],[r.x,r.y+r.d]];
+          const arrive=stairs.filter(q=>q.to===r.id && !q.missing && !q.inside);
+          for(let k=0;k<4;k++) {
+            const a=ring[k], b=ring[(k+1)%4];
+            if(onOuterEdge(a,b)) continue;
+            const alongX=Math.abs(a[1]-b[1])<1e-6, lo=alongX?Math.min(a[0],b[0]):Math.min(a[1],b[1]), hi=alongX?Math.max(a[0],b[0]):Math.max(a[1],b[1]), at=alongX?a[1]:a[0];
+            let parts=[[lo,hi]];
+            for(const q of arrive) {
+              const touches=alongX?(Math.abs(q.y-at)<1e-6 || Math.abs(q.y+q.d-at)<1e-6):(Math.abs(q.x-at)<1e-6 || Math.abs(q.x+q.w-at)<1e-6);
+              if(!touches) continue;
+              const [u,v]=alongX?[q.x,q.x+q.w]:[q.y,q.y+q.d];
+              parts=parts.flatMap(([m,n])=>[[m,Math.min(n,u)],[Math.max(m,v),n]]).filter(([m,n])=>n-m>1e-6);
+            }
+            for(const [m,n] of parts) {
+              const A=alongX?[m,at]:[at,m], B=alongX?[n,at]:[at,n];
+              line(p(...A,z),p(...B,z),'#5f7a8e',1.3).dataset.railing='';
+              for(const P of [A,B]) line(p(...P,z-1),p(...P,z),'#7b93a5',.9);
+            }
+          }
+        }
+        const edges=lv==='deck'?[]:items.flatMap(roomEdges).filter(e=>!(Math.abs(e.at)<1e-6 || Math.abs(e.at-(e.axis==='x'?width:length))<1e-6));
         if(edges.length) transparentWalls(edges,0,height);
-        for(const s of stairs.filter(q=>q.level===lv)) drawStair(s);
+        for(const q of own.filter(q=>!behind(q))) drawStair(q);
       }
       if(lv===model.section) break;
+    }
+    // The near walls, cut away: their outline, the top of the base wall and the openings in them, as thin lines.
+    for(const w of nearWalls) {
+      const span=w.startsWith('side')?length:width, q=(t,z)=>wallPoint(w,t,z), head=t=>ferroOpenings.wallTop(model,w,t);
+      const profile=w.startsWith('side')?[0,span]:folds;
+      const ring=face([q(0,0),q(span,0),...profile.slice().reverse().map(t=>q(t,head(t)))],'none','#8ea3b4',.9);ring.setAttribute('stroke-dasharray','6 4');
+      if(baseWall) line(q(0,baseTop),q(span,baseTop),'#8a9097',.9,'3 3');
+      for(const op of placed.filter(o=>o.wall===w)) {
+        const n=face([q(op.start,op.bottom),q(op.end,op.bottom),q(op.end,op.top),q(op.start,op.top)],'none',op.type==='window'?'#477799':op.type==='door'?'#516e56':'#94662c',1.1);
+        n.setAttribute('stroke-dasharray','4 2');
+      }
+    }
+    // Each room's name on its floor.
+    for(const r of shownNames) {
+      const z=zOf(r.level,r)+.02, c=p(r.x+r.w/2,r.y+r.d/2,z), a=p(r.x,r.y,z), b=p(r.x+r.w,r.y+r.d,z), size=11*textScale, text=roomName(r);
+      if(Math.abs(b[0]-a[0])+Math.abs(b[1]-a[1])>text.length*size*.6) halo(label(c[0],c[1]+size*.35,text,size,'middle','#17303e')).setAttribute('pointer-events','none');
     }
     // Only rooms and their grips take clicks: walls and stairs let them through, the rest of the picture rotates the model.
     if(roomOutline) {
@@ -1165,13 +1236,14 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
       if(model.blocked===chosenRoom.id) blockedOutline(roomOutline.corners);
       guideLines(roomOutline.z);roomHandles(chosenRoom,roomOutline.z);
     }
-    if(roof==='gable' && ['all','loft'].includes(model.section)) {
-      for(const x of [0,length]) {
-        const peak=p(x,width/2,height+rise);
-        if(!ink) face([p(x,0,height),peak,p(x,width,height)],'#b4d9ed','none').setAttribute('fill-opacity',.13);
-        for(const y of [0,width]) line(p(x,y,height),peak,'#849bad',1.25);
+    // The roof as a faint outline: the eaves, the gable profiles and the ridge, or the high side of a pulttak.
+    if(model.section==='all' || model.section==='loft' || model.section===[...ferroRooms.order].reverse().find(l=>levelRooms(l).length)) {
+      for(const x of [0,length]) for(let i=1;i<folds.length;i++) line(p(x,folds[i-1],top(folds[i-1])),p(x,folds[i],top(folds[i])),'#849bad',1.2);
+      for(const y of folds) {
+        const n=line(p(0,y,top(y)),p(length,y,top(y)),'#849bad',y===width/2 && roof==='gable'?1.35:1.1,y===width/2 && roof==='gable'?'7 3':'');
+        n.dataset.roofLine='';
       }
-      line(p(0,width/2,height+rise),p(length,width/2,height+rise),'#688299',1.35,'7 3');
+      if(!ink && roof!=='flat') face([p(farX,0,height),...folds.map(y=>p(farX,y,top(y))),p(farX,width,height)],'#b4d9ed','none').setAttribute('fill-opacity',.13);
     }
     // Only rooms and their grips take clicks: walls, roof lines and stairs let them through, the rest rotates the model.
     if(roomPick) for(const node of [...art.childNodes].slice(openStart)) if(!node.dataset?.key && !node.dataset?.roomHandle) node.setAttribute('pointer-events','none');
