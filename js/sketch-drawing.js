@@ -1062,7 +1062,7 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
       reach[ferroBodies.localWall(b.turn,sd)]=Math.max(0,...beyond);
     }
     const m=single?model:{...model,...b,...(own?{}:{selection:null,measurements:false,figureDraft:null,activeFigure:'',dragging:''}),
-      compose:true,reach,dims:own && (elevation?'height':true),turn:b.turn,shift:shiftOf(b),idSuffix:'-b'+i,scaleFigures:model.scaleFigures && i===0,
+      compose:true,reach,dims:own && !elevation,turn:b.turn,shift:shiftOf(b),idSuffix:'-b'+i,scaleFigures:model.scaleFigures && i===0,
       elevationWall:elevation?ferroBodies.localWall(b.turn,side):model.elevationWall};
     return {i,b,m,own,angle:studio?angle+b.turn*Math.PI/2:angle};
   });
@@ -1181,6 +1181,8 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
       const ends={sideA:[[r.x0,r.y1],[r.x1,r.y1],[0,out]],sideB:[[r.x0,r.y0],[r.x1,r.y0],[0,-out]],front:[[r.x0,r.y0],[r.x0,r.y1],[-out,0]],back:[[r.x1,r.y0],[r.x1,r.y1],[out,0]]}[sd];
       const [a,bb,[dx,dy]]=ends, p0=g(...a), p1=g(...bb);
       const vertical=sd==='front' || sd==='back';
+      // The whole building's own dimension already says it.
+      if(Math.abs(ferroBodies.along(b,sd)-(vertical?box.y1-box.y0:box.x1-box.x0))<.01) return;
       dimension([p0[0]+dx,p0[1]+dy],[p1[0]+dx,p1[1]+dy],fmt.format(ferroBodies.along(b,sd))+' m',vertical,sd==='front' || sd==='sideA');
     });
   }
@@ -1191,11 +1193,16 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
     const foot=frame.oy, x=v=>frame.ox+v*frame.scale;
     for(let k=1;k<marks.length;k++) if((marks[k]-marks[k-1])*frame.scale>18) dimension([x(marks[k-1]),foot+24],[x(marks[k]),foot+24],fmt.format(marks[k]-marks[k-1])+' m');
     if(marks.length>2) dimension([x(marks[0]),foot+72],[x(marks.at(-1)),foot+72],fmt.format(marks.at(-1)-marks[0])+' m');
+    // The wall height at each end of the facade, of the highest part that reaches that end.
+    for(const [end,dir] of [[marks[0],-1],[marks.at(-1),1]]) {
+      const h=Math.max(...list.filter((b,i)=>spans[i].some(v=>Math.abs(v-end)<.01)).map(b=>b.height));
+      if(Number.isFinite(h)) dimension([x(end)+dir*14,foot],[x(end)+dir*14,foot-h*frame.scale],fmt.format(h)+' m',true,dir<0);
+    }
   }
   if(!plan && !single) list.forEach((b,i)=>{
     if(!b.existing || elevation) return;
     const at=projections[i]?.centre;
-    if(at) label(at[0],at[1]+4,b.label,13,'middle','#3e4954');
+    if(at) label(at[0],at[1]+(i===active?30:4),b.label,13,'middle','#3e4954');
   });
   if(elevation && !single) list.forEach((b,i)=>{
     if(!b.existing) return;
@@ -1204,6 +1211,33 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
     label(at[0],at[1],b.label,13,'middle','#3e4954');
     void wall;
   });
+  // Where two parts of different height meet, or one stands there already: the junction line and both wall heights beside it.
+  if(!single && !plan && ['shell','drawing'].includes(model.layer) || !single && elevation) for(const j of ferroBodies.junctions(rects)) {
+    const A=list[j.a], B=list[j.b];
+    if(Math.abs(A.height-B.height)<.01 && !A.existing && !B.existing) continue;
+    const alongX=j.side==='sideA' || j.side==='sideB';
+    // In a facade the junction shows as a line only when it runs straight away from the viewer.
+    if(elevation && alongX===(side==='sideA' || side==='sideB')) continue;
+    const out={sideA:[0,1],sideB:[0,-1],front:[-1,0],back:[1,0]}[j.side];
+    // In 3D the junction is the corner where the end wall of the shorter part meets the other part: shown at the end whose end wall faces the camera.
+    const axis=alongX?[1,0]:[0,1], toward=axis[0]*s+axis[1]*c;
+    if(!elevation && Math.abs(toward)<.05) continue;
+    // The shorter part's end wall makes the corner; it is hidden when the other part stands between it and the camera.
+    const extent=k=>alongX?rects[k].x1-rects[k].x0:rects[k].y1-rects[k].y0, shared=j.hi-j.lo;
+    const ends=[j.a,j.b].filter(k=>Math.abs(extent(k)-shared)<.01);
+    if(!elevation && ends.length===1) {const n=ends[0]===j.b?out:[-out[0],-out[1]];if(n[0]*s+n[1]*c<=0) continue;}
+    const at=ferroBodies.onSide(rects[j.a],j.side,elevation || toward>0?j.hi:j.lo);
+    const foot=g(...at,0);
+    line(foot,g(...at,Math.max(A.height,B.height)),'#b4472f',2.2);
+    // Which way on the sheet each part lies from the junction: part a is on the inner side of its own side.
+    let da=Math.sign(g(at[0]-out[0],at[1]-out[1],0)[0]-foot[0]), db=Math.sign(g(at[0]+out[0],at[1]+out[1],0)[0]-foot[0]);
+    if(!da || !db || da===db) [da,db]=[-1,1];
+    for(const k of [j.a,j.b]) {
+      const part=list[k], dir=k===j.a?da:db, y=g(...at,part.height)[1];
+      line([foot[0],y],[foot[0]+dir*12,y],'#b4472f',2);
+      label(foot[0]+dir*15,y+4,fmt.format(part.height)+' m',12,dir>0?'start':'end','#7a2f1d');
+    }
+  }
   // A selected part (its popover open): a dashed outline of its footprint.
   if(interactive && model.selection?.kind==='body' && !single) {
     const r=rects[active], pts=[[r.x0,r.y0],[r.x1,r.y0],[r.x1,r.y1],[r.x0,r.y1]].map(([x,y])=>g(x,y,0));

@@ -237,6 +237,36 @@ ferroSketchLink.whenReady(linked => {
     });
     if(bodyNotes.length>6) bodyNotes.splice(0,bodyNotes.length-6);
   }
+  // Plain notes on how the parts meet, for the checks: heights, roofs running into walls or roofs, the existing building.
+  function bodyHints() {
+    const list=allBodies(), rects=ferroBodies.layout(list), out=[];
+    // The main building is «tilbygget» when it is the new part next to an existing building.
+    const name=i=>i===0 && list.length>1?(list.some(b=>b.existing)?'tilbygget':'hovedbygget'):lower(bodyLabel(i));
+    const Name=i=>{const t=name(i);return t.charAt(0).toUpperCase()+t.slice(1);};
+    for(const j of ferroBodies.junctions(rects)) {
+      const [lo,hi]=list[j.a].height<=list[j.b].height?[j.a,j.b]:[j.b,j.a];
+      const L=list[lo], H=list[hi], child=list[j.b].attach?.to===list[j.a].id?j.b:j.a, parent=child===j.b?j.a:j.b;
+      const id='junction-'+j.a+'-'+j.b, target={tab:'body',body:child};
+      const peak=ferroOpenings.rise(L)+L.height;
+      const existing=L.existing?lo:H.existing?hi:-1;
+      if(existing>=0 && !(L.existing && H.existing)) {
+        const fresh=existing===lo?hi:lo;
+        out.push({id,level:'tips',target,text:Name(fresh)+' står inntil det eksisterende bygget ('+fmt.format(list[existing].height)+' m vegghøyde). Overgangen mot det avklares i tilbudsfasen.'});
+      }
+      if(Math.abs(L.height-H.height)<.01) {
+        if(L.roof!=='flat' || H.roof!=='flat') out.push({id:id+'-roof',level:'tips',target,text:'Taket på '+name(child)+' møter taket på '+name(parent)+'. Takdalen mellom dem avklares i tilbudsfasen.'});
+        continue;
+      }
+      if(hi===child && existing<0) out.push({id:id+'-high',level:'tips',target,
+        text:(parent===0?'Tilbygget':Name(child))+' er høyere enn '+name(parent)+'. Overgangen i tak avklares i tilbudsfasen.'});
+      else if(peak<=H.height+.01) out.push({id:id+'-wall',level:'tips',target,text:'Taket på '+name(lo)+' går inn mot veggen på '+name(hi)+'. Beslag og tetting i overgangen avklares i tilbudsfasen.'});
+      else out.push({id:id+'-roofs',level:'tips',target,text:'Taket på '+name(lo)+' når opp i taket på '+name(hi)+'. Overgangen mellom takene avklares i tilbudsfasen.'});
+    }
+    for(const p of ferroBodies.problems(list,rects)) out.push({id:'body-'+p.kind+'-'+p.body,level:'viktig',target:{tab:'body',body:p.body},
+      text:Name(p.body)+(p.kind==='overlap'?' går inn i '+name(p.other)+'. Flytt eller gjør den mindre.':' står ikke inntil veggen den hører til.')});
+    bodyNotes.forEach((text,i)=>out.push({id:'body-note-'+i,level:'tips',target:{tab:'body',body:0},text}));
+    return out;
+  }
   // A change to the shape of the building is kept only when every part still stands against its wall without overlapping another.
   function reshape(change,message='Det er ikke plass til det: bygningsdelen ville gått inn i en annen del.') {
     const snapshot=allBodies().map(b=>({length:b.length,width:b.width,height:b.height,turn:b.turn,attach:b.attach && {...b.attach},openings:b.openings.map(g=>({...g}))}));
@@ -317,7 +347,7 @@ ferroSketchLink.whenReady(linked => {
     const existing=existingNext;existingNext=false;
     const along=existing?Math.round(Math.max(span*2,span+10)):span<3?span:Math.max(3,Math.round(span/2)), out=existing?Math.max(10,Math.round(W)):6;
     const roof=existing?'gable':parent.roof;
-    const turn=ferroBodies.turnFor(roof==='flat'?'gable':roof,side,roof==='mono'?'toward':roof==='flat'?'along':'out');
+    const turn=ferroBodies.turnFor(roof==='flat'?'gable':roof,side,roof==='mono'?'toward':roof==='flat' || existing?'along':'out');
     const [ex,ey]=side==='sideA' || side==='sideB'?[along,out]:[out,along];
     const [length,width]=turn%2?[ey,ex]:[ex,ey];
     const zone=normalizeZone({name:parent.zones[0]?.name || 'Lager',share:100});
@@ -787,7 +817,7 @@ ferroSketchLink.whenReady(linked => {
   function renderOverview() {
     const model={...state,zoneGeometry};
     const o=ferroChecks.overview(model);
-    hints=ferroChecks.run(model,o);
+    hints=[...ferroChecks.run(model,o),...bodyHints()].sort((a,b)=>(a.level==='viktig'?0:1)-(b.level==='viktig'?0:1));
     const rows=ferroChecks.rows(o), key=JSON.stringify([rows,hints]);
     const sendStep=find('[data-step="3"]');
     sendStep.dataset.count=hints.length || '';
@@ -804,6 +834,7 @@ ferroSketchLink.whenReady(linked => {
     const t=hint.target;
     if(step!==2) showStep(2,false);
     let focus;
+    if(t.tab==='body') {if(view==='facade') view='volume';selectBody(t.body);drawing.scrollIntoView({block:'center',behavior:smooth()});return;}
     if(t.tab==='openings') {
       if(t.add) {startPlacing(t.add);drawing.scrollIntoView({block:'center',behavior:smooth()});return;}
       if(t.wall) {field('elevation').value=globalWall(t.wall);view='facade';}
@@ -1850,6 +1881,7 @@ ferroSketchLink.whenReady(linked => {
   function fillStart() {
     start.elements.purpose.value=state.purpose;
     start.elements.roof.value=state.roof;
+    start.elements.addition.checked=state.addition===true;
     for(const [prop] of dimensions) start.elements.namedItem(prop).value=state[prop];
   }
   function applyStart() {
@@ -1860,6 +1892,7 @@ ferroSketchLink.whenReady(linked => {
       field(name).value=state[prop];
     }
     state.purpose=start.elements.purpose.value;
+    state.addition=start.elements.addition.checked;
     if(start.elements.roof.value!==state.roof){state.roof=start.elements.roof.value;buildRoomEditor();}
     fitOpenings(before);stash();settle();clearCovered();update();
   }
@@ -1882,6 +1915,8 @@ ferroSketchLink.whenReady(linked => {
     if(step===1 && n>1) {if(!start.reportValidity()) return;applyStart();}
     else if(step===2 && n===3 && !validDimensions()) return;
     showStep(n);
+    // «Tilbygg til eksisterende bygg»: the building from step 1 is the new part, and the existing one is placed next to it.
+    if(n===2 && state.addition && !bodies.some(b=>b.existing) && bodies.length<ferroBodies.MAX) {existingNext=true;attachAt(0,'sideB',state.length/2);}
   }
   root.querySelectorAll('[data-step],[data-step-go]').forEach(b=>b.onclick=()=>goStep(Number(b.dataset.step || b.dataset.stepGo)));
   start.onsubmit=e=>{e.preventDefault();goStep(2);};

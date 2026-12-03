@@ -435,3 +435,7 @@
 @keyframes ferro-attach{to{fill-opacity:.16}}
 .sketch .add-menu [aria-disabled=true]{color:#7d8b98;background:#f6f8fa}
 .sketch-pop [data-inspect=body] .inspect-grid .sketch-field{display:grid;grid-template-rows:1fr auto;align-items:end}
+/* Step 1: the one optional switch, on its own line under the measurements. */
+.sketch-start .start-addition{grid-column:1/-1;display:flex;align-items:center;gap:10px;min-height:44px;font-size:.95rem}
+.sketch-start .start-addition input{width:22px;height:22px;min-height:0;padding:0;accent-color:#21395d;flex:none}
+@media(min-width:800px){.sketch-start .start-addition{grid-column:1/6}.sketch-start button{grid-column:6}}
