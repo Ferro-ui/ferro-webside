@@ -455,7 +455,8 @@
 .site-footer__text { font-size: 15px; line-height: 1.55; color: var(--navy-muted); }
 /* The mark keeps its own black ground and form; the box is fixed, so a sharper file can replace it as is. */
 .site-footer__approved { display: flex; align-items: center; gap: var(--s-4); margin: var(--s-2) 0 0; max-width: 34ch; font-size: 15px; line-height: 1.45; color: var(--navy-text); }
-.site-footer__approved img { flex: none; width: 64px; height: 69px; object-fit: contain; }
+/* The mark's file is cropped to the artwork, so the black ground gets its margin here. */
+.site-footer__approved img { flex: none; box-sizing: content-box; width: 56px; height: 60px; padding: 10px; object-fit: contain; background: #000; }
 .site-footer__col { gap: 0; }
 .site-footer__heading { margin: 0 0 var(--s-2); font: 600 .875rem/1.4 var(--f-body); letter-spacing: 0; text-transform: none; color: var(--navy-heading); }
 .site-footer__link { min-height: 44px; font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; }

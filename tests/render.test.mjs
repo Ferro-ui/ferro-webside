@@ -55,7 +55,7 @@ test('the featured projects are three cards with the same markup and image sizes
 
 test('the footer has the approval mark beside its sentence in the brand column', () => {
   const brand = home.match(/<div class="site-footer__brand">([\s\S]*?)<\/div>/)[1]
-  assert.match(brand, /<p class="site-footer__approved"><img src="\/ferro-webside\/assets\/[^"]+\.webp" alt="" width="64" height="69"[^>]*><span>Ferro Stålentreprenør AS er sentralt godkjent\.<\/span><\/p>/)
+  assert.match(brand, /<p class="site-footer__approved"><img src="\/ferro-webside\/assets\/[^"]+\.webp" alt="" width="56" height="60"[^>]*><span>Ferro Stålentreprenør AS er sentralt godkjent\.<\/span><\/p>/)
   assert.doesNotMatch(home, /site-footer__badge/)
 })
 
