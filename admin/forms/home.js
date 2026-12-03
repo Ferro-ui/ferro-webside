@@ -7,6 +7,7 @@ import {store, siteDoc} from '../store.js'
 // Picking a project fills the empty fields of a scene or card from it.
 function prefill(def, row, slug) {
   if (def.type !== 'project') return false
+  if (!('start' in row) && !('meta' in row)) return false   // a quote only links to the project
   const p = [...store.docs.values()].find(d => d.kind === 'project' && d.current.slug === slug)?.current
   if (!p) return false
   const cats = siteDoc().current.categories

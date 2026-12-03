@@ -148,7 +148,8 @@ function renderNav() {
 
 function differsFromSection(site, section) {
   if (!site.published) return true
-  const pick = data => JSON.stringify(section.id === 'innstillinger' ? [data.settings, data.nav] : data[section.base[0]])
+  const pick = data => JSON.stringify(section.id === 'innstillinger' ? [data.settings, data.nav]
+    : section.id === 'kategorier' ? [data.categories, data.categoryPages] : data[section.base[0]])
   return pick(site.current) !== pick(site.published)
 }
 
@@ -280,7 +281,7 @@ async function publishDialog() {
 }
 
 function sectionFor(path) {
-  const map = {home: 'forside', about: 'om-oss', contact: 'kontakt', categoryPages: 'kategorier', settings: 'innstillinger', nav: 'innstillinger'}
+  const map = {home: 'forside', about: 'om-oss', contact: 'kontakt', categoryPages: 'kategorier', categories: 'kategorier', settings: 'innstillinger', nav: 'innstillinger'}
   return map[path[0]] || 'forside'
 }
 

@@ -73,6 +73,12 @@ Velg en versjon for å se den i forhåndsvisningen. **Gjenopprett** legger den i
 - Pilene ↑ og ↓ gjør det samme fra tastaturet.
 - Et prosjekt som vises på forsiden eller i dronefilmen, må være publisert.
 
+## Forside, kategorier og bunntekst
+
+- Under **Forside** endrer du også «Hva vi bygger», trinnene i «Slik jobber vi» og sitatene under «Kundene våre». Et sitat kan lenke til prosjektet det gjelder. Uten sitater vises ikke delen.
+- Under **Kategorier** endrer du navnene på prosjektkategoriene og rekkefølgen på lenkene over prosjektlisten. **+ Ny kategori** lager en ny. En kategori kan bare fjernes når ingen prosjekter bruker den. Adressen til kategorisiden endres ikke når du bytter navn.
+- Teksten under logoen nederst på hver side står under **Innstillinger**.
+
 ## Bilder
 
 Admin gjør bildet mindre i nettleseren før det lastes opp. Det lagres som WebP på maks 2400 px, og i tillegg 1280 og 640 px for mobil.
@@ -99,7 +105,6 @@ Under **Bilder** i et prosjekt ser du hovedbildet først og så bildene i galler
 - Det tar omtrent ett minutt fra du publiserer til nettstedet er oppdatert.
 - `robots.txt` virker bare på roten av et domene. Med eget domene begynner den å virke.
 - Byggingen stopper hvis innholdet har feil. Da blir den forrige versjonen av nettstedet stående. Feilen står i loggen under Actions på GitHub.
-- Navnene på prosjektkategoriene, kundesitatene og bunnteksten endres fortsatt i koden (`content/site.json` og `index.html`). Overskriften og innledningen på hver kategoriside endrer du under **Kategorier**.
 - Bare én person bør redigere den samme delen om gangen.
 - Skjemaet på kontaktsiden og steg 3 i «Skisser ditt bygg» sender henvendelsen via FormSubmit (formsubmit.co) til «Mottaker for forespørsler» under Kontakt. Nettstedet lagrer ingenting selv; FormSubmit oppbevarer innsendinger i 30 dager. En ny mottakeradresse må bekreftes én gang via e-posten FormSubmit sender. Feiler sendingen, eller har den besøkende lagt ved tegninger, får hun et e-postutkast i stedet.
 

@@ -4,7 +4,8 @@
     "title": "Ferro Stålentreprenør – stålbygg fra Ulefoss i Telemark",
     "description": "Ferro på Ulefoss bygger stålbygg for næring og landbruk: lagerbygg, verksteder, vaskehaller og driftsbygninger. Se prosjekter eller skisser ditt bygg i 3D.",
     "ogImage": "assets/img/share-1200x630.jpg",
-    "ogImageAlt": "Dronebilde av et stålbygg fra Ferro i Telemark"
+    "ogImageAlt": "Dronebilde av et stålbygg fra Ferro i Telemark",
+    "footerText": "Totalentreprenør for stålbygg til næring og landbruk."
   },
   "nav": [
     {
@@ -138,6 +139,29 @@
         {
           "title": "Overlevering",
           "text": "Du får nøkkelen til et ferdig bygg."
+        }
+      ]
+    },
+    "quotes": {
+      "heading": "Kundene våre",
+      "items": [
+        {
+          "text": "Den tette oppfølgingen, de gode løsningene vi fikk servert og hvor engasjerte Vegard og Ingar var, gjorde at vi raskt kunne flytte inn i et nytt og fremtidsrettet lokale.",
+          "name": "Reidar Brauti",
+          "org": "NTT AS",
+          "project": "skiensvegen-740"
+        },
+        {
+          "text": "Tett oppfølging, tålmodige og på ballen. De er gode rådgivere og passer på at vi får det vi trenger.",
+          "name": "Hermann Betten",
+          "org": "Dalen Mekaniske AS",
+          "project": "tokke-teknologipark"
+        },
+        {
+          "text": "Vi er også svært godt fornøyd med det arbeidet som denne entreprenøren utførte for oss og i tillegg var prisene meget konkurransedyktige.",
+          "name": "Einar Forberg",
+          "org": "Forberg Eiendomsselskap AS",
+          "project": "folkestadvegen-3"
         }
       ]
     }
