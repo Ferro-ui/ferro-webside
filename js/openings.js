@@ -44,7 +44,7 @@ const ferroOpenings = (() => {
   }
   const spanOf=(model,wall)=>wall.startsWith('side')?model.length:model.width;
   // Roof rise above the eaves, as drawn: the gable uses the ridge rise, a mono roof slopes up towards Langside A.
-  const rise=model=>model.roof==='gable'?ferroRooms.ridgeRise(model):model.roof==='mono'?Math.min(model.width*.14,model.height*.55):0;
+  const rise=model=>ferroRooms.roofRise(model);
   // Wall height at t metres along the facade, measured the same way the drawing places openings.
   function wallTop(model,wall,t) {
     const r=rise(model);

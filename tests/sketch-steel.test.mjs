@@ -262,3 +262,18 @@ test('the weight of a Bamble-sized hall is plausible, in kg/m²', () => {
   const b = hall({length: 54, width: 25}), kg = S.weight(S.members(b)) / (54 * 25)
   assert.ok(kg > 12 && kg < 50, kg)
 })
+
+test('roof pitch: 10° gable and 6° mono by default, a typed pitch wins, an old ridge rise is kept', () => {
+  assert.ok(near(R.roofRise(hall({width: 30, height: 8})), 2.645, .01), 'default gable 30 m wide')
+  assert.ok(near(O.rise(hall({width: 18, roof: 'mono'})), 1.892, .01), 'default mono 18 m wide')
+  assert.equal(R.roofRise(hall({roof: 'flat'})), 0)
+  assert.ok(near(R.roofRise(hall({width: 25, height: 7, pitch: 15})), 3.35, .01), '15° on 25 m')
+  assert.equal(R.ridgeRise(hall({width: 25, height: 7, ridgeRise: 5.05})), 5.05, 'an old link opens unchanged')
+  assert.ok(near(R.roofRise(hall({width: 25, height: 7, ridgeRise: 5.05, pitch: 15})), 3.35, .01), 'pitch wins over the old rise')
+  assert.ok(near(R.pitchOf(hall({width: 30, height: 8})), 10, .01))
+})
+
+test('a pitch outside 6..15 degrees is rejected', () => {
+  for (const p of [6, 10, 15]) assert.ok(R.validPitch(p), String(p))
+  for (const p of [5.9, 15.1, 0, -10, NaN, null, undefined, '10']) assert.ok(!R.validPitch(p), String(p))
+})
