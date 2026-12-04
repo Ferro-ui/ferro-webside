@@ -1,4 +1,4 @@
-// The steel frame of a building part for the 3D model view, sized the way Ferro builds (calibrated on their own IFC models):
+// The steel frame of a building part, sized the way Ferro builds (calibrated on their own IFC models). Not loaded on the site yet: kept for the SVG Stålramme layer.
 // square hollow columns, IPE roof beams with inner column lines so no span is over 6,5 m, T-section wind columns in the gables,
 // no haunches, no bracing, no purlins. A truss over the whole width only when the part asks for a column-free span (openSpan).
 // Members are plain data in the part's own frame (x along the length from Fremre gavl, y across from Langside B, z up), centre lines

@@ -456,58 +456,6 @@ ferroSketchLink.whenReady(linked => {
 
   find('[data-measurements]').onclick=()=>{measurements=!measurements;render();};
 
-  // The read-only 3D model (js/sketch-3d.mjs): fetched and built only when it is opened, and torn down when it is closed.
-  const model3d={button:find('[data-model3d]'),view:find('[data-model3d-view]'),roofButton:find('[data-model3d-roof]'),steelButton:find('[data-model3d-steel]'),msg:find('.model3d-msg'),canvas:find('.model3d-canvas'),handle:null,opening:false};
-  function model3dClose(back=true) {
-    model3d.handle?.dispose();model3d.handle=null;
-    model3d.view.hidden=true;model3d.msg.hidden=true;
-    document.removeEventListener('keydown',model3dKey,true);
-    model3d.button.setAttribute('aria-pressed','false');
-    if(back) model3d.button.focus();
-  }
-  function model3dKey(e) {if(e.key==='Escape') {e.preventDefault();e.stopPropagation();model3dClose();}}
-  function model3dNote(text) {model3d.msg.textContent=text;model3d.msg.hidden=false;}
-  function webglThere() {
-    try {const c=document.createElement('canvas');return !!(c.getContext('webgl2') || c.getContext('webgl'));} catch {return false;}
-  }
-  async function model3dOpen() {
-    if(model3d.opening) return;
-    if(!model3d.view.hidden) {model3dClose();return;}
-    model3d.opening=true;
-    model3d.view.hidden=false;model3d.msg.hidden=true;
-    model3d.button.setAttribute('aria-pressed','true');
-    model3d.roofButton.textContent='Skjul tak';model3d.roofButton.setAttribute('aria-pressed','true');
-    model3d.steelButton.setAttribute('aria-pressed','false');
-    document.addEventListener('keydown',model3dKey,true);
-    model3d.view.querySelector('[data-model3d-close]').focus();
-    try {
-      if(!webglThere()) {model3dNote('3D-visning støttes ikke på denne enheten.');return;}
-      const {mount}=await import('./sketch-3d.mjs');
-      if(model3d.view.hidden) return;
-      model3d.handle=mount(model3d.canvas,ferroGeometry.scene(allBodies()),{roof:true});
-    } catch(error) {
-      console.error(error);
-      model3dNote('Kunne ikke vise 3D-modellen. Prøv igjen senere.');
-    } finally {model3d.opening=false;}
-  }
-  model3d.button.onclick=model3dOpen;
-  find('[data-model3d-close]').onclick=()=>model3dClose();
-  model3d.steelButton.onclick=()=>{
-    const show=model3d.steelButton.getAttribute('aria-pressed')!=='true';
-    model3d.steelButton.setAttribute('aria-pressed',show);
-    model3d.handle?.setSteel(show);
-  };
-  model3d.roofButton.onclick=()=>{
-    const show=model3d.roofButton.getAttribute('aria-pressed')!=='true';
-    model3d.roofButton.setAttribute('aria-pressed',show);
-    model3d.roofButton.textContent=show?'Skjul tak':'Vis tak';
-    model3d.handle?.setRoof(show);
-  };
-  // Any other tool on the toolbar goes back to the sketch.
-  find('.sketch-toolbar').addEventListener('click',e=>{
-    const b=e.target.closest('button');
-    if(b && b!==model3d.button && !model3d.view.hidden) model3dClose(false);
-  });
   narrow.addEventListener('change',()=>render());
   for(const input of root.querySelectorAll('[name=wallColor]')) {
     input.nextElementSibling.style.setProperty('--swatch',ferroColors.hex('wall',input.value));

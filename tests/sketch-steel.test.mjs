@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import vm from 'node:vm'
 import {read} from './helpers.mjs'
 
-// The steel frame of the 3D model view, sized after Ferro's own models (see js/sketch-steel.js).
+// Steel frame sizing rules (not loaded on the site yet; kept for the SVG Stålramme layer), sized after Ferro's own models (see js/sketch-steel.js).
 const files = ['js/openings.js', 'js/room-plan.js', 'js/sketch-frame.js', 'js/sketch-steel.js']
 const ctx = {}
 vm.runInNewContext(files.map(read).join('\n;\n') + ';this.S=ferroSteel;this.F=ferroFrame;this.R=ferroRooms;this.O=ferroOpenings', ctx)
