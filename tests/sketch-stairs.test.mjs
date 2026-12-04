@@ -139,3 +139,38 @@ test('the summary names the stair: form, width, steps and where it stands', () =
   const storey = {length: 24, width: 15, height: 6, roof: 'gable', openings: [], rooms: [room(3, 'second', 0, 0, 7, 4, {name: 'Kontor 2'})]}
   assert.equal(stairs.target(storey, 3), '2. etasje')
 })
+
+test('a rise up to 3,3 m is one flight; above it two flights with a resting landing, and the run counts the landing', () => {
+  const one = plain(stairs.flights({x: 0, y: 0, w: 4, d: 1, up: 'x+', rise: 3, width: 1}))
+  assert.deepEqual(one, {flights: [{t0: 0, t1: 4, z0: 0, z1: 3, steps: 17}], landings: []})
+  assert.equal(stairs.run(3), 4)
+  assert.equal(stairs.run(3.3), stairs.run(3.3, 1.5), 'no landing at 3,3 m')
+  const rise = 5.1, n = stairs.risers(rise), len = stairs.run(rise)
+  assert.equal(n, 29)
+  assert.ok(len > stairs.run(3.3) && Math.abs(len - ((n - 2) * stairs.GOING + 1)) < .1 + 1e-9)
+  const s = {x: 0, y: 0, w: 1, d: len, up: 'y+', rise, width: 1}
+  const f = plain(stairs.flights(s))
+  assert.equal(f.flights.length, 2)
+  assert.equal(f.landings.length, 1)
+  assert.deepEqual(f.flights.map(q => q.steps), [15, 14], 'the lower flight takes the extra riser')
+  assert.equal(f.flights[0].steps + f.flights[1].steps, n)
+  const [a, b] = f.flights, [l] = f.landings
+  assert.equal(a.t0, 0)
+  assert.ok(Math.abs(b.t1 - len) < 1e-9, 'flights and landing fill the run')
+  assert.ok(Math.abs(l.t1 - l.t0 - 1) < 1e-9, 'landing 1 m long')
+  assert.ok(Math.abs(a.t1 - l.t0) < 1e-9 && Math.abs(l.t1 - b.t0) < 1e-9)
+  assert.ok(l.z > a.z0 && l.z < b.z1 && Math.abs(l.z - a.z1) < 1e-9 && Math.abs(l.z - b.z0) < 1e-9)
+  assert.equal(b.z1, rise)
+  // A wider stair has a longer landing; the description says so.
+  assert.equal(stairs.flights({...s, width: 1.4, d: stairs.run(rise, 1.4)}).landings[0].t1 - stairs.flights({...s, width: 1.4, d: stairs.run(rise, 1.4)}).landings[0].t0, 1.4)
+  assert.ok(stairs.describe({...s, level: 'deck', edge: 'y1', rise}, 'mesanin').includes('29 trinn · med repos · '))
+  assert.ok(!stairs.describe({...s, level: 'deck', edge: 'y1', rise: 3}, 'mesanin').includes('repos'))
+})
+
+test('a stair for a tall rise reserves the length of its landing when placed', () => {
+  const m = shop({height: 5.1})
+  const s = stairs.find(m, 4, 0)
+  assert.ok(!s.missing)
+  assert.equal(Math.max(s.w, s.d), stairs.run(s.rise, s.width))
+  assert.ok(s.rise > 3.3 ? stairs.landed(s.rise) : true)
+})

@@ -15,7 +15,28 @@ const ferroStairs = (() => {
   // Steps no higher than 18 cm and 25 cm deep: risers(rise) steps climb over one tread fewer, so that is the run.
   const RISE=.18, GOING=.25;
   const risers=rise=>Math.max(2,Math.ceil(rise/RISE-1e-9));
-  const run=rise=>Math.max(1.2,Math.ceil((risers(rise)-1)*GOING*10-1e-9)/10);
+  // A rise above 3,3 m gets a resting landing («repos», TEK17) halfway up: two flights and a flat landing as long as the
+  // stair is wide (at least 1 m). The landing takes the place of one tread at the join, so the treads are risers − 2.
+  const LANDING_FROM=3.3, MIN_LANDING=1;
+  const landed=rise=>rise>LANDING_FROM+1e-9;
+  const landing=width=>Math.max(MIN_LANDING,width ?? WIDTH);
+  // The risers of the lower flight: it gets the extra one when they cannot be split evenly.
+  const lower=rise=>Math.ceil(risers(rise)/2);
+  const run=(rise,width=WIDTH)=>{
+    if(!landed(rise)) return Math.max(1.2,Math.ceil((risers(rise)-1)*GOING*10-1e-9)/10);
+    return Math.ceil((risers(rise)-2)*GOING*10+landing(width)*10-1e-9)/10;
+  };
+  // The parts of a stair in its own coordinates, t metres from the foot along the climb and z metres above the foot:
+  // {flights: [{t0, t1, z0, z1, steps}], landings: [{t0, t1, z}]}. One flight up to 3,3 m; above it two flights with a
+  // landing between, the room the rectangle has beyond the landing and the treads shared out over the flights.
+  function flights(s) {
+    const len=s.up[0]==='x'?s.w:s.d, n=risers(s.rise);
+    if(!landed(s.rise)) return {flights:[{t0:0,t1:len,z0:0,z1:s.rise,steps:n}],landings:[]};
+    const n1=lower(s.rise), n2=n-n1, land=Math.min(landing(s.width),len), z=s.rise*n1/n;
+    // The length left for the flights goes to them in proportion to their treads (n1 − 1 and n2 − 1).
+    const f1=(len-land)*(n1-1)/(n1+n2-2), t1=f1, t2=f1+land;
+    return {flights:[{t0:0,t1,z0:0,z1:z,steps:n1},{t0:t2,t1:len,z0:z,z1:s.rise,steps:n2}],landings:[{t0:t1,t1:t2,z}]};
+  }
   const sides={y1:'langside A',y0:'langside B',x0:'fremre gavl',x1:'bakre gavl'};
   // The outer wall each edge of a platform faces, and the wall each climbing direction points to.
   const walls={y1:'sideA',y0:'sideB',x0:'front',x1:'back'};
@@ -65,7 +86,7 @@ const ferroStairs = (() => {
         out.push({...s,...base,arrival:arrival(r,s),...(ok?{}:{invalid:true})});
         continue;
       }
-      const length=run(rise);
+      const length=run(rise,width);
       const blockers=[...rooms(model).filter(q=>q.level===floor),...out.filter(s=>s.from===floor && !s.missing),
         ...fixed.filter(q=>q.s.from===floor && !out.some(o=>o.to===q.w.room.id && o.index===q.w.index)).map(q=>q.s)];
       const spot=candidates(r,length,model,width).find(s=>s.x>=-1e-6 && s.y>=-1e-6 && s.x+s.w<=model.length+1e-6 && s.y+s.d<=model.width+1e-6 &&
@@ -147,7 +168,7 @@ const ferroStairs = (() => {
     return spec.up[0]===spec.edge[0]?!spec.inside && spec.up===square[spec.edge]:true;
   }
   // The rectangle a hand-placed stair takes on the floor it stands on.
-  function shape(model,r,spec,length=run(ferroRooms.floorHeight(model,r.level,r))) {
+  function shape(model,r,spec,length=run(ferroRooms.floorHeight(model,r.level,r),widthOf(spec))) {
     const w=widthOf(spec), o=spec.offset, e=spec.edge, up=spec.up, L=length;
     let s;
     if(e==='ridge') {
@@ -224,7 +245,8 @@ const ferroStairs = (() => {
     if(!r) return null;
     const floor=from(r.level), placed=place(model);
     const others=[...rooms(model).filter(q=>q.level===floor),...placed.filter(s=>s.from===floor && !s.missing && !(s.to===id && s.index===index))];
-    return {r,floor,others,doors:doorways(model),length:run(ferroRooms.floorHeight(model,r.level,r)),current:placed.find(s=>s.to===id && s.index===index)};
+    const rise=ferroRooms.floorHeight(model,r.level,r), current=placed.find(s=>s.to===id && s.index===index);
+    return {r,floor,others,doors:doorways(model),rise,length:run(rise,widthOf(current)),current:current};
   }
   const centre=s=>[s.x+s.w/2,s.y+s.d/2];
   // Every place the stair could take, nearest to the point (its middle, in the part's metres) first among equals:
@@ -235,14 +257,15 @@ const ferroStairs = (() => {
     if(!c) return {any:null,ok:null};
     const cur=c.current && !c.current.missing?specOf(model,c.current):null, w=width ?? widthOf(cur || {width:c.current?.width});
     let any=null, ok=null;
-    for(const t of tracks(model,c.r,c.length,w)) {
+    const length=run(c.rise,w);
+    for(const t of tracks(model,c.r,length,w)) {
       if(only && ((only.edge!==undefined && t.edge!==only.edge) || !!t.inside!==!!only.inside)) continue;
       const stay=cur && cur.edge===t.edge && !!cur.inside===!!t.inside?0:.15, turn=cur && cur.up===t.up?0:.01;
       const n=Math.floor((t.hi-t.lo)/STEP+EPS), offsets=new Set([t.lo,t.hi]);
       for(let k=0;k<=n;k++) offsets.add(round(Math.ceil((t.lo-EPS)/STEP)*STEP+k*STEP));
       for(const offset of offsets) {
         if(offset<t.lo-EPS || offset>t.hi+EPS) continue;
-        const spec={edge:t.edge,inside:t.inside,up:t.up,offset:round(offset),width:w}, s=shape(model,c.r,spec,c.length);
+        const spec={edge:t.edge,inside:t.inside,up:t.up,offset:round(offset),width:w}, s=shape(model,c.r,spec,length);
         const [x,y]=centre(s), d=Math.hypot(x-point[0],y-point[1])+stay+turn;
         if(!any || d<any.d-EPS) any={spec,s,d};
         if((!ok || d<ok.d-EPS) && fits(model,c.r,s,c.others,c.doors)) ok={spec,s,d};
@@ -295,19 +318,19 @@ const ferroStairs = (() => {
   function places(model,id,index) {
     const c=context(model,id,index);
     if(!c) return [];
-    const width=widthOf(c.current), out=[];
-    for(const t of tracks(model,c.r,c.length,width)) {
+    const width=widthOf(c.current), out=[], length=run(c.rise,width);
+    for(const t of tracks(model,c.r,length,width)) {
       let q=out.find(o=>o.edge===t.edge && o.inside===!!t.inside);
       if(!q) out.push(q={edge:t.edge,inside:!!t.inside,fits:false});
       if(q.fits) continue;
-      for(let o=t.lo;o<=t.hi+EPS;o=round(o+STEP)) if(fits(model,c.r,shape(model,c.r,{...t,offset:o,width},c.length),c.others,c.doors)) {q.fits=true;break;}
+      for(let o=t.lo;o<=t.hi+EPS;o=round(o+STEP)) if(fits(model,c.r,shape(model,c.r,{...t,offset:o,width},length),c.others,c.doors)) {q.fits=true;break;}
     }
     return out;
   }
   // Whether stair index of room id would fit as spec, the other stairs staying where they are.
   function test(model,id,index,spec) {
     const c=context(model,id,index);
-    return !!c && sound(spec) && fits(model,c.r,shape(model,c.r,spec,c.length),c.others,c.doors);
+    return !!c && sound(spec) && fits(model,c.r,shape(model,c.r,spec,run(c.rise,widthOf(spec))),c.others,c.doors);
   }
   // The platform a stair goes to, as named inside a sentence: «mesanin», «lager 2», «2. etasje», «loft».
   function target(model,id) {
@@ -364,8 +387,8 @@ const ferroStairs = (() => {
     if(s.missing) return 'Trapp til '+to+' · plassering avklares';
     const where=s.level==='loft' && s.inside?'inne i loftet under mønet':
       (s.inside?(s.level==='deck'?'inne i dekket ved ':'inne i etasjen ved '):'ved ')+wall(walls[s.edge]);
-    return 'Trapp til '+to+' · rett · '+fmtW.format(s.width ?? WIDTH)+' m bred · '+risers(s.rise)+' trinn · '+where+(s.invalid?' · får ikke plass der den står':'');
+    return 'Trapp til '+to+' · rett · '+fmtW.format(s.width ?? WIDTH)+' m bred · '+risers(s.rise)+' trinn · '+(landed(s.rise)?'med repos · ':'')+where+(s.invalid?' · får ikke plass der den står':'');
   }
-  return {WIDTH,MIN_WIDTH,MAX_WIDTH,MAX,RISE,GOING,risers,run,sides,walls,toward,square,from,place,candidates,tracks,shape,fits,sound,
+  return {WIDTH,MIN_WIDTH,MAX_WIDTH,MAX,RISE,GOING,risers,run,landed,landing,flights,LANDING_FROM,sides,walls,toward,square,from,place,candidates,tracks,shape,fits,sound,
     headPoint,find,specOf,nearest,test,target,drag,step,ways,places,range,fresh,count,open,bare,clean,describe,widthOf,groups};
 })();

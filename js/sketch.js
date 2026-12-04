@@ -1429,7 +1429,7 @@ ferroSketchLink.whenReady(linked => {
     const steps=ferroStairs.risers(s.rise), size=fmt.format(Math.round(s.rise/steps*1000)/10)+' cm';
     text(find('[data-stair-note]'),s.missing?'Det er ikke plass til trappen ved kanten. Plasseringen avklares i tilbudsfasen.':
       s.invalid?'Trappen får ikke plass der den står. Flytt den, eller velg Plasser automatisk.':
-      steps+' trinn på '+size+' · '+fmt.format(Math.max(s.w,s.d))+' m lang.'+(s.auto?' Plassert automatisk.':''));
+      steps+' trinn på '+size+' · '+fmt.format(Math.max(s.w,s.d))+' m lang'+(ferroStairs.landed(s.rise)?' · med repos':'')+'.'+(s.auto?' Plassert automatisk.':''));
     find('[data-stair-auto]').disabled=!!s.auto;
   }
   find('[data-stair-edges]').onclick=e=>{
