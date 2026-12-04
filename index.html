@@ -157,6 +157,9 @@
             <label>Vegghøyde (m)<input name="height" type="number" min="2" max="20" step="0.1" value="4" required></label>
             <label>Takform<select name="roof"><option value="gable">Saltak</option><option value="mono">Pulttak</option><option value="flat">Flatt tak</option></select></label>
             <label class="start-addition"><input type="checkbox" name="addition"> Tilbygg til eksisterende bygg</label>
+            <fieldset class="start-presets"><legend>Planløsning</legend>
+              <div class="preset-grid" data-presets></div>
+            </fieldset>
             <button type="submit">Vis i 3D <span aria-hidden="true">→</span></button>
           </form>
           <div class="sketch-workbench" hidden>
@@ -261,11 +264,15 @@
                     <div class="sketch-field nudge-field"><label for="sketch-room-y" data-room-y-label>Fra langside B (m)</label>
                       <div class="nudge"><button type="button" data-room-nudge="y" data-by="-0.1" aria-label="Flytt 0,1 m mot langside B">−</button><input id="sketch-room-y" name="roomY" type="number" min="0" max="200" step="any" required><button type="button" data-room-nudge="y" data-by="0.1" aria-label="Flytt 0,1 m bort fra langside B">+</button></div></div>
                     <label class="sketch-field" data-room-height><span data-room-height-label>Romhøyde (m)</span><input name="roomH" type="number" min="0.5" max="30" step="any"></label>
+                    <label class="sketch-field" data-storey-floor hidden><span data-storey-floor-label>Gulvet i 2. etasje (m)</span><input name="storeyFloor" type="number" min="1" max="30" step="any"></label>
                     <label class="sketch-field" data-loft-insulation hidden>Isolering av loftet<select name="loftInsulation"><option>Avklares</option><option>Isolert</option><option>Uisolert</option></select></label>
                     <p class="inspector-note" data-room-note></p>
-                    <div class="inspect-actions"><button type="button" data-room-duplicate>Dupliser</button></div>
+                    <div class="inspect-actions"><button type="button" data-room-duplicate>Dupliser</button><button type="button" data-room-door-add>Legg til dør</button><button type="button" data-room-door-remove hidden>Fjern siste dør</button></div>
                   </div>
                   <div data-inspect="stair" hidden>
+                    <fieldset class="stair-picker" data-stair-type><legend>Trappetype</legend><div data-stair-types></div></fieldset>
+                    <fieldset class="stair-picker" data-stair-turn hidden><legend>Sving</legend><div data-stair-turns></div></fieldset>
+                    <fieldset class="stair-picker" data-stair-core hidden><legend>Midten</legend><div data-stair-cores></div></fieldset>
                     <fieldset class="stair-picker" data-stair-places><legend>Plassering</legend><div data-stair-edges></div></fieldset>
                     <div class="sketch-field nudge-field" data-stair-along><label for="sketch-stair-offset">Langs kanten (m)</label>
                       <div class="nudge"><button type="button" data-stair-nudge="-0.1" aria-label="Flytt trappen 0,1 m">−</button><input id="sketch-stair-offset" name="stairOffset" type="number" min="0" max="200" step="0.1" required><button type="button" data-stair-nudge="0.1" aria-label="Flytt trappen 0,1 m">+</button></div></div>
@@ -565,6 +572,7 @@
 <script src="js/room-plan.js"></script>
 <script src="js/sketch-massing.js"></script>
 <script src="js/sketch-stairs.js"></script>
+<script src="js/sketch-presets.js"></script>
 <script src="js/sketch-colors.js"></script>
 <script src="js/sketch-drawing.js"></script>
 <script src="js/sketch-pdf.js"></script>

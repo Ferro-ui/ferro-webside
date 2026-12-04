@@ -164,3 +164,61 @@ test('the hall label keeps clear of stairs too, and prefers a roomy spot to a lo
   const stair = {x: 0, y: 4, w: 8, d: 1, level: 'ground'}
   assert.deepEqual(plain(rooms.largestFree(m, [...m.rooms, stair])), {x: 0, y: 5, w: 20, d: 5})
 })
+
+test('Gang, Vindfang/Hall and Åpent areal are uses that survive a link, have no door of their own and are never unreachable', () => {
+  const m = hall({length: 20, width: 12, openings: [], parts: {}, rooms: [room(1, 4, 4, 12, 2, {use: 'Gang'}), room(2, 4, 0, 3, 4), room(3, 7, 0, 3, 4), room(4, 10, 0, 3, 4), room(5, 13, 0, 3, 4),
+    room(6, 0, 8, 4, 4, {use: 'Åpent areal'}), room(7, 16, 8, 4, 4, {use: 'Vindfang/Hall'})]})
+  const kept = plain(rooms.restore(m.rooms, m))
+  assert.deepEqual(kept.map(r => r.use), ['Gang', 'Kontor', 'Kontor', 'Kontor', 'Kontor', 'Åpent areal', 'Vindfang/Hall'])
+  assert.equal(rooms.doorOf(m, m.rooms, m.rooms[0]), null, 'no automatic door in a corridor')
+  assert.equal(rooms.doorOf(m, m.rooms, m.rooms[5]), null, 'nor in an open area')
+  for (const r of m.rooms.slice(1, 5)) assert.ok(rooms.doorOf(m, m.rooms, r), 'each office opens onto the corridor')
+  assert.ok(m.rooms.every(r => rooms.reachable(m, m.rooms, r, [])))
+  assert.ok(!checks.run(m).some(h => h.id.startsWith('access-')), 'no «ingen vei inn» hint')
+  assert.equal(rooms.useFor('Korridor 2'), 'Gang')
+  assert.notEqual(rooms.color(m.rooms[0]), rooms.color(m.rooms[1]))
+  assert.ok(!rooms.wallRuns(m, m.rooms, 'ground').some(w => w.axis === 'y' && w.at === 4 && w.start >= 8), 'an open area has no walls of its own')
+})
+
+test('the automatic door prefers a Gang, then free floor, then another room', () => {
+  const m = {length: 24, width: 12, height: 4, roof: 'gable', rooms: [
+    ...[0, 4, 8, 12].map((x, i) => room(i + 1, x, 0, 4, 4)),
+    room(5, 0, 4, 16, 2, {use: 'Gang'}),
+    ...[0, 4, 8, 12].map((x, i) => room(6 + i, x, 6, 4, 4))]}
+  for (const r of m.rooms.filter(q => q.use === 'Kontor')) {
+    const d = rooms.doorOf(m, m.rooms, r)
+    assert.equal(d.side, r.y === 0 ? 'y1' : 'y0', 'room ' + r.id)
+  }
+})
+
+test('extra doors survive restore, junk is dropped, and old door-only sketches are unchanged', () => {
+  const m = hall({rooms: [room(1, 5, 2, 4, 4)]})
+  const raw = {...m.rooms[0], door: {side: 'x1', t: 1}, doors: [{side: 'y0', t: 1.234}, {side: 'zz', t: 1}, {side: 'x0', t: 'a'}, null, {side: 'x0', t: 2}, 1, 2, 3, 4, 5]}
+  const [r] = rooms.restore([raw], m)
+  assert.deepEqual(plain(r.doors), [{side: 'y0', t: 1.234}, {side: 'x0', t: 2}])
+  const old = rooms.restore([{...m.rooms[0], door: {side: 'x1', t: 1}}], m)[0]
+  assert.equal(old.doors, undefined)
+  assert.deepEqual(plain(rooms.doorOf(m, [old], old)), plain(rooms.doorOf(m, [{...old, doors: undefined}], old)))
+  assert.equal(rooms.restore([{...m.rooms[0], doors: Array(9).fill({side: 'x0', t: 1})}], m)[0].doors.length, 4)
+})
+
+test('doorsOf lists the first door and the extra ones, skipping any that overlaps', () => {
+  const r = room(1, 5, 2, 6, 6, {door: {side: 'x0', t: 0.5}, doors: [{side: 'x0', t: 2}, {side: 'x1', t: 1}, {side: 'y0', t: 1}]})
+  const m = hall({rooms: [r]})
+  const ds = rooms.doorsOf(m, m.rooms, r)
+  assert.equal(ds.length, 4)
+  for (const a of ds) for (const b of ds) if (a !== b && a.side === b.side) assert.ok(a.t + a.w <= b.t + 1e-9 || b.t + b.w <= a.t + 1e-9)
+  r.doors.push({side: 'x0', t: 0.7})
+  const again = rooms.doorsOf(m, m.rooms, r)
+  assert.equal(again.length, 4, 'the overlapping one is skipped')
+  assert.deepEqual(plain(again.map(d => d.index)), [0, 1, 2, 3])
+  const added = rooms.addDoor(m, m.rooms, {...r, doors: []})
+  assert.ok(added && !(added.side === 'x0' && added.t < 1.4))
+})
+
+test('a room is reachable through an extra door too', () => {
+  const r = room(1, 5, 2, 6, 6, {doors: [{side: 'y1', t: 2}]})
+  const m = hall({rooms: [r]})
+  assert.ok(rooms.doorsOf(m, m.rooms, r).some(d => d.index === 1 && d.into === 'free'))
+  assert.equal(rooms.reachable(m, m.rooms, r, []), true)
+})

@@ -4,6 +4,9 @@
 // edges that face into the hall are tried first, then along an edge, then inside the platform along a free edge, through
 // an opening in its floor (inside: true). A loft is reached towards its ridge or a gable, where there is headroom.
 //
+// A stair can also be an L stair: two flights and a square corner landing, a 90° turn (spec type 'L', turn 'left'/'right'),
+// or a stair round a lift shaft (spec type 'wrap', turn, core 'lift'/'open'): three flights and two square corner landings
+// round a rectangular eye, only through an opening in the platform's floor (inside: true).
 // The visitor can place a stair by hand. The platform then keeps its stairs (at most two) on itself:
 // room.stairs = [{auto:true, width?} | {edge, inside, up, offset, width}], where edge is the platform edge it stands at
 // ('x0' its own Fremre gavl side, 'x1', 'y0', 'y1', or 'ridge' under the ridge of a loft), up the way it climbs and offset
@@ -15,7 +18,120 @@ const ferroStairs = (() => {
   // Steps no higher than 18 cm and 25 cm deep: risers(rise) steps climb over one tread fewer, so that is the run.
   const RISE=.18, GOING=.25;
   const risers=rise=>Math.max(2,Math.ceil(rise/RISE-1e-9));
-  const run=rise=>Math.max(1.2,Math.ceil((risers(rise)-1)*GOING*10-1e-9)/10);
+  // A rise above 3,3 m gets a resting landing («repos», TEK17) between the flights, each landing as long as the stair is wide
+  // (at least 1 m). A landing takes the place of one tread at the join, so the treads are risers − flights.
+  const LANDING_FROM=3.3, MIN_LANDING=1;
+  const landed=rise=>rise>LANDING_FROM+1e-9;
+  const landing=width=>Math.max(MIN_LANDING,width ?? WIDTH);
+  // The flights of a straight stair: one up to 3,3 m, else as few as keep every flight within 3,3 m. The risers are shared as
+  // evenly as they go, so the biggest flight has ceil(risers / flights): it may need one more flight than rise / 3,3 says.
+  const flightCount=rise=>{
+    if(!landed(rise)) return 1;
+    const n=risers(rise);
+    let k=Math.max(2,Math.ceil(rise/LANDING_FROM-1e-9));
+    while(k<n/2 && Math.ceil(n/k)*rise/n>LANDING_FROM+1e-9) k++;
+    return k;
+  };
+  const run=(rise,width=WIDTH)=>{
+    const k=flightCount(rise);
+    if(k===1) return Math.max(1.2,Math.ceil((risers(rise)-1)*GOING*10-1e-9)/10);
+    return Math.ceil((risers(rise)-k)*GOING*10+(k-1)*landing(width)*10-1e-9)/10;
+  };
+  // The parts of a stair in its own coordinates, t metres from the foot along the climb and z metres above the foot:
+  // {flights: [{t0, t1, z0, z1, steps}], landings: [{t0, t1, z}]}. One flight up to 3,3 m; above it flights with a
+  // landing between each, the room the rectangle has beyond the landings and the treads shared out over the flights.
+  function flights(s) {
+    const len=s.up[0]==='x'?s.w:s.d, n=risers(s.rise), k=flightCount(s.rise);
+    if(k===1) return {flights:[{t0:0,t1:len,z0:0,z1:s.rise,steps:n}],landings:[]};
+    const land=Math.min(landing(s.width),len/(k-1)), out={flights:[],landings:[]};
+    // The length left for the flights goes to them in proportion to their treads (steps − 1); the earlier flights get the extra riser.
+    const avail=len-land*(k-1);
+    let t=0, done=0;
+    for(let i=0;i<k;i++) {
+      const steps=Math.floor(n/k)+(i<n%k?1:0), z0=s.rise*done/n, z1=i===k-1?s.rise:s.rise*(done+steps)/n;
+      const t1=i===k-1?len:t+avail*(steps-1)/(n-k);
+      out.flights.push({t0:t,t1,z0,z1,steps});
+      if(i<k-1) {out.landings.push({t0:t1,t1:t1+land,z:z1});t=t1+land;}
+      done+=steps;
+    }
+    return out;
+  }
+  // An L stair (type 'L') has two flights at a right angle and a square corner landing width × width between them; turn
+  // ('left' | 'right', as seen walking up) says which way the climber turns at the landing. The landing counts as one tread,
+  // so the n − 2 treads are shared: a on the first flight, b on the last (the one that arrives at the platform).
+  // The placed stair keeps the bounding box of the whole: along its up (the last flight) width + b treads, across width + a.
+  const treads=rise=>{const t=Math.max(0,risers(rise)-2);return {a:Math.ceil(t/2),b:Math.floor(t/2)};};
+  const isL=spec=>spec?.type==='L';
+  // A stair round a lift (type 'wrap'): three flights round an eye B wide (the shaft) and A long, a square landing W × W at
+  // each end of the middle flight. The two landings count as treads: n − 3 treads, the middle flight has B / GOING, the
+  // rest goes to the first flight (the extra one) and the last. A is the longer of the two flights, at least 1,5 m.
+  // The placed stair keeps the bounding box: along its up (the last flight) A + W, across B + 2 W. null: too low a rise.
+  const EYE=1.5, EYE_TREADS=Math.round(EYE/GOING), LIFT_HEIGHT=2.2;
+  const isWrap=spec=>spec?.type==='wrap';
+  const bent=spec=>isWrap(spec)?'wrap':isL(spec);
+  const coreOf=spec=>spec?.core==='open'?'open':'lift';
+  const wrapTreads=rise=>{
+    const rest=risers(rise)-3-EYE_TREADS;
+    return rest<2?null:{a:Math.ceil(rest/2),m:EYE_TREADS,b:Math.floor(rest/2)};
+  };
+  const eyeLength=rise=>{const t=wrapTreads(rise);return t?Math.max(EYE,Math.ceil(Math.max(t.a,t.b)*GOING*20-1e-9)/20):null;};
+  // The part of a spec that makes its form: nothing for a straight stair.
+  const formOf=spec=>isL(spec)?{type:'L',turn:spec.turn}:isWrap(spec)?{type:'wrap',turn:spec.turn,core:coreOf(spec)}:{};
+  const size=(spec,rise)=>{
+    const w=widthOf(spec);
+    if(isWrap(spec)) {const A=eyeLength(rise);return A===null?null:{along:round(A+w),across:round(EYE+2*w)};}
+    if(!isL(spec)) return {along:run(rise,w),across:w};
+    // Each flight needs a tread of its own: a rise this low has no L stair.
+    const {a,b}=treads(rise);
+    return a<1 || b<1?null:{along:round(w+b*GOING),across:round(w+a*GOING)};
+  };
+  const vec={'x+':[1,0],'x-':[-1,0],'y+':[0,1],'y-':[0,-1]};
+  const dirOf=([x,y])=>x>0?'x+':x<0?'x-':y>0?'y+':'y-';
+  // The parts of an L stair in the part's metres, from its bounding box s {x, y, w, d, up, width, turn, rise}:
+  // {parts: [first flight, last flight], corner}. Each flight {x, y, w, d, up, z0, z1, steps}, the corner {x, y, w, d, z}.
+  // In local (t along up, q across, q running the way the first flight climbs) the landing is t 0..W, q a..U at the foot
+  // of the last flight, which runs t W..T on the q side beyond; the first flight is t 0..W, q 0..a. The head of the last
+  // flight is flush with the box at t = T, like the head of a straight stair.
+  // A rectangle of a stair's local frame in the part's metres: t along its up ut, q across in direction uq, from its corner o.
+  function localRects(s,ut,uq) {
+    const o=[ut[0]+uq[0]>0?s.x:s.x+s.w, ut[1]+uq[1]>0?s.y:s.y+s.d];
+    return (t0,t1,q0,q1)=>{
+      const A=[o[0]+ut[0]*t0+uq[0]*q0,o[1]+ut[1]*t0+uq[1]*q0], B=[o[0]+ut[0]*t1+uq[0]*q1,o[1]+ut[1]*t1+uq[1]*q1];
+      return {x:round(Math.min(A[0],B[0])),y:round(Math.min(A[1],B[1])),w:round(Math.abs(B[0]-A[0])),d:round(Math.abs(B[1]-A[1]))};
+    };
+  }
+  function lshape(s) {
+    const W=widthOf(s), n=risers(s.rise), {a,b}=treads(s.rise), ut=vec[s.up];
+    const uv=s.turn==='right'?[ut[1],-ut[0]]:[-ut[1],ut[0]];
+    const rect=localRects(s,ut,uv);
+    const A=a*GOING, T=W+b*GOING, U=W+A, z=s.rise*(a+1)/n;
+    return {parts:[{...rect(0,W,0,A),up:dirOf(uv),z0:0,z1:round(z),steps:a+1},{...rect(W,T,A,U),up:s.up,z0:round(z),z1:s.rise,steps:b+1}],corner:{...rect(0,W,A,U),z:round(z)}};
+  }
+  // The parts of a stair round a lift in the part's metres, from its bounding box s {x, y, w, d, up, width, turn, rise}:
+  // {parts: [first flight, middle flight, last flight], corners: [two landings], eye}. In local (t along up, q across, q
+  // running the way the middle flight climbs) the head end is t = T = W + A, flush with the box like the head of a straight
+  // stair. The first flight climbs against up at q 0..W, t W..T; the first landing is t 0..W, q 0..W; the middle flight
+  // crosses t 0..W at q W..W+B; the second landing is t 0..W, q W+B..Q; the last flight climbs along up at q W+B..Q,
+  // t W..T. The eye (the shaft) is t W..T, q W..W+B, open at the head end. turn is the way you turn at both landings.
+  // turn is seen walking up the first flight, as for L: it turns that way at each landing. With up 'y-' (towards the top of
+  // the sheet) and turn 'left' the first flight, at the left, climbs down the sheet from the head end (top) to C1, the
+  // middle flight crosses to the right and the last flight climbs back up beside the eye:
+  //     F1 | eye | F3        top = head end (flush with the box edge)
+  //     F1 |     | F3
+  //     C1 +-F2--+ C2        bottom = the landings
+  function wrapshape(s) {
+    const W=widthOf(s), n=risers(s.rise), t=wrapTreads(s.rise), A=eyeLength(s.rise), ut=vec[s.up], B=EYE;
+    const against=[-ut[0],-ut[1]], uq=s.turn==='right'?[-against[1],against[0]]:[against[1],-against[0]];
+    const rect=localRects(s,ut,uq), T=W+A, Q=B+2*W;
+    const s1=t.a+1, s2=t.m+1, s3=t.b+1, z1=s.rise*s1/n, z2=s.rise*(s1+s2)/n;
+    return {
+      parts:[{...rect(W,T,0,W),up:dirOf(against),z0:0,z1:round(z1),steps:s1},
+        {...rect(0,W,W,W+B),up:dirOf(uq),z0:round(z1),z1:round(z2),steps:s2},
+        {...rect(W,T,W+B,Q),up:s.up,z0:round(z2),z1:s.rise,steps:s3}],
+      corners:[{...rect(0,W,0,W),z:round(z1)},{...rect(0,W,W+B,Q),z:round(z2)}],
+      eye:rect(W,T,W,W+B)
+    };
+  }
   const sides={y1:'langside A',y0:'langside B',x0:'fremre gavl',x1:'bakre gavl'};
   // The outer wall each edge of a platform faces, and the wall each climbing direction points to.
   const walls={y1:'sideA',y0:'sideB',x0:'front',x1:'back'};
@@ -29,6 +145,8 @@ const ferroStairs = (() => {
   const widthOf=spec=>round(clamp(Number.isFinite(spec?.width)?spec.width:WIDTH,MIN_WIDTH,MAX_WIDTH));
   // The level a stair to this level stands on.
   const from=level=>level==='third'?'second':'ground';
+  // The rise of a stair to a platform: from the floor it stands on to the floor of the platform (3. etasje: from 2. etasje).
+  const riseOf=(model,r)=>ferroRooms.floorHeight(model,r.level,r)-ferroRooms.floorHeight(model,from(r.level));
   const rooms=model=>model.rooms || [];
   // The platforms that need a stair, in the order their stairs are placed: the biggest first. Rooms of a storey that touch
   // one another are reached through each other and share their stairs. Each group: {lead, rooms}.
@@ -56,7 +174,7 @@ const ferroStairs = (() => {
     const out=[], doors=doorways(model), all=groups(model).flatMap(g=>wanted(g).map(w=>({...w,g})));
     const fixed=all.filter(w=>!w.spec.auto).map(w=>({w,s:stairOf(model,w)}));
     for(const w of all) {
-      const r=w.room, rise=ferroRooms.floorHeight(model,r.level,r), floor=from(r.level), width=widthOf(w.spec);
+      const r=w.room, rise=riseOf(model,r), floor=from(r.level), width=widthOf(w.spec);
       const base={to:r.id,index:w.index,level:r.level,from:floor,rise,width,auto:!!w.spec.auto};
       if(!w.spec.auto) {
         const s=fixed.find(q=>q.w===w).s;
@@ -65,7 +183,7 @@ const ferroStairs = (() => {
         out.push({...s,...base,arrival:arrival(r,s),...(ok?{}:{invalid:true})});
         continue;
       }
-      const length=run(rise);
+      const length=run(rise,width);
       const blockers=[...rooms(model).filter(q=>q.level===floor),...out.filter(s=>s.from===floor && !s.missing),
         ...fixed.filter(q=>q.s.from===floor && !out.some(o=>o.to===q.w.room.id && o.index===q.w.index)).map(q=>q.s)];
       const spot=candidates(r,length,model,width).find(s=>s.x>=-1e-6 && s.y>=-1e-6 && s.x+s.w<=model.length+1e-6 && s.y+s.d<=model.width+1e-6 &&
@@ -123,8 +241,11 @@ const ferroStairs = (() => {
   // The ways a stair can stand at a platform, each a track along which it slides: {edge, inside, up, lo, hi} with the
   // offsets it may take. Square to an edge (climbing onto it), along an edge outside (climbing towards one end) and along
   // an edge inside, through an opening in the floor. A loft: through its floor under the ridge, or at a gable end.
-  function tracks(model,r,length,width) {
-    const out=[], add=(edge,inside,up,lo,hi)=>{if(hi>=lo-EPS) out.push({edge,inside,up,lo:round(lo),hi:round(Math.max(lo,hi))});};
+  // L: false (straight), true (an L stair) or 'wrap' (a stair round a lift: only inside a platform, never a loft).
+  function tracks(model,r,length,width,L=false) {
+    if(L && r.level==='loft') return [];
+    if(L==='wrap' && !(length>0 && width>0)) return [];
+    const out=[], add=(edge,inside,up,lo,hi)=>{if(hi>=lo-EPS && (L!=='wrap' || inside)) out.push({edge,inside,up,lo:round(lo),hi:round(Math.max(lo,hi))});};
     if(r.level==='loft') {
       for(const up of ['x-','x+']) add('ridge',true,up,.1,r.w-length-.1);
       for(const up of ['y+','y-']) add('ridge',true,up,.1,r.w-width-.1);
@@ -142,13 +263,24 @@ const ferroStairs = (() => {
   // Whether a hand-placed stair asks for something that can exist: a known edge, a way up that fits it, a number.
   function sound(spec) {
     if(!spec || typeof spec!=='object' || !ups.includes(spec.up) || !Number.isFinite(spec.offset)) return false;
+    if(spec.type!==undefined) {
+      const turned=spec.edge!=='ridge' && (spec.turn==='left' || spec.turn==='right');
+      // A stair round a lift stands inside, along an edge.
+      const ok=spec.type==='L'?turned:spec.type==='wrap'?turned && spec.inside===true && edges.includes(spec.edge) && spec.up[0]!==spec.edge[0] && (spec.core===undefined || spec.core==='lift' || spec.core==='open'):false;
+      if(!ok) return false;
+    }
     if(spec.edge==='ridge') return true;
     if(!edges.includes(spec.edge)) return false;
     return spec.up[0]===spec.edge[0]?!spec.inside && spec.up===square[spec.edge]:true;
   }
   // The rectangle a hand-placed stair takes on the floor it stands on.
-  function shape(model,r,spec,length=run(ferroRooms.floorHeight(model,r.level,r))) {
-    const w=widthOf(spec), o=spec.offset, e=spec.edge, up=spec.up, L=length;
+  function shape(model,r,spec,dims) {
+    // A loft has no opening in its floor to turn in: a stair with a form on a loft is a straight one.
+    if(r.level==='loft' && spec.type) {spec={edge:spec.edge,inside:spec.inside,up:spec.up,offset:spec.offset,width:spec.width};dims=null;}
+    dims=dims || size(spec,riseOf(model,r));
+    // A bent stair needs a rise it fits: else it has no size and does not fit.
+    if(!dims) return {x:0,y:0,w:0,d:0,up:spec.up,edge:spec.edge,inside:true,from:from(r.level),...formOf(spec)};
+    const w=dims.across, o=spec.offset, e=spec.edge, up=spec.up, L=dims.along;
     let s;
     if(e==='ridge') {
       const ridge=model.width/2;
@@ -159,7 +291,11 @@ const ferroStairs = (() => {
       else if(!spec.inside) s={y1:{x:along,y:r.y+r.d,w:L,d:w},y0:{x:along,y:r.y-w,w:L,d:w},x1:{x:r.x+r.w,y:along,w,d:L},x0:{x:r.x-w,y:along,w,d:L}}[e];
       else s={y1:{x:along,y:r.y+r.d-w-.1,w:L,d:w},y0:{x:along,y:r.y+.1,w:L,d:w},x1:{x:r.x+r.w-w-.1,y:along,w,d:L},x0:{x:r.x+.1,y:along,w,d:L}}[e];
     }
-    return {x:round(s.x),y:round(s.y),w:round(s.w),d:round(s.d),up,edge:e,inside:e==='ridge' || !!spec.inside,from:from(r.level)};
+    const out={x:round(s.x),y:round(s.y),w:round(s.w),d:round(s.d),up,edge:e,inside:e==='ridge' || !!spec.inside,from:from(r.level)};
+    const rise=riseOf(model,r);
+    if(isL(spec)) Object.assign(out,formOf(spec),lshape({...out,width:widthOf(spec),turn:spec.turn,rise}));
+    if(isWrap(spec)) Object.assign(out,formOf(spec),wrapshape({...out,width:widthOf(spec),turn:spec.turn,rise}));
+    return out;
   }
   function stairOf(model,w) {return sound(w.spec)?shape(model,w.room,w.spec):{x:0,y:0,w:0,d:0,up:'x+',edge:'y1',inside:false,from:from(w.room.level)};}
   // A hand-placed stair fits where it stands inside the part, on free floor of the level below (clear of its rooms, the
@@ -169,6 +305,8 @@ const ferroStairs = (() => {
     if(!(s.w>EPS && s.d>EPS)) return false;
     if(!(s.x>=-EPS && s.y>=-EPS && s.x+s.w<=model.length+EPS && s.y+s.d<=model.width+EPS)) return false;
     if(others.some(q=>overlaps(q,s)) || doors.some(q=>overlaps(q,s))) return false;
+    // An L stair beside the platform must arrive at it: with the wrong turn its last flight leads away.
+    if(!s.inside && s.parts && !arrival(r,s)) return false;
     const level=rooms(model).filter(q=>q.level===r.level && q.id!==r.id);
     if(s.inside) {
       if(!(s.x>=r.x-EPS && s.y>=r.y-EPS && s.x+s.w<=r.x+r.w+EPS && s.y+s.d<=r.y+r.d+EPS)) return false;
@@ -185,6 +323,7 @@ const ferroStairs = (() => {
   }
   // The middle of the top step: where the stair arrives.
   function headPoint(s) {
+    if(s.parts) s=s.parts[s.parts.length-1];
     const alongX=s.up[0]==='x', rising=s.up[1]==='+';
     return alongX?[rising?s.x+s.w:s.x,s.y+s.d/2]:[s.x+s.w/2,rising?s.y+s.d:s.y];
   }
@@ -192,6 +331,7 @@ const ferroStairs = (() => {
   // the line at, from lo to hi), or null for a stair that comes up through the floor.
   function arrival(r,s) {
     if(s.inside) return null;
+    if(s.parts) s=s.parts[s.parts.length-1];
     const alongX=s.up[0]==='x', rising=s.up[1]==='+';
     const onY=Math.abs(s.y-(r.y+r.d))<EPS?r.y+r.d:Math.abs(s.y+s.d-r.y)<EPS?r.y:null;
     const onX=Math.abs(s.x-(r.x+r.w))<EPS?r.x+r.w:Math.abs(s.x+s.w-r.x)<EPS?r.x:null;
@@ -216,7 +356,7 @@ const ferroStairs = (() => {
     if(!r) return null;
     const ridge=r.level==='loft' && s.inside;
     const offset=ridge?s.x-r.x:s.edge[0]==='y'?s.x-r.x:s.y-r.y;
-    return {edge:ridge?'ridge':s.edge,inside:!!s.inside,up:s.up,offset:round(offset),width:widthOf(s)};
+    return {edge:ridge?'ridge':s.edge,inside:!!s.inside,up:s.up,offset:round(offset),width:widthOf(s),...formOf(s)};
   }
   // What the other stairs and rooms of the level below leave free for stair index of room id: its context for fits().
   function context(model,id,index) {
@@ -224,28 +364,39 @@ const ferroStairs = (() => {
     if(!r) return null;
     const floor=from(r.level), placed=place(model);
     const others=[...rooms(model).filter(q=>q.level===floor),...placed.filter(s=>s.from===floor && !s.missing && !(s.to===id && s.index===index))];
-    return {r,floor,others,doors:doorways(model),length:run(ferroRooms.floorHeight(model,r.level,r)),current:placed.find(s=>s.to===id && s.index===index)};
+    const rise=riseOf(model,r), current=placed.find(s=>s.to===id && s.index===index);
+    return {r,floor,others,doors:doorways(model),rise,dims:size(current || {},rise) || {along:0,across:0},current:current};
   }
   const centre=s=>[s.x+s.w/2,s.y+s.d/2];
   // Every place the stair could take, nearest to the point (its middle, in the part's metres) first among equals:
   // {any: the nearest place at all, ok: the nearest place where it fits}, each {spec, s, d}. only: limits the search to
   // one edge ({edge, inside}). A small detour keeps the stair on its own track and its own way up.
-  function nearest(model,id,index,point,{only=null,width=null}={}) {
+  // type: 'L' | 'wrap' | 'straight' to change the form of the stair (it keeps its own otherwise), turn: the way an L or wrap stair
+  // turns, core: 'lift' | 'open' for a stair round a lift.
+  function nearest(model,id,index,point,{only=null,width=null,type=null,turn=null,core=null}={}) {
     const c=context(model,id,index);
     if(!c) return {any:null,ok:null};
     const cur=c.current && !c.current.missing?specOf(model,c.current):null, w=width ?? widthOf(cur || {width:c.current?.width});
     let any=null, ok=null;
-    for(const t of tracks(model,c.r,c.length,w)) {
+    const form=type===null?cur?.type:type;
+    const kind=form==='L'?{type:'L',turn:turn || cur?.turn || 'left'}:form==='wrap'?{type:'wrap',turn:turn || cur?.turn || 'left',core:core || cur?.core || 'lift'}:{};
+    const dims=size({width:w,...kind},c.rise);
+    if(!dims) return {any:null,ok:null};
+    // An L stair arrives only with the right turn at a place: the turn given (or its own) is kept where it works, else the other.
+    const kinds=kind.type==='L'?[kind,{...kind,turn:kind.turn==='left'?'right':'left'}]:[kind];
+    for(const t of tracks(model,c.r,dims.along,dims.across,bent(kind))) {
       if(only && ((only.edge!==undefined && t.edge!==only.edge) || !!t.inside!==!!only.inside)) continue;
       const stay=cur && cur.edge===t.edge && !!cur.inside===!!t.inside?0:.15, turn=cur && cur.up===t.up?0:.01;
       const n=Math.floor((t.hi-t.lo)/STEP+EPS), offsets=new Set([t.lo,t.hi]);
       for(let k=0;k<=n;k++) offsets.add(round(Math.ceil((t.lo-EPS)/STEP)*STEP+k*STEP));
       for(const offset of offsets) {
         if(offset<t.lo-EPS || offset>t.hi+EPS) continue;
-        const spec={edge:t.edge,inside:t.inside,up:t.up,offset:round(offset),width:w}, s=shape(model,c.r,spec,c.length);
-        const [x,y]=centre(s), d=Math.hypot(x-point[0],y-point[1])+stay+turn;
-        if(!any || d<any.d-EPS) any={spec,s,d};
-        if((!ok || d<ok.d-EPS) && fits(model,c.r,s,c.others,c.doors)) ok={spec,s,d};
+        const [x,y]=centre(shape(model,c.r,{edge:t.edge,inside:t.inside,up:t.up,offset:round(offset),width:w,...kind},dims)), d=Math.hypot(x-point[0],y-point[1])+stay+turn;
+        kinds.forEach((k,i)=>{
+          const spec={edge:t.edge,inside:t.inside,up:t.up,offset:round(offset),width:w,...k}, s=shape(model,c.r,spec,dims), dk=d+(i?.05:0);
+          if(i===0 && (!any || d<any.d-EPS)) any={spec,s,d};
+          if((!ok || dk<ok.d-EPS) && fits(model,c.r,s,c.others,c.doors)) ok={spec,s,d:dk};
+        });
       }
     }
     return {any,ok};
@@ -270,14 +421,14 @@ const ferroStairs = (() => {
   function step(model,id,index,by) {
     const c=context(model,id,index);
     if(!c?.current || c.current.missing) return null;
-    const spec=specOf(model,c.current), t=tracks(model,c.r,c.length,spec.width).find(q=>q.edge===spec.edge && !!q.inside===!!spec.inside && q.up===spec.up);
+    const spec=specOf(model,c.current), t=tracks(model,c.r,c.dims.along,c.dims.across,bent(spec)).find(q=>q.edge===spec.edge && !!q.inside===!!spec.inside && q.up===spec.up);
     if(!t) return null;
     const want=round(clamp(spec.offset+by,t.lo,t.hi));
     let best=null;
     const n=Math.ceil(Math.abs(want-spec.offset)/STEP-EPS);
     for(let k=1;k<=n;k++) {
       const offset=k===n?want:round(spec.offset+Math.sign(by)*k*STEP), q={...spec,offset};
-      if(fits(model,c.r,shape(model,c.r,q,c.length),c.others,c.doors)) best=q; else if(best) break;
+      if(fits(model,c.r,shape(model,c.r,q,c.dims),c.others,c.doors)) best=q; else if(best) break;
     }
     return best;
   }
@@ -286,28 +437,32 @@ const ferroStairs = (() => {
     const c=context(model,id,index);
     if(!c?.current || c.current.missing) return [];
     const spec=specOf(model,c.current);
-    return tracks(model,c.r,c.length,spec.width).filter(t=>t.edge===spec.edge && !!t.inside===!!spec.inside).map(t=>{
-      const q={...spec,up:t.up,offset:round(clamp(spec.offset,t.lo,t.hi))};
-      return {up:t.up,spec:q,fits:fits(model,c.r,shape(model,c.r,q,c.length),c.others,c.doors)};
+    return tracks(model,c.r,c.dims.along,c.dims.across,bent(spec)).filter(t=>t.edge===spec.edge && !!t.inside===!!spec.inside).map(t=>{
+      let q={...spec,up:t.up,offset:round(clamp(spec.offset,t.lo,t.hi))};
+      const ok=x=>fits(model,c.r,shape(model,c.r,x,c.dims),c.others,c.doors);
+      // Turned the other way up an L stair may need the other turn to arrive at the platform.
+      if(isL(q) && !ok(q)) {const other={...q,turn:q.turn==='left'?'right':'left'};if(ok(other)) q=other;}
+      return {up:t.up,spec:q,fits:ok(q)};
     });
   }
   // The edges a stair of this platform can stand at, in the order they are offered: {edge, inside, fits}.
   function places(model,id,index) {
     const c=context(model,id,index);
     if(!c) return [];
-    const width=widthOf(c.current), out=[];
-    for(const t of tracks(model,c.r,c.length,width)) {
+    const width=widthOf(c.current), out=[], dims=c.dims;
+    for(const t of tracks(model,c.r,dims.along,dims.across,bent(c.current))) {
       let q=out.find(o=>o.edge===t.edge && o.inside===!!t.inside);
       if(!q) out.push(q={edge:t.edge,inside:!!t.inside,fits:false});
       if(q.fits) continue;
-      for(let o=t.lo;o<=t.hi+EPS;o=round(o+STEP)) if(fits(model,c.r,shape(model,c.r,{...t,offset:o,width},c.length),c.others,c.doors)) {q.fits=true;break;}
+      const form=formOf(c.current), forms=form.type==='L'?[form,{...form,turn:form.turn==='left'?'right':'left'}]:[form];
+      for(let o=t.lo;o<=t.hi+EPS && !q.fits;o=round(o+STEP)) q.fits=forms.some(f=>fits(model,c.r,shape(model,c.r,{...t,offset:o,width,...f},dims),c.others,c.doors));
     }
     return out;
   }
   // Whether stair index of room id would fit as spec, the other stairs staying where they are.
   function test(model,id,index,spec) {
     const c=context(model,id,index);
-    return !!c && sound(spec) && fits(model,c.r,shape(model,c.r,spec,c.length),c.others,c.doors);
+    return !!c && sound(spec) && fits(model,c.r,shape(model,c.r,spec,size(spec,c.rise)),c.others,c.doors);
   }
   // The platform a stair goes to, as named inside a sentence: «mesanin», «lager 2», «2. etasje», «loft».
   function target(model,id) {
@@ -320,7 +475,7 @@ const ferroStairs = (() => {
   function range(model,id,index) {
     const c=context(model,id,index);
     if(!c?.current || c.current.missing) return null;
-    const spec=specOf(model,c.current), t=tracks(model,c.r,c.length,spec.width).find(q=>q.edge===spec.edge && !!q.inside===!!spec.inside && q.up===spec.up);
+    const spec=specOf(model,c.current), t=tracks(model,c.r,c.dims.along,c.dims.across,bent(spec)).find(q=>q.edge===spec.edge && !!q.inside===!!spec.inside && q.up===spec.up);
     return t?{lo:t.lo,hi:t.hi}:null;
   }
   // A new stair for a platform: the first free automatic place, as a stair placed by hand. null when there is none.
@@ -353,6 +508,9 @@ const ferroStairs = (() => {
       const width=Number.isFinite(raw.width)?{width:widthOf(raw)}:{};
       if(raw.auto===true) {out.push({auto:true,...width});continue;}
       const spec={edge:raw.edge,inside:raw.inside===true,up:raw.up,offset:Number.isFinite(raw.offset)?round(clamp(raw.offset,-200,200)):NaN,...width};
+      const turned=(raw.turn==='left' || raw.turn==='right') && spec.edge!=='ridge';
+      if(raw.type==='L' && turned) Object.assign(spec,{type:'L',turn:raw.turn});
+      if(raw.type==='wrap' && turned && spec.inside) Object.assign(spec,{type:'wrap',turn:raw.turn,core:coreOf(raw)});
       if(sound(spec)) out.push(spec);
     }
     return out;
@@ -360,12 +518,13 @@ const ferroStairs = (() => {
   // One line for the summary: «Trapp til mesanin · rett · 1,0 m bred · 17 trinn · ved fremre gavl».
   // to: the platform's name in a sentence; wall: the name of an outer wall by its key, in a sentence.
   const fmtW=new Intl.NumberFormat('nb-NO',{minimumFractionDigits:1,maximumFractionDigits:2});
+  const turnName=s=>s.turn==='left'?'venstre':'høyre';
   function describe(s,to,wall=k=>sides[{sideA:'y1',sideB:'y0',front:'x0',back:'x1'}[k]]) {
     if(s.missing) return 'Trapp til '+to+' · plassering avklares';
     const where=s.level==='loft' && s.inside?'inne i loftet under mønet':
       (s.inside?(s.level==='deck'?'inne i dekket ved ':'inne i etasjen ved '):'ved ')+wall(walls[s.edge]);
-    return 'Trapp til '+to+' · rett · '+fmtW.format(s.width ?? WIDTH)+' m bred · '+risers(s.rise)+' trinn · '+where+(s.invalid?' · får ikke plass der den står':'');
+    return 'Trapp til '+to+' · '+(s.type==='L'?'L-trapp (sving '+turnName(s)+')':s.type==='wrap'?(s.core==='open'?'U-trapp rundt åpent trapperom':'trapp rundt løfteplattform (sving '+turnName(s)+')'):'rett')+' · '+fmtW.format(s.width ?? WIDTH)+' m bred · '+risers(s.rise)+' trinn · '+(landed(s.rise) && !s.type?'med repos · ':'')+where+(s.invalid?' · får ikke plass der den står':'');
   }
-  return {WIDTH,MIN_WIDTH,MAX_WIDTH,MAX,RISE,GOING,risers,run,sides,walls,toward,square,from,place,candidates,tracks,shape,fits,sound,
-    headPoint,find,specOf,nearest,test,target,drag,step,ways,places,range,fresh,count,open,bare,clean,describe,widthOf,groups};
+  return {WIDTH,MIN_WIDTH,MAX_WIDTH,MAX,RISE,GOING,risers,run,landed,landing,flights,size,form:formOf,LIFT_HEIGHT,EYE,LANDING_FROM,sides,walls,toward,square,from,place,candidates,tracks,shape,fits,sound,
+    headPoint,find,riseOf,specOf,nearest,test,target,drag,step,ways,places,range,fresh,count,open,bare,clean,describe,widthOf,groups};
 })();

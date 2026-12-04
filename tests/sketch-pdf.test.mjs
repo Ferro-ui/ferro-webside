@@ -265,3 +265,14 @@ test('the editor draws exactly the same with the sheet-only fields set: they act
     assert.equal(draw({bare: true, inkPt: 2, depthRank: 2}), draw({}), view)
   }
 })
+
+test('the table groups room area by use, biggest first, and gives BRA per storey', () => {
+  const r = (id, x, y, w, d, use, level = 'ground') => ({id, level, x, y, w, d, name: '', use})
+  const m = model({openings: [], rooms: [r(1, 0, 0, 3, 4, 'Kontor'), r(2, 3, 0, 3, 4, 'Kontor'), r(3, 6, 0, 3, 4, 'Kontor'), r(4, 9, 0, 3, 4, 'Kontor'), r(5, 0, 4, 12, 2, 'Gang'), r(6, 0, 0, 4, 3, 'Lager', 'deck')]})
+  const lines = plain(sheets.table(m)).filter(x => x.depth > 0 || x.label === 'Areal etter bruk').map(x => x.label + ': ' + x.value)
+  const at = lines.indexOf('Areal etter bruk: ')
+  assert.ok(at >= 0)
+  const block = lines.slice(at + 1)
+  assert.deepEqual(block.slice(0, 3), ['Kontor (4): 48 m²', 'Gang (1): 24 m²', 'Lager (1): 12 m²'].map(s => s.replace(/ (?=m²)/, ' ')))
+  assert.ok(block.includes('BRA 1. etasje: 72 m²') && block.includes('Rom på mesanin: 12 m²'))
+})
