@@ -172,7 +172,9 @@ test('a stair for a tall rise reserves the length of its landing when placed', (
   const s = stairs.find(m, 4, 0)
   assert.ok(!s.missing)
   assert.equal(Math.max(s.w, s.d), stairs.run(s.rise, s.width))
-  assert.ok(s.rise > 3.3 ? stairs.landed(s.rise) : true)
+  assert.equal(s.rise, 5.1)
+  assert.equal(stairs.landed(s.rise), true)
+  assert.equal(stairs.flights(s).landings.length, 1)
 })
 
 // ---- L stairs: two flights and a square corner landing, a 90° turn ----
@@ -209,7 +211,9 @@ test('an L stair at a deck edge: box, flights and corner, head flush with the ed
   assert.deepEqual(s.parts.map(q => q.steps), [9, 8])
   assert.equal(s.parts[0].steps + s.parts[1].steps, stairs.risers(3))
   assert.deepEqual([s.corner.x, s.corner.y, s.corner.w, s.corner.d], [21, 7.75, 1, 1])
-  assert.ok(s.corner.z > 0 && s.corner.z < 3 && s.parts[0].z1 === s.corner.z && s.parts[1].z0 === s.corner.z && s.parts[1].z1 === 3)
+  // The landing is at the top of the first flight's 9 risers of 17: 3 · 9 / 17.
+  assert.equal(s.corner.z, 1.588)
+  assert.ok(s.parts[0].z0 === 0 && s.parts[0].z1 === 1.588 && s.parts[1].z0 === 1.588 && s.parts[1].z1 === 3)
   assert.deepEqual(s.arrival, {axis: 'x', at: 6, lo: 21, hi: 22})
   // Turning right mirrors it: the first flight comes from the other side.
   const [r] = plain(stairs.place(shop({stairs: [lspec('y1', 'y-', 3, 'right')]})))
@@ -292,6 +296,9 @@ test('a stair round a lift: box, three flights, two landings and the eye, flush 
   assert.deepEqual(s.parts.map(q => q.steps), [11, 7, 11])
   assert.equal(s.parts.reduce((n, q) => n + q.steps, 0), stairs.risers(5.1))
   assert.deepEqual(s.corners.map(box), [[11, 4.4, 1, 1], [11, 6.9, 1, 1]])
+  // The landings at 11 and 18 risers of 29.
+  assert.deepEqual(s.corners.map(c => c.z), [Math.round(5.1 * 11 / 29 * 1000) / 1000, Math.round(5.1 * 18 / 29 * 1000) / 1000])
+  assert.deepEqual(s.corners.map(c => c.z), [1.934, 3.166])
   assert.deepEqual(plain(s.eye), {x: 12, y: 5.4, w: 2.5, d: 1.5})
   // Flights climb from foot to head: the head of the last flight is flush with the box at x = 14,5, the first flight starts there.
   assert.equal(s.parts[2].x + s.parts[2].w, s.x + s.w)
@@ -327,9 +334,13 @@ test('a stair round a lift stands only inside a platform: its tracks, its form t
   assert.deepEqual(plain(stairs.specOf(m, stairs.find(m, 4, 0))), wspec('y1', 'x+', 1))
   const back = await link.decode(await link.encode(wdeck([wspec('y1', 'x+', 1, 'right', 'open')])))
   assert.deepEqual(plain(rooms.restore(back.rooms, back)[0].stairs), [wspec('y1', 'x+', 1, 'right', 'open')])
-  // On a loft nothing is offered, and a link that asks for one gets a stair without a place.
+  // On a loft nothing is offered, and a link that asks for one gets a straight stair (no type, parts or eye); inside the loft it
+  // has no headroom at that place, so it is the straight stair that does not fit.
   const loft = {...wdeck([]), rooms: [room(5, 'loft', 4, 0, 14, 15, {stairs: [wspec('y1', 'x+', 1)]})]}
-  assert.equal(stairs.place(loft)[0].invalid, true)
+  const [onLoft] = plain(stairs.place(loft))
+  assert.ok(!('type' in onLoft) && !('parts' in onLoft) && !('eye' in onLoft) && !('corners' in onLoft))
+  assert.equal(onLoft.invalid, true)
+  assert.match(stairs.describe(onLoft, 'loft'), / · rett · .* · får ikke plass der den står$/)
 })
 
 test('a stair is changed to one round a lift at the nearest place inside the platform, or not at all', () => {

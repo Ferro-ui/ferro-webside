@@ -151,6 +151,9 @@ const ferroRooms=(()=>{
     }
     return out;
   }
+  // Whether the storey floor key ('floor2' | 'floor3') may take value in model without more rooms misfitting than now: a
+  // floor that puts the storey within 2,2 m of a mezzanine is refused. value undefined: the storeys share the height again.
+  const storeyFloorOk=(model,key,value)=>misfits({...model,[key]:value}).size<=misfits(model).size;
   // Lines a moving room is drawn to: the outer walls, the edges of every other room of the part and its centre lines.
   function targets(model,rooms,id,axis) {
     const size=axis==='x'?model.length:model.width, out=[{at:0},{at:size},{at:size/2,centre:true}];
@@ -469,6 +472,6 @@ const ferroRooms=(()=>{
     if(max>=3 && h>=size*lineH) return {size,lines:[name.slice(0,max-1)+'…']};
     return {size,lines:[]};
   }
-  return {BUILDUP,CLEAR,LOFT_HEAD,floorAbove,heightLimit,clash,misfits,roofAt,loftBand,loftUseful,loftArea,titles,order,smallUses,useFor,DOOR,doorOf,placeDoor,dragDoor,doorLine,reachable,wallRuns,onOuter,labelLines,storeys,uses,insulations,STOREY,MIN,STEP,SNAP,MAX,ridgeRise,color,label,names,allowed,storeyNeed,deckDefault,floorHeight,floorRange,roomHeight,
+  return {BUILDUP,CLEAR,LOFT_HEAD,floorAbove,heightLimit,clash,misfits,storeyFloorOk,roofAt,loftBand,loftUseful,loftArea,titles,order,smallUses,useFor,DOOR,doorOf,placeDoor,dragDoor,doorLine,reachable,wallRuns,onOuter,labelLines,storeys,uses,insulations,STOREY,MIN,STEP,SNAP,MAX,ridgeRise,color,label,names,allowed,storeyNeed,deckDefault,floorHeight,floorRange,roomHeight,
     inside,overlaps,fits,targets,snapPosition,snapEdge,reach,move,resize,freeSpot,largestFree,hall,levels,below,nextId,restore,fitInside,area};
 })();

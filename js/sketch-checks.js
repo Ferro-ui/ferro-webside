@@ -113,6 +113,9 @@ const ferroChecks=(()=>{
       else if(s.invalid) hints.push({id:'stair-place-'+s.to+'-'+s.index,level:'viktig',target:{tab:'stair',room:s.to,index:s.index},
         text:'Trappen til '+ferroStairs.target(model,s.to)+' får ikke plass der den står. Flytt den, eller velg Plasser automatisk.'});
     }
+    // An L or round-a-lift stair keeps its geometry: a flight above 3,3 m has no landing and is named.
+    for(const s of ferroStairs.place(model)) if(!s.missing && s.parts && s.parts.some(q=>q.z1-q.z0>ferroStairs.LANDING_FROM+eps)) hints.push({id:'stair-long-'+s.to+'-'+s.index,level:'tips',target:{tab:'stair',room:s.to,index:s.index},
+      text:'Trappen til '+ferroStairs.target(model,s.to)+' har et løp på over 3,3 m uten repos. Velg en rett trapp, eller avklar i tilbudsfasen.'});
     for(const id of ferroStairs.bare(model)) hints.push({id:'stair-none-'+id,level:'tips',target:{tab:'rooms',room:id},
       text:(t=>t.charAt(0).toUpperCase()+t.slice(1))(ferroStairs.target(model,id))+' har ingen trapp. Legg til en trapp.'});
     return hints;

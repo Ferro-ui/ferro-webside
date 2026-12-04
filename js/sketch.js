@@ -627,7 +627,7 @@ ferroSketchLink.whenReady(linked => {
       state[key]=round2(Math.max(lo,Math.min(hi,v)));
       if(Math.abs(state[key]-v)>1e-9) addFlag((v>hi?'Maks ':'Minst ')+fmt.format(v>hi?hi:lo)+' m: hver etasje trenger minst '+fmt.format(ferroRooms.STOREY)+' m.');
     }
-    if(ferroRooms.misfits(state).length>ferroRooms.misfits({...state,[key]:before}).length) {
+    if(!ferroRooms.storeyFloorOk({...state,[key]:before},key,state[key])) {
       if(before===undefined) delete state[key]; else state[key]=before;
       addFlag('Etasjen må ligge minst '+fmt.format(ferroRooms.CLEAR)+' m over eller under mesaninen.');
     }
@@ -746,6 +746,8 @@ ferroSketchLink.whenReady(linked => {
   }
   function stairTurn(turn) {
     const spec=stairSpec();if(!spec || !spec.type || spec.turn===turn) return;
+    // The last flight of an L stair beside the platform may lead away from it with the other turn.
+    if(!ferroStairs.test(state,sel.room,sel.index,{...spec,turn})) {addFlag('Trappen får ikke plass med den svingen.');render();return;}
     setStair({...spec,turn});update();sayStair(selectedStair());
   }
   // «Midten» of a stair round a lift: the lift platform or an open stairwell.
@@ -1428,7 +1430,9 @@ ferroSketchLink.whenReady(linked => {
     const isL=s.type==='L', isWrap=s.type==='wrap', bent=isL || isWrap;
     // Round a lift needs a platform with an opening in its floor (not a loft) and a rise that gives the three flights treads.
     const wrapOff=r.level==='loft' || !ferroStairs.size({type:'wrap',turn:'left',width:s.width},s.rise);
-    buttons(find('[data-stair-types]'),[{label:'Rett',value:'straight',on:!bent},{label:'L-trapp',value:'L',on:isL},{label:'Rundt heis',value:'wrap',on:isWrap,off:wrapOff}]);
+    // An L stair needs a tread on each flight: not at a rise of about 0,5 m or less.
+    const lOff=!ferroStairs.size({type:'L',turn:'left',width:s.width},s.rise);
+    buttons(find('[data-stair-types]'),[{label:'Rett',value:'straight',on:!bent},{label:'L-trapp',value:'L',on:isL,off:lOff},{label:'Rundt heis',value:'wrap',on:isWrap,off:wrapOff}]);
     find('[data-stair-turn]').hidden=!bent;
     buttons(find('[data-stair-turns]'),[{label:'Venstre',value:'left',on:bent && s.turn==='left'},{label:'Høyre',value:'right',on:bent && s.turn==='right'}]);
     find('[data-stair-core]').hidden=!isWrap;
