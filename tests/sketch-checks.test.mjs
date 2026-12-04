@@ -147,3 +147,13 @@ test('a hall without rooms is one open hall in the summary', () => {
   assert.ok(rows.includes('Åpen hall · Lager 80 m²'))
   assert.ok(!rows.some(r => r.startsWith('1. etasje')))
 })
+
+test('a deck with under 2,1 m to the wall top is named a technical mezzanine', () => {
+  const tip = 'Lav høyde over dekket: teknisk mesanin – vurder driftstrapp eller leider.'
+  assert.equal(hint(sketch({height: 6, rooms: [room(1, 'deck', 0, 0, 4, 3, {height: 4.1})]}), 'deck-technical-1').text, tip)
+  // Under 1,8 m the «opp til raftet» tip gets the advice: one tip, not two.
+  const low = sketch({height: 6, rooms: [room(1, 'deck', 0, 0, 4, 3, {height: 5})]})
+  assert.ok(!ids(low).includes('deck-technical-1'))
+  assert.match(hint(low, 'deck-top-1').text, /driftstrapp eller leider/)
+  assert.ok(!ids(sketch({height: 6, rooms: [room(1, 'deck', 0, 0, 4, 3, {height: 3})]})).includes('deck-technical-1'))
+})

@@ -266,6 +266,8 @@
                     <div class="sketch-field nudge-field"><label for="sketch-room-y" data-room-y-label>Fra langside B (m)</label>
                       <div class="nudge"><button type="button" data-room-nudge="y" data-by="-0.1" aria-label="Flytt 0,1 m mot langside B">−</button><input id="sketch-room-y" name="roomY" type="number" min="0" max="200" step="any" required><button type="button" data-room-nudge="y" data-by="0.1" aria-label="Flytt 0,1 m bort fra langside B">+</button></div></div>
                     <label class="sketch-field" data-room-height><span data-room-height-label>Romhøyde (m)</span><input name="roomH" type="number" min="0.5" max="30" step="any"></label>
+                    <fieldset class="stair-picker" data-deck-heights hidden><legend>Vanlige dekkehøyder</legend><div><button type="button" data-deck-height="2.4" aria-pressed="false">2,4</button><button type="button" data-deck-height="2.7" aria-pressed="false">2,7</button><button type="button" data-deck-height="3" aria-pressed="false">3,0</button><button type="button" data-deck-height="half" aria-pressed="false">Halv vegghøyde</button></div></fieldset>
+                    <p class="inspector-note" data-deck-note hidden></p>
                     <label class="sketch-field" data-storey-floor hidden><span data-storey-floor-label>Gulvet i 2. etasje (m)</span><input name="storeyFloor" type="number" min="1" max="30" step="any"></label>
                     <label class="sketch-field" data-loft-insulation hidden>Isolering av loftet<select name="loftInsulation"><option>Avklares</option><option>Isolert</option><option>Uisolert</option></select></label>
                     <p class="inspector-note" data-room-note></p>
@@ -282,6 +284,7 @@
                     <div class="sketch-field nudge-field"><label for="sketch-stair-width">Bredde (m)</label>
                       <div class="nudge"><button type="button" data-stair-width="-0.1" aria-label="Smalere trapp">−</button><input id="sketch-stair-width" name="stairWidth" type="number" min="0.9" max="1.5" step="0.1" required><button type="button" data-stair-width="0.1" aria-label="Bredere trapp">+</button></div></div>
                     <p class="inspector-note" data-stair-note></p>
+                    <p class="inspector-note" data-stair-deck hidden>Dekkehøyde <span data-stair-deck-value></span> m · <button type="button" class="link-action" data-stair-deck-height>Endre</button></p>
                     <div class="inspect-actions"><button type="button" class="link-action" data-stair-auto>Plasser automatisk</button></div>
                   </div>
                   <div class="inspect-delete" data-inspect="opening" hidden><button type="button" class="danger" data-op-delete>Slett</button></div>

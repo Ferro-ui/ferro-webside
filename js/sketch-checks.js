@@ -106,6 +106,16 @@ const ferroChecks=(()=>{
       else if(z<2-eps) hints.push({id:'deck-low-'+r.id,level:'tips',target:{tab:'rooms',room:r.id},text:'Under '+low(name(r))+' blir det bare '+m(z)+' fri høyde. Regn med minst 2 m.'});
       else if(model.height-z<1.8-eps) hints.push({id:'deck-top-'+r.id,level:'tips',target:{tab:'rooms',room:r.id},text:'Over '+low(name(r))+' blir det bare '+m(model.height-z)+' opp til raftet.'});
     }
+    // A deck with under 2,1 m to the wall top is a technical mezzanine, not a room to stand in.
+    for(const r of rooms.filter(q=>q.level==='deck')) {
+      const z=ferroRooms.floorHeight(model,'deck',r);
+      if(!(z<model.height-eps && model.height-z<2.1-eps)) continue;
+      // The «bare … opp til raftet» tip already names the low headroom: it gets the advice added instead of a second tip.
+      const top=hints.find(h=>h.id==='deck-top-'+r.id);
+      if(top) {top.text+=' Teknisk mesanin – vurder driftstrapp eller leider.';continue;}
+      hints.push({id:'deck-technical-'+r.id,level:'tips',target:{tab:'rooms',room:r.id},
+        text:'Lav høyde over dekket: teknisk mesanin – vurder driftstrapp eller leider.'});
+    }
     for(const s of ferroStairs.place(model)) {
       if(s.missing) hints.push({id:'stair-'+s.to,level:'tips',target:{tab:'rooms',room:s.to},
         text:'Det er ikke plass til trapp ved kanten av '+low(name(s.to))+'. Plasseringen av trappen avklares i tilbudsfasen.'});

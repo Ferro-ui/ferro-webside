@@ -61,6 +61,8 @@ const ferroRooms=(()=>{
   }
   const storeyNeed=level=>STOREY*(storeys.indexOf(level)+1);
   const deckDefault=model=>Math.max(.5,Math.round(model.height/2*10)/10);
+  // A mezzanine deck lies from 0,5 m up to 0,5 m under the wall top.
+  const deckRange=model=>[.5,Math.max(.5,Math.round((model.height-.5)*100)/100)];
   // Floor height of a level. The upper storeys share the wall height evenly between the storeys in use, unless the visitor
   // set the floor of 2. etasje (model.floor2) or 3. etasje (model.floor3): a hall with an office part often has a tall
   // 1. etasje (about 5 m) under a lower 2. etasje. A set floor that no longer fits the walls is kept within them.
@@ -138,6 +140,12 @@ const ferroRooms=(()=>{
   const inside=(r,L,W)=>r.x>=-EPS && r.y>=-EPS && r.x+r.w<=L+EPS && r.y+r.d<=W+EPS;
   const overlaps=(a,b)=>Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x)>EPS && Math.min(a.y+a.d,b.y+b.d)-Math.max(a.y,b.y)>EPS;
   const onLevel=(rooms,level,except)=>rooms.filter(r=>r.level===level && (except===undefined || r.id!==except));
+  // Quick heights for a mezzanine deck: 2,4 · 2,7 · 3,0 m and half the wall height. A chip is off outside the range or on a clash.
+  function deckChips(model,r) {
+    const [lo,hi]=deckRange(model), now=floorHeight(model,'deck',r);
+    return [{label:'2,4',value:'2.4',h:2.4},{label:'2,7',value:'2.7',h:2.7},{label:'3,0',value:'3',h:3},{label:'Halv vegghøyde',value:'half',h:deckDefault(model)}].map(c=>
+      ({label:c.label,value:c.value,h:c.h,on:Math.abs(c.h-now)<1e-9,off:c.h<lo-1e-9 || c.h>hi+1e-9 || !fits(model,model.rooms || [],{...r,height:c.h})}));
+  }
   // True when item stands inside the part and clear of every other room on its level.
   function fits(model,rooms,item) {
     if(!inside(item,model.length,model.width) || onLevel(rooms,item.level,item.id).some(r=>overlaps(r,item))) return false;
@@ -512,6 +520,6 @@ const ferroRooms=(()=>{
     if(max>=3 && h>=size*lineH) return {size,lines:[name.slice(0,max-1)+'…']};
     return {size,lines:[]};
   }
-  return {BUILDUP,CLEAR,LOFT_HEAD,floorAbove,heightLimit,clash,misfits,storeyFloorOk,roofAt,loftBand,loftUseful,loftArea,titles,order,smallUses,openUses,useFor,DOOR,MAX_DOORS,doorOf,doorsOf,addDoor,placeDoor,dragDoor,doorLine,reachable,wallRuns,onOuter,labelLines,storeys,uses,insulations,STOREY,MIN,STEP,SNAP,MAX,ridgeRise,color,label,names,allowed,storeyNeed,deckDefault,floorHeight,floorRange,roomHeight,
+  return {BUILDUP,CLEAR,LOFT_HEAD,floorAbove,heightLimit,clash,misfits,storeyFloorOk,roofAt,loftBand,loftUseful,loftArea,titles,order,smallUses,openUses,useFor,DOOR,MAX_DOORS,doorOf,doorsOf,addDoor,placeDoor,dragDoor,doorLine,reachable,wallRuns,onOuter,labelLines,storeys,uses,insulations,STOREY,MIN,STEP,SNAP,MAX,ridgeRise,color,label,names,allowed,storeyNeed,deckDefault,deckRange,deckChips,floorHeight,floorRange,roomHeight,
     inside,overlaps,fits,targets,snapPosition,snapEdge,reach,move,resize,freeSpot,largestFree,hall,levels,below,nextId,restore,fitInside,area};
 })();
