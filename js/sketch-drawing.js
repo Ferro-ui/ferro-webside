@@ -897,8 +897,11 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
   function drawStair(s,arriving=false,marks=true) {
     // An L stair: two flights and a square corner landing between them (s.parts, s.corner), a bend in the plan arrow. A stair
     // round a lift: three flights, two corner landings (s.corners) and the eye between the flights (s.eye).
-    const L=s.type==='L' && !!s.parts && !!s.corner, corner=L?{...s.corner,up:s.up}:null;
-    const wrap=s.type==='wrap' && !!s.parts && !!s.corners && !!s.eye, corners=wrap?s.corners.map(c=>({...c,up:s.up})):null;
+    // A stair with a top landing: its flights (s.parts) and its landings (s.corners), the last at the head.
+    const landings=s.corners || (s.corner?[s.corner]:[]), bentStair=!!s.parts && landings.length>0 && s.type!==undefined;
+    const L=bentStair && s.type==='L' && landings.length===1, corner=L?{...landings[0],up:s.up}:null;
+    const wrap=bentStair && s.type==='wrap' && !!s.eye && landings.length===2, corners=wrap?landings.map(c=>({...c,up:s.up})):null;
+    const top=bentStair && s.type==='top', topLandings=top?landings.map(c=>({...c,up:s.up})):null;
     const edge='#36586a', fill=ink?'#fff':'#d9edf4', F=stairFrame(s), {run,across,at}=F;
     use('stair');
     const quad=(pts,color,weight=.85)=>{const n=face(pts,ink && color==='#8ea5af'?'#dfe4e8':color,edge,weight);n.dataset.stair='';n.setAttribute('pointer-events','none');return n;};
@@ -936,6 +939,13 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
         const foot=arriving?fl[0].at(.25,fl[0].across/2):fl[0].at(.15,fl[0].across/2), head=arriving?fl[2].at(fl[2].run-.15,fl[2].across/2):fl[2].at(fl[2].run-.1,fl[2].across/2);
         const path=arriving?[head,m2,m1,foot]:[foot,m1,m2,head];
         arrow(path[0],path[1],false);arrow(path[1],path[2],false);arrow(path[2],path[3]);
+        back=fl[0].at(-.6,fl[0].across/2);
+      } else if(top) {
+        // The flights with their tread lines, the landings as plain rectangles; one arrow from the foot to the middle of the top landing.
+        const fl=s.parts.map(footprint), fc=topLandings.map(footprint), last=fc[fc.length-1];
+        s.parts.forEach((q,i)=>{for(let j=1;j<q.steps;j++) cross(fl[i],fl[i].run*j/q.steps,.8);});
+        const foot=fl[0].at(arriving?.25:.15,fl[0].across/2), mid=last.at(last.run/2,last.across/2);
+        arrow(arriving?mid:foot,arriving?foot:mid);
         back=fl[0].at(-.6,fl[0].across/2);
       } else if(L) {
         const [f1,f2]=s.parts.map(footprint), fc=footprint(corner);
@@ -1023,6 +1033,14 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
       const list=s.parts.map(q=>({q,draw:()=>piece(q,cuts(q))}));
       corners.forEach((c,i)=>list.push({q:c,draw:()=>piece(c,{flights:[],landings:[{t0:0,t1:lf.run,z:c.z}]},open[i],true)}));
       if(s.core!=='open') list.push({q:s.eye,draw:()=>liftBox(s,base,base+s.rise)});
+      list.sort((u,w)=>depth(u.q)-depth(w.q));
+      for(const o of list) o.draw();
+    } else if(top) {
+      // The flights and the landings, the one further from the camera first.
+      const cuts=q=>({flights:[{t0:0,t1:q.up[0]==='x'?q.w:q.d,z0:q.z0,z1:q.z1,steps:q.steps}],landings:[]});
+      const depth=q=>(q.x+q.w/2)*Math.sin(angle)+(q.y+q.d/2)*Math.cos(angle);
+      const list=s.parts.map(q=>({q,draw:()=>piece(q,cuts(q))}));
+      topLandings.forEach(c=>list.push({q:c,draw:()=>piece(c,{flights:[],landings:[{t0:0,t1:stairFrame(c).run,z:c.z}]},null,true)}));
       list.sort((u,w)=>depth(u.q)-depth(w.q));
       for(const o of list) o.draw();
     } else if(L) {
