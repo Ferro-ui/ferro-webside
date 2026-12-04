@@ -85,8 +85,12 @@ ferroSketchLink.whenReady(linked => {
   field('elevation').onchange=()=>render();
   let openingLayout, drawingModel, drawnInset=0, drawnWidth=0;
   for(const [v,label] of Object.entries(ferroOpenings.walls)) field('opWall').add(new Option(label,v));
-  // What is selected on the model: null, {kind:'opening',group,copy} or {kind:'room',id} (a room of the active part).
+  // What is selected on the model: null, {kind:'opening',group,copy}, {kind:'room',id} (a room of the active part) or
+  // {kind:'stair',room,index} (a stair of the active part: the room it belongs to and its place in that room's list).
   let sel=null, placing=null;
+  // stairGhost: where a dragged stair would go but does not fit. choosingStair: the + menu waits for a tap on the
+  // platform that gets a new stair (the room ids that can take one).
+  let stairGhost=null, choosingStair=null;
   // Where the visitor last worked with rooms: a new room goes in a free place near it.
   let lastWork={body:0,level:'ground',x:0,y:0};
   // The room that ran into a wall or another room on the last move, outlined in red while the drag goes on.
@@ -175,11 +179,7 @@ ferroSketchLink.whenReady(linked => {
         lines.push('  '+shown(r)+use+' · '+fmt.format(r.w)+' × '+fmt.format(r.d)+' m · '+fmt.format(r.w*r.d)+' m² · '+from(r)+extra+(stuck.has(r.id)?' · får ikke plass, ikke regnet med':''));
       }
     }
-    const own={y1:'sideA',y0:'sideB',x0:'front',x1:'back'};
-    for(const s of ferroStairs.place(m)) {
-      const to=lower(shown(s.to));
-      lines.push(s.missing?'Trapp opp til '+to+' · plassering avklares':'Trapp opp til '+to+' · rett trapp '+fmt.format(ferroStairs.WIDTH)+' × '+fmt.format(Math.max(s.w,s.d))+' m · ved kanten mot '+lower(side(own[s.edge])));
-    }
+    for(const s of ferroStairs.place(m)) lines.push(ferroStairs.describe(s,ferroStairs.target(m,s.to),k=>lower(side(k))));
     return lines;
   }
   function update() {render();persist();}
@@ -646,6 +646,8 @@ ferroSketchLink.whenReady(linked => {
     const spot=ferroRooms.freeSpot(state,state.rooms,r.level,r.w,r.d,[r.x+r.w,r.y],false);
     if(!spot) {addFlag('Det er ikke plass til en kopi av rommet i samme størrelse.');return;}
     const copy={...r,...spot,id:ferroRooms.nextId(state.rooms)};
+    // The copy gets its own stair, placed by the sketch.
+    delete copy.stairs;
     state.rooms.push(copy);selectRoom(copy.id,false);
   }
   find('[data-room-duplicate]').onclick=duplicateRoom;
@@ -658,8 +660,161 @@ ferroSketchLink.whenReady(linked => {
     deleted();offerUndo(name+' er slettet.',snap);
   }
   find('[data-room-delete]').onclick=deleteRoom;
+  // Stairs (js/sketch-stairs.js). A stair is selected like a room; moving it, turning it, a new width or «Fjern trapp»
+  // keeps it on its platform as placed by hand. «Plasser automatisk» gives it back to the sketch.
+  function selectedStair() {return sel?.kind==='stair'?ferroStairs.find(state,sel.room,sel.index):null;}
+  function selectStair(room,index,focus) {
+    const s=ferroStairs.find(state,room,index);
+    if(!s) return;
+    if(sel?.kind!=='stair') popReturn=document.activeElement;
+    sel={kind:'stair',room,index};pop=null;placing=null;
+    if(view==='plan' && level!==s.from && level!==s.level) level=s.from;
+    if(view==='facade') view='plan';
+    const floors=ferroRooms.order;
+    if(section!=='all' && floors.indexOf(s.level)>floors.indexOf(section)) section='all';
+    steel=false;interior=true;
+    const r=state.rooms.find(q=>q.id===room);
+    if(r) lastWork={body:active,level:r.level,x:r.x+r.w/2,y:r.y+r.d/2};
+    render();showInspector(focus);
+  }
+  // The stairs kept on room id, made a list first when the platform had its stair by itself.
+  function stairList(id) {
+    const r=state.rooms.find(q=>q.id===id);
+    if(!r) return null;
+    if(!Array.isArray(r.stairs)) r.stairs=[{auto:true}];
+    return r.stairs;
+  }
+  // A platform whose only stair is the automatic one again is saved as before: without a list.
+  function tidyStairs(id) {
+    const r=state.rooms.find(q=>q.id===id);
+    if(r && Array.isArray(r.stairs) && r.stairs.length===1 && r.stairs[0].auto && ferroStairs.widthOf(r.stairs[0])===ferroStairs.WIDTH) delete r.stairs;
+  }
+  // Puts the selected stair where spec says, as placed by hand.
+  function setStair(spec) {
+    if(sel?.kind!=='stair' || !spec) return;
+    const list=stairList(sel.room);
+    if(!list) return;
+    list[sel.index]={edge:spec.edge,inside:!!spec.inside,up:spec.up,offset:spec.offset,width:ferroStairs.widthOf(spec)};
+  }
+  const stairName=s=>ferroStairs.target(state,s.to);
+  const stairWall=k=>lower(wallName(k));
+  function sayStair(s) {
+    if(!s || s.missing) return;
+    liveValue.textContent=ferroStairs.describe(s,stairName(s),stairWall)+'.';
+  }
+  // The selected stair's spec as it stands now (an automatic one as if placed by hand there).
+  const stairSpec=()=>{const s=selectedStair();return s && !s.missing?ferroStairs.specOf(state,s):null;};
+  function stairEdgeName(edge,inside,r) {
+    if(edge==='ridge') return 'Under mønet';
+    if(inside) return r?.level==='deck'?'Inne i dekket':'Gjennom gulvet';
+    return 'Mot '+stairWall(ferroStairs.walls[edge]);
+  }
+  function stairTo(edge,inside) {
+    const s=selectedStair(), r=state.rooms.find(q=>q.id===sel?.room);if(!s || !r) return;
+    const from=s.missing?[r.x+r.w/2,r.y+r.d/2]:[s.x+s.w/2,s.y+s.d/2], found=ferroStairs.nearest(state,sel.room,sel.index,from,{only:inside && edge!=='ridge'?{inside:true}:{edge,inside}});
+    if(!found.ok) {addFlag('Det er ikke plass til trappen der.');return;}
+    setStair(found.ok.spec);update();sayStair(selectedStair());
+  }
+  function nudgeStair(by) {
+    if(sel?.kind!=='stair') return false;
+    const spec=ferroStairs.step(state,sel.room,sel.index,by);
+    if(!spec) {liveValue.textContent='Trappen kan ikke gå lenger den veien.';return false;}
+    setStair(spec);update();sayStair(selectedStair());
+    return true;
+  }
+  root.querySelectorAll('[data-stair-nudge]').forEach(b=>b.onclick=()=>nudgeStair(Number(b.dataset.stairNudge)));
+  field('stairOffset').onchange=e=>{
+    const spec=stairSpec(), v=roomNumber(e);
+    if(!spec || !Number.isFinite(v)) {render();return;}
+    const want={...spec,offset:round2(v)}, range=ferroStairs.range(state,sel.room,sel.index);
+    if(range) want.offset=Math.max(range.lo,Math.min(range.hi,want.offset));
+    if(ferroStairs.test(state,sel.room,sel.index,want)) setStair(want);
+    else {
+      const got=ferroStairs.step(state,sel.room,sel.index,want.offset-spec.offset);
+      if(got) setStair(got);
+      addFlag('Trappen stopper ved '+fmt.format((got || spec).offset)+' m: der står et rom, en dør eller en annen trapp.');
+    }
+    update();sayStair(selectedStair());
+  };
+  function stairWidth(v) {
+    const s=selectedStair();if(!s || !Number.isFinite(v)) {render();return;}
+    const w=Math.round(Math.max(ferroStairs.MIN_WIDTH,Math.min(ferroStairs.MAX_WIDTH,v))*100)/100;
+    if(Math.abs(w-v)>1e-9) addFlag(v<w?'Minst '+fmt.format(w)+' m.':'Maks '+fmt.format(w)+' m.');
+    const list=stairList(sel.room);
+    if(s.auto) {list[sel.index]={auto:true,width:w};tidyStairs(sel.room);update();return;}
+    const spec={...ferroStairs.specOf(state,s),width:w};
+    if(ferroStairs.test(state,sel.room,sel.index,spec)) setStair(spec);
+    else {
+      const found=ferroStairs.nearest(state,sel.room,sel.index,[s.x+s.w/2,s.y+s.d/2],{width:w});
+      if(found.ok) {setStair(found.ok.spec);addFlag('Trappen er flyttet litt, så den får plass i full bredde.');}
+      else addFlag('Det er ikke plass til en så bred trapp her.');
+    }
+    update();
+  }
+  field('stairWidth').onchange=e=>stairWidth(roomNumber(e));
+  root.querySelectorAll('[data-stair-width]').forEach(b=>b.onclick=()=>{const s=selectedStair();if(s) stairWidth(Math.round((s.width+Number(b.dataset.stairWidth))*100)/100);});
+  find('[data-stair-auto]').onclick=()=>{
+    const s=selectedStair();if(!s || s.auto) return;
+    const snap=remember(), list=stairList(sel.room), w=ferroStairs.widthOf(list[sel.index]);
+    list[sel.index]=w===ferroStairs.WIDTH?{auto:true}:{auto:true,width:w};
+    const room=sel.room, index=sel.index;tidyStairs(room);
+    if(!ferroStairs.find(state,room,index)) {deleted();return;}
+    update();offerUndo('Trappen er plassert automatisk.',snap);
+    liveValue.textContent='Trappen er plassert automatisk.';
+  };
+  function deleteStair() {
+    const s=selectedStair();if(!s) return;
+    const snap=remember(), list=stairList(sel.room);
+    list.splice(sel.index,1);
+    liveValue.textContent='Trappen er fjernet.';
+    deleted();offerUndo('Trappen er fjernet.',snap);
+  }
+  find('[data-stair-delete]').onclick=deleteStair;
+  // «+ → Trapp»: the platforms of the part that can take another stair (two at most). One: the stair goes there at once;
+  // several: the visitor taps the one it goes to.
+  function stairPlatforms(model) {
+    const open=new Set(ferroStairs.open(model));
+    return ferroStairs.groups(model).filter(g=>open.has(g.lead.id)).flatMap(g=>g.rooms.map(r=>r.id));
+  }
+  function stairCandidates() {
+    const list=allBodies(), order=[active,...list.map((b,i)=>i).filter(i=>i!==active)];
+    for(const i of order) {
+      const b=list[i];
+      if(b.existing) continue;
+      const ids=stairPlatforms(i===active?state:{...state,...b});
+      if(ids.length) return {body:i,ids};
+    }
+    return null;
+  }
+  function addStair() {
+    showAddMenu(false);
+    const found=stairCandidates();
+    if(!found) {addFlag('Mesanin, 2. etasje og loft har allerede to trapper hver, eller det finnes ingen.');render();return;}
+    if(found.body!==active) {closePop(false,true);activate(found.body);}
+    const groups=ferroStairs.groups(state).filter(g=>g.rooms.some(r=>found.ids.includes(r.id)));
+    if(groups.length===1) {addStairTo(groups[0].lead.id);return;}
+    closePop(false,true);
+    choosingStair=found.ids;
+    if(!openModel()) {view='volume';interior=true;steel=false;section='all';}
+    render();
+  }
+  find('[data-add-stair]').onclick=addStair;
+  function stopChoosingStair(focus=true) {choosingStair=null;render();if(focus) addToggle.focus({preventScroll:true});}
+  function addStairTo(id) {
+    choosingStair=null;
+    const g=ferroStairs.groups(state).find(q=>q.rooms.some(r=>r.id===id));
+    if(!g) {render();return;}
+    const carrier=g.rooms.find(r=>Array.isArray(r.stairs)) || g.lead;
+    const spec=ferroStairs.fresh(state,carrier.id);
+    if(!spec) {addFlag('Det er ikke plass til en trapp til '+ferroStairs.target(state,carrier.id)+'.');render();return;}
+    const list=stairList(carrier.id);
+    list.push({edge:spec.edge,inside:!!spec.inside,up:spec.up,offset:spec.offset,width:spec.width});
+    popReturn=addToggle;
+    selectStair(carrier.id,list.length-1,true);
+    liveValue.textContent='Ny trapp til '+ferroStairs.target(state,carrier.id)+'.';
+  }
   root.querySelectorAll('[data-level]').forEach(b=>b.onclick=()=>{
-    if(sel?.kind==='room') clearSelection(false);
+    if(sel?.kind==='room' || sel?.kind==='stair') clearSelection(false);
     level=b.dataset.level;view='plan';placing=null;render();
   });
   // Set when the visitor switches the steel frame on; only that one render animates it.
@@ -674,7 +829,7 @@ ferroSketchLink.whenReady(linked => {
   find('[data-interior]').onclick=()=>{
     interior=!(view==='volume' && interior);
     if(interior) {steel=false;view='volume';}
-    else if(sel?.kind==='room') clearSelection(false);
+    else if(sel?.kind==='room' || sel?.kind==='stair') clearSelection(false);
     render();
   };
   // After the size of a part changes every room stays inside it; rooms that find no place go, with a note in the checks.
@@ -705,7 +860,7 @@ ferroSketchLink.whenReady(linked => {
   let wholeBuilding=false;
   const zoomChip=find('[data-zoom]');
   function zoomable() {
-    return bodies.length>1 && (view==='plan' || openModel()) && (sel?.kind==='room' || pop?.kind==='body' || (active>0 && !!popKind()));
+    return bodies.length>1 && (view==='plan' || openModel()) && (sel?.kind==='room' || sel?.kind==='stair' || pop?.kind==='body' || (active>0 && !!popKind()));
   }
   function focusPart() {return zoomable() && !wholeBuilding?active:null;}
   function renderZoomChip() {
@@ -735,6 +890,7 @@ ferroSketchLink.whenReady(linked => {
     status.textContent=openingLayout.issues.join(' ')+(status.hidden?'':' Målene følger forespørselen. Juster antall, mål eller fasade for å vise dem.');
     if(sel?.kind==='opening' && !state.openings[sel.group]) sel=null;
     if(sel?.kind==='room' && !selectedRoom()) sel=null;
+    if(sel?.kind==='stair' && !selectedStair()) sel=null;
     if(pop?.kind==='part' && !state.parts[pop.side]) pop=null;
     if(pop?.kind==='body' && !active) pop=null;
     // One switch for the steel frame; the shell opens by itself while a room inside is selected.
@@ -780,6 +936,8 @@ ferroSketchLink.whenReady(linked => {
       pop?.kind==='body' && view!=='facade'?'Dra tilbygget langs veggen, eller endre målene i ruten.'+(keys?' Piltastene flytter 0,1 m, med Shift 0,5 m.':''):
       placing?'Trykk på en vegg for å plassere '+ferroOpenings.types[placing].toLowerCase()+'en. Esc avbryter.':
       sel?.kind==='opening' && view!=='plan'?'Dra åpningen langs veggen, eller opp og ned.'+(phone.matches?'':' Piltastene flytter 0,1 m, med Shift 0,5 m. Esc lukker.'):
+      choosingStair?'Trykk på mesaninen eller etasjen trappen skal gå til. Esc avbryter.':
+      sel?.kind==='stair'?'Dra trappen langs kanten, til en annen kant eller inn i dekket.'+(keys?' Piltastene flytter 0,1 m, med Shift 0,5 m.':''):
       sel?.kind==='room'?'Dra rommet dit det skal stå. Dra i kantene for å endre størrelsen.'+(keys?' Piltastene flytter 0,1 m, med Shift 0,5 m. Alt og piltastene endrer størrelsen.':''):
       {volume:layer==='steel'?'Prinsippskisse av bæresystemet. Dra for å rotere.'+keys:'Dra i målene for å endre størrelsen, eller trykk for å skrive inn. Dra ellers for å rotere.'+(keys?' Trykk på taket eller en vegg for å endre den.'+keys:''),
         plan:'Trykk på et rom for å endre det, eller dra det dit det skal stå. Nye rom legger du til med +.',
@@ -788,14 +946,15 @@ ferroSketchLink.whenReady(linked => {
     const focusKey=drawing.contains(document.activeElement)?document.activeElement.dataset.key:'';
     drawingModel={...state,measurements:measurements && view==='volume' && layer==='shell',showAxes,section,layer,level,tilt,placed:openingLayout.placed,elevationWall:field('elevation').value,blocked:roomBlocked,
       guides:['roomMove','roomSize'].includes(drag?.kind) && drag.moved?roomGuides:null,
+      stairGhost:drag?.kind==='stair' && drag.moved?stairGhost:null,stairTargets:choosingStair,
       bodies:drawnBodies(),active,existing:bodies[active].existing,covered:null,attaching,area:newArea(),
-      caption:bodies.length>1?(bodies.some(b=>b.existing)?'Tilbygg til eksisterende bygg':bodies.length+' bygningsdeler')+' · grunnflate '+fmt.format(newArea())+' m²':'',frameLock:['body','roomMove','roomSize','roomDoor'].includes(drag?.kind) && drag.moved?drag.frame:pull?.moving?pull.frame:null};
+      caption:bodies.length>1?(bodies.some(b=>b.existing)?'Tilbygg til eksisterende bygg':bodies.length+' bygningsdeler')+' · grunnflate '+fmt.format(newArea())+' m²':'',frameLock:['body','roomMove','roomSize','roomDoor','stair'].includes(drag?.kind) && drag.moved?drag.frame:pull?.moving?pull.frame:null};
     drawingModel.covered=drawingModel.bodies[active].covered;
     drawnInset=levelInset();drawnWidth=drawing.clientWidth;
     drawingModel.area=freeArea();drawingModel.focus=focusPart();renderZoomChip();
     projection=drawFerroSketch(drawing,{...drawingModel,assemble,scene:true,scaleFigures,tagScale:520/(drawing.clientWidth || 720),labelScale:Math.max(1,Math.min(2.2,640/(drawing.clientWidth || 720))),scaleVehicle:scaleFigures && !narrow.matches,rightInset:drawnInset,selection:sel || pop,hit:hitSize(),dragging:drag?.kind==='opening' && drag.moved?drag.wall:''},view,angle,true);
     assemble=false;
-    drawing.classList.toggle('placing',!!placing || attaching);
+    drawing.classList.toggle('placing',!!placing || attaching || !!choosingStair);
     if(focusKey) drawing.querySelector('[data-key="'+focusKey+'"]')?.focus({preventScroll:true});
     // An open popover keeps its fields while a measurement is pulled; they show the new value when it is let go.
     if(!pull?.moving) fillInspector();
@@ -890,6 +1049,7 @@ ferroSketchLink.whenReady(linked => {
       selectOpening(t.group,0);
       focus=field({width:'opWidth',height:'opHeight',sill:'opSill',left:'opLeft'}[t.prop || 'width']);
     } else if(t.tab==='roof') {if(view==='facade') view='volume';openPop(active?'body':'roof');return;}
+    else if(t.tab==='stair') {selectStair(t.room,t.index,false);focus=find('[data-stair-edges] button[aria-pressed=true]') || field('stairOffset');}
     else {selectRoom(t.room,false);focus=field('roomW');}
     if(phone.matches) drawing.scrollIntoView({block:'start',behavior:smooth()});
     if(focus && !focus.closest('[hidden]')) {
@@ -928,7 +1088,7 @@ ferroSketchLink.whenReady(linked => {
   function openPop(kind,extra={},focus=true) {
     const from=document.activeElement;
     if(!popKind()) popReturn=from;
-    sel=null;closeRename(false);placing=null;showAddMenu(false);
+    sel=null;closeRename(false);placing=null;choosingStair=null;showAddMenu(false);
     pop={kind,...extra};
     if(kind==='roof' || kind==='body' || kind==='wall') workIn(active);
     if(kind==='part') {field('partSide').value=extra.side;loadPart();}
@@ -1087,8 +1247,9 @@ ferroSketchLink.whenReady(linked => {
     else if(kind==='b') selectBody(Number(a));
     else if(kind==='a') {const part=allBodies()[Number(a)];attachAt(Number(a),b,(b.startsWith('side')?part.length:part.width)/2);}
     else if(kind==='r') selectRoom(Number(a));
+    else if(kind==='s') selectStair(Number(a),Number(b));
   }
-  const keyOf=s=>!s?'':s.kind==='opening'?'o:'+s.group+':'+s.copy:'r:'+s.id;
+  const keyOf=s=>!s?'':s.kind==='opening'?'o:'+s.group+':'+s.copy:s.kind==='stair'?'s:'+s.room+':'+s.index:'r:'+s.id;
   function hitSize() {
     const w=drawing.clientWidth || 720;
     return (matchMedia('(pointer:coarse)').matches || phone.matches?44:26)*720/w;
@@ -1174,7 +1335,8 @@ ferroSketchLink.whenReady(linked => {
       }
       text(find('[data-room-note]'),'Areal '+fmt.format(Math.round(r.w*r.d*10)/10)+' m².');
       text(find('[data-room-delete]'),{deck:'Slett mesaninen',loft:'Slett loftet'}[r.level] || 'Slett rommet');
-    } else if(kind==='roof') text(title,'Tak');
+    } else if(kind==='stair') fillStair(title);
+    else if(kind==='roof') text(title,'Tak');
     else if(kind==='wall') {
       text(title,(bodies.length>1?bodyLabel(active)+' · ':'')+'Vegg · '+wallName(pop.wall));
       // A building that stands there already gets no base wall from us.
@@ -1190,6 +1352,65 @@ ferroSketchLink.whenReady(linked => {
     if(panelBox.hidden) panelBox.hidden=false;
     filledFor=keyOf(sel);
   }
+  // The stair popover: its edge, its place along the edge, the way it climbs, its width.
+  // Buttons are rebuilt only when what they say changes, so a focused one keeps its focus.
+  function buttons(box,list) {
+    const key=JSON.stringify(list.map(b=>[b.label,b.value]));
+    if(box.dataset.list!==key) {
+      box.dataset.list=key;
+      box.replaceChildren(...list.map(b=>Object.assign(document.createElement('button'),{type:'button',textContent:b.label,value:b.value})));
+    }
+    [...box.children].forEach((el,i)=>{const b=list[i];el.setAttribute('aria-pressed',b.on);el.disabled=!!b.off && !b.on;el.title=b.off && !b.on?'Trappen får ikke plass der.':'';});
+  }
+  function fillStair(title) {
+    const s=selectedStair(), r=state.rooms.find(q=>q.id===sel.room);
+    text(title,'Trapp · til '+stairName(s)+(bodies.length>1?' · '+bodyLabel(active):''));
+    const spec=s.missing?null:ferroStairs.specOf(state,s);
+    const places=ferroStairs.places(state,sel.room,sel.index), list=[];
+    for(const q of places) {
+      if(q.inside && q.edge!=='ridge') {
+        const has=list.find(b=>b.value==='inside');
+        if(has) {has.off=has.off && !q.fits;continue;}
+        list.push({label:stairEdgeName(q.edge,true,r),value:'inside',on:!!spec?.inside,off:!q.fits});
+      } else list.push({label:stairEdgeName(q.edge,q.inside,r),value:q.edge,on:!!spec && spec.edge===q.edge && !!spec.inside===q.inside,off:!q.fits});
+    }
+    list.sort((a,b)=>(a.value==='inside' || a.value==='ridge'?1:0)-(b.value==='inside' || b.value==='ridge'?1:0));
+    buttons(find('[data-stair-edges]'),list);
+    const ways=ferroStairs.ways(state,sel.room,sel.index);
+    find('[data-stair-way]').hidden=ways.length<2;
+    buttons(find('[data-stair-ups]'),ways.map(w=>({label:'Opp mot '+stairWall(ferroStairs.toward[w.up]),value:w.up,on:spec?.up===w.up,off:!w.fits})));
+    const range=ferroStairs.range(state,sel.room,sel.index), offset=field('stairOffset');
+    find('[data-stair-along]').hidden=!spec;
+    if(spec) {
+      setValue(offset,fmt2(spec.offset));
+      if(range) {put(offset,'min',fmt2(range.lo));put(offset,'max',fmt2(range.hi));}
+      const start=spec.edge==='ridge' || spec.edge[0]==='y'?'front':'sideB';
+      text(find('[data-stair-along] label'),'Langs kanten (m)');
+      offset.title='Målt fra hjørnet mot '+stairWall(start)+'.';
+      root.querySelectorAll('[data-stair-nudge]').forEach(b=>{
+        const by=Number(b.dataset.stairNudge);
+        b.disabled=!range || (by<0?spec.offset<=range.lo+1e-6:spec.offset>=range.hi-1e-6);
+        b.setAttribute('aria-label',(by<0?'Flytt trappen 0,1 m mot ':'Flytt trappen 0,1 m bort fra ')+stairWall(start));
+      });
+    }
+    setValue(field('stairWidth'),fmt2(s.width));
+    root.querySelectorAll('[data-stair-width]').forEach(b=>b.disabled=Number(b.dataset.stairWidth)<0?s.width<=ferroStairs.MIN_WIDTH+1e-6:s.width>=ferroStairs.MAX_WIDTH-1e-6);
+    const steps=ferroStairs.risers(s.rise), size=fmt.format(Math.round(s.rise/steps*1000)/10)+' cm';
+    text(find('[data-stair-note]'),s.missing?'Det er ikke plass til trappen ved kanten. Plasseringen avklares i tilbudsfasen.':
+      s.invalid?'Trappen får ikke plass der den står. Flytt den, eller velg Plasser automatisk.':
+      steps+' trinn på '+size+' · '+fmt.format(Math.max(s.w,s.d))+' m lang.'+(s.auto?' Plassert automatisk.':''));
+    find('[data-stair-auto]').disabled=!!s.auto;
+  }
+  find('[data-stair-edges]').onclick=e=>{
+    const b=e.target.closest('button');if(!b || b.disabled || b.getAttribute('aria-pressed')==='true') return;
+    if(b.value==='inside') stairTo('',true); else stairTo(b.value,b.value==='ridge');
+  };
+  find('[data-stair-ups]').onclick=e=>{
+    const b=e.target.closest('button');if(!b || b.disabled || sel?.kind!=='stair') return;
+    const way=ferroStairs.ways(state,sel.room,sel.index).find(w=>w.up===b.value);
+    if(!way?.fits) return;
+    setStair(way.spec);update();sayStair(selectedStair());
+  };
   // Opening fields.
   function ensurePinned() {
     const g=currentOpening();
@@ -1268,6 +1489,7 @@ ferroSketchLink.whenReady(linked => {
     addMenu.hidden=!open;addToggle.setAttribute('aria-expanded',open);
     if(open) {
       find('[data-add-inside=loft]').hidden=state.roof!=='gable' || !ferroRooms.loftUseful(state);
+      find('[data-add-stair]').hidden=!stairCandidates();
       const full=bodies.length>=ferroBodies.MAX, more=find('[data-add-body]');
       more.setAttribute('aria-disabled',full);more.title=full?'Skissen har allerede fire bygningsdeler.':'';
       addMenu.querySelector('button').focus();
@@ -1297,7 +1519,7 @@ ferroSketchLink.whenReady(linked => {
   }
   function startPlacing(type) {
     if(!validDimensions()) return;
-    closePop(false);placing=type;showAddMenu(false);steel=false;
+    closePop(false);placing=type;choosingStair=null;showAddMenu(false);steel=false;
     if(view==='plan' && !['ground','second','third'].includes(level)) level='ground';
     render();
   }
@@ -1369,8 +1591,11 @@ ferroSketchLink.whenReady(linked => {
   find('[data-part-delete]').onclick=deletePart;
   find('[data-add-body]').onclick=()=>startAttaching();
   function placingUI() {
-    addToggle.classList.toggle('is-active',!!placing || attaching);
-    if(attaching) {
+    addToggle.classList.toggle('is-active',!!placing || attaching || !!choosingStair);
+    if(choosingStair) {
+      placingNote.hidden=false;
+      placingNote.replaceChildren('Trykk på mesaninen eller etasjen trappen skal gå til.',Object.assign(document.createElement('button'),{type:'button',textContent:'Avbryt',onclick:()=>stopChoosingStair()}));
+    } else if(attaching) {
       placingNote.hidden=false;
       placingNote.replaceChildren(existingNext?'Trykk på veggen der det eksisterende bygget står.':'Trykk på veggen der tilbygget skal stå.',
         Object.assign(document.createElement('button'),{type:'button',textContent:'Avbryt',onclick:()=>stopAttaching()}));
@@ -1428,6 +1653,7 @@ ferroSketchLink.whenReady(linked => {
       if(renaming || editingDimension) return;
       if(placing) {e.preventDefault();stopPlacing();return;}
       if(attaching) {e.preventDefault();stopAttaching();return;}
+      if(choosingStair) {e.preventDefault();stopChoosingStair();return;}
       if(!addMenu.hidden) {showAddMenu(false);addToggle.focus();return;}
       if(popKind()) {e.preventDefault();closePop();render();return;}
       return;
@@ -1438,6 +1664,7 @@ ferroSketchLink.whenReady(linked => {
       if(kind==='opening') deleteOpening();
       else if(partDeletable(kind)) deleteBody();
       else if(kind==='room') deleteRoom();
+      else if(kind==='stair') deleteStair();
       else if(kind==='part') deletePart();
       else if(kind==='body') deleteBody();
       else return;
@@ -1464,6 +1691,18 @@ ferroSketchLink.whenReady(linked => {
     // A selected room: Tab goes to the next room, the arrows move it 0.1 m (Shift 0.5 m) the way they point on the sheet,
     // and with Alt they change its size: right and down make it bigger, left and up smaller.
     const room=selectedRoom(), onSheet=e.target===document.body || drawing.contains(e.target);
+    // A selected stair: the arrows move it along the edge it stands at, 0.1 m (Shift 0.5 m), the way they point on the sheet.
+    const stairNow=selectedStair();
+    if(stairNow && !stairNow.missing && e.key.startsWith('Arrow') && (onSheet || panelBox.contains(e.target)) && projection?.toSheet) {
+      e.preventDefault();
+      const spec=ferroStairs.specOf(state,stairNow), axis=spec.edge==='ridge' || spec.edge[0]==='y'?'x':'y';
+      const z=view==='plan'?0:ferroRooms.floorHeight(state,stairNow.from), o=projection.toSheet(0,0,z), a=projection.toSheet(axis==='x'?1:0,axis==='y'?1:0,z);
+      const k={ArrowRight:[1,0],ArrowLeft:[-1,0],ArrowDown:[0,1],ArrowUp:[0,-1]}[e.key], v=[a[0]-o[0],a[1]-o[1]], dot=(v[0]*k[0]+v[1]*k[1])/(Math.hypot(...v) || 1);
+      const sign=Math.abs(dot)>.3?Math.sign(dot):e.key==='ArrowRight' || e.key==='ArrowDown'?1:-1;
+      nudgeStair(sign*(e.shiftKey?.5:.1));
+      if(drawing.contains(e.target)) drawing.querySelector('[data-key="'+keyOf(sel)+'"]')?.focus({preventScroll:true});
+      return;
+    }
     if(room && e.key==='Tab' && onSheet && !e.altKey && !e.ctrlKey && !e.metaKey) {
       const shown=new Set(view==='plan'?[level]:ferroRooms.order.slice(0,section==='all'?99:ferroRooms.order.indexOf(section)+1));
       const list=state.rooms.filter(r=>shown.has(r.level)).sort((a,b)=>ferroRooms.order.indexOf(a.level)-ferroRooms.order.indexOf(b.level) || a.y-b.y || a.x-b.x);
@@ -1740,10 +1979,10 @@ ferroSketchLink.whenReady(linked => {
   document.addEventListener('keydown',e=>{
     if(e.key!=='Escape') return;
     if(pull) {e.preventDefault();e.stopImmediatePropagation();cancelPull();return;}
-    if(drag && ['roomMove','roomSize','roomDoor','opening','body','orbit'].includes(drag.kind)) {e.preventDefault();e.stopImmediatePropagation();cancelDrag();}
+    if(drag && ['roomMove','roomSize','roomDoor','stair','opening','body','orbit'].includes(drag.kind)) {e.preventDefault();e.stopImmediatePropagation();cancelDrag();}
   },true);
   function cancelDrag() {
-    const d=drag;drag=null;clearTimeout(d.timer);roomBlocked=null;
+    const d=drag;drag=null;clearTimeout(d.timer);roomBlocked=null;stairGhost=null;
     drawing.classList.remove('dragging');
     try {drawing.releasePointerCapture(d.id);} catch {}
     if(d.kind==='orbit') {angle=d.angle;tilt=d.tilt;}
@@ -1789,8 +2028,9 @@ ferroSketchLink.whenReady(linked => {
   }
   root.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{
     view=b.dataset.view;
-    if(sel?.kind==='room' && view==='volume') {interior=true;steel=false;}
-    if(sel?.kind==='room' && view!=='plan' && !openModel()) clearSelection(false);
+    if((sel?.kind==='room' || sel?.kind==='stair') && view==='volume') {interior=true;steel=false;}
+    if((sel?.kind==='room' || sel?.kind==='stair') && view!=='plan' && !openModel()) clearSelection(false);
+    if(sel?.kind==='stair' && view==='plan') {const st=selectedStair();if(st && level!==st.from && level!==st.level) level=st.from;}
     if(sel?.kind==='opening' && view==='facade') field('elevation').value=globalWall(state.openings[sel.group].wall);
     render();pinAbove();
   });
@@ -1859,6 +2099,13 @@ ferroSketchLink.whenReady(linked => {
       placeOn(hit);
       return;
     }
+    // Choosing the platform for a new stair: a tap on one that can take it.
+    if(choosingStair) {
+      e.preventDefault();
+      const el=e.target.closest?.('[data-key^="r:"]'), id=el && Number(el.dataset.key.slice(2));
+      if(el && choosingStair.includes(id)) {swallowUntil=performance.now()+450;addStairTo(id);} else missed();
+      return;
+    }
     // The selected part is dragged along the wall it stands on; a tap on it closes its popover.
     if(pop?.kind==='body' && view!=='facade') {
       const hit=projection.pick(start.x,start.y);
@@ -1885,6 +2132,19 @@ ferroSketchLink.whenReady(linked => {
     // A room of the active part: in the plan a press on it drags it, in the open model a press on the selected room does.
     // A press on a grip of the selected room pulls that edge or corner. Both work on the floor plane of the room's level.
     // A room's door: pressed and dragged along the room's walls; the room is selected.
+    // A stair of the active part: in the plan a press on it drags it, in the open model a press on the selected stair does.
+    // It slides along the edge it stands at, or to another edge of its platform, and always goes where it fits.
+    const stairEl=(view==='plan' || openModel()) && e.target.closest?.('[data-key^="s:"]');
+    if(stairEl) {
+      const [,room,index]=stairEl.dataset.key.split(':').map(Number), s=ferroStairs.find(state,room,index);
+      if(s && !s.missing && (view==='plan' || (sel?.kind==='stair' && sel.room===room && sel.index===index))) {
+        const z=view==='plan'?0:ferroRooms.floorHeight(state,s.from)+s.rise/2, at=projection.local(start.x,start.y,z);
+        drag={id:e.pointerId,kind:'stair',room,index,z,at,centre:[s.x+s.w/2,s.y+s.d/2],snap:remember(),sel:sel && {...sel},
+          x:e.clientX,y:e.clientY,moved:false,frame:{scale:projection.scale,ox:projection.left,oy:projection.top}};
+        e.preventDefault();drawing.setPointerCapture(e.pointerId);drawing.classList.add('dragging');
+        return;
+      }
+    }
     const doorEl=view==='plan' && e.target.closest?.('[data-room-door]');
     if(doorEl) {
       const r=state.rooms.find(q=>q.id===Number(doorEl.dataset.roomDoor));
@@ -1920,7 +2180,7 @@ ferroSketchLink.whenReady(linked => {
     } else {
       drag={id:e.pointerId,kind:'orbit',x:e.clientX,y:e.clientY,angle,tilt,surface:surfaceAt(e,start),tapBody,otherRoom};
       // A floor in the open model: a tap selects the room, a hold renames it, a drag still rotates.
-      const room=openModel() && e.target.closest('[data-key^="r:"]');
+      const room=openModel() && e.target.closest('[data-key^="r:"],[data-key^="s:"]');
       if(room) {
         drag.room=room.dataset.key;
         drag.timer=setTimeout(()=>{
@@ -1966,6 +2226,20 @@ ferroSketchLink.whenReady(linked => {
         if(drag.lift!==null && (drag.raised || Math.abs(hit.z-drag.z)>=.3)) {drag.raised=true;g.sill=ferroOpenings.lift(state,sel.group,hit.z-drag.lift);}
         render();
       }
+      return;
+    }
+    if(drag.kind==='stair') {
+      if(!drag.moved && Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<4) return;
+      drag.moved=true;
+      const pt=sheetPoint(e), now=projection.local(pt.x,pt.y,drag.z);
+      if(!now || !drag.at) return;
+      const want=[drag.centre[0]+now[0]-drag.at[0],drag.centre[1]+now[1]-drag.at[1]];
+      const got=ferroStairs.drag(state,drag.room,drag.index,want);
+      // The stair being dragged is the selected one; its popover opens when the finger lifts.
+      if(sel?.kind!=='stair' || sel.room!==drag.room || sel.index!==drag.index) {if(!popKind()) popReturn=drawing;sel={kind:'stair',room:drag.room,index:drag.index};pop=null;drag.fresh=true;}
+      if(got.spec) setStair(got.spec);
+      stairGhost=got.ghost?{...got.ghost}:null;
+      render();
       return;
     }
     if(drag.kind==='roomDoor') {
@@ -2063,6 +2337,16 @@ ferroSketchLink.whenReady(linked => {
       if(was.moved) render();
       showInspector(false);return;
     }
+    if(drag.kind==='stair') {
+      const was=drag;drag=null;stairGhost=null;drawing.classList.remove('dragging');
+      try {drawing.releasePointerCapture(e.pointerId);} catch {}
+      const s=ferroStairs.find(state,was.room,was.index);
+      if(!s) {render();return;}
+      if(was.moved) sayStair(s);
+      if(sel?.kind==='stair' && sel.room===was.room && sel.index===was.index && !panelBox.hidden) {update();showInspector(false);}
+      else selectStair(was.room,was.index,false);
+      return;
+    }
     if(drag.kind==='roomDoor') {
       const was=drag;drag=null;drawing.classList.remove('dragging');
       try {drawing.releasePointerCapture(e.pointerId);} catch {}
@@ -2087,6 +2371,7 @@ ferroSketchLink.whenReady(linked => {
     const was=drag;drag=null;drawing.classList.remove('dragging');persist();
     if(was?.timer) clearTimeout(was.timer);
     if(was?.kind==='roomMove' || was?.kind==='roomSize') {roomBlocked=null;if(was.moved) update();}
+    if(was?.kind==='stair') {stairGhost=null;if(was.moved) update();}
     if(was?.kind==='opening') {if(was.moved) render();showInspector();}
     if(was?.kind==='body' && was.moved) {clearCovered();update();}
   };

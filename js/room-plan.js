@@ -291,6 +291,9 @@ const ferroRooms=(()=>{
       if(r.level==='loft') r.insulation=insulations.includes(raw.insulation)?raw.insulation:'Avklares';
       // A door the visitor placed. Without one (every older sketch) the room gets its door by itself (doorOf).
       if(raw.door && sideKeys.includes(raw.door.side) && Number.isFinite(raw.door.t)) r.door={side:raw.door.side,t:round(raw.door.t)};
+      // Stairs the visitor placed or took away (js/sketch-stairs.js). Without a list (every older sketch) the platform
+      // gets its stair by itself.
+      if(r.level!=='ground' && Array.isArray(raw.stairs) && typeof ferroStairs!=='undefined') r.stairs=ferroStairs.clean(raw.stairs);
       if(out.some(q=>q.level===r.level && overlaps(q,r))) continue;
       out.push(r);if(id) ids.add(id);
     }

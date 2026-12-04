@@ -106,8 +106,15 @@ const ferroChecks=(()=>{
       else if(z<2-eps) hints.push({id:'deck-low-'+r.id,level:'tips',target:{tab:'rooms',room:r.id},text:'Under '+low(name(r))+' blir det bare '+m(z)+' fri høyde. Regn med minst 2 m.'});
       else if(model.height-z<1.8-eps) hints.push({id:'deck-top-'+r.id,level:'tips',target:{tab:'rooms',room:r.id},text:'Over '+low(name(r))+' blir det bare '+m(model.height-z)+' opp til raftet.'});
     }
-    for(const s of ferroStairs.place(model)) if(s.missing) hints.push({id:'stair-'+s.to,level:'tips',target:{tab:'rooms',room:s.to},
-      text:'Det er ikke plass til trapp ved kanten av '+low(name(s.to))+'. Plasseringen av trappen avklares i tilbudsfasen.'});
+    for(const s of ferroStairs.place(model)) {
+      if(s.missing) hints.push({id:'stair-'+s.to,level:'tips',target:{tab:'rooms',room:s.to},
+        text:'Det er ikke plass til trapp ved kanten av '+low(name(s.to))+'. Plasseringen av trappen avklares i tilbudsfasen.'});
+      // A stair placed by hand is never moved by the sketch: one that no longer fits is named, and kept.
+      else if(s.invalid) hints.push({id:'stair-place-'+s.to+'-'+s.index,level:'viktig',target:{tab:'stair',room:s.to,index:s.index},
+        text:'Trappen til '+ferroStairs.target(model,s.to)+' får ikke plass der den står. Flytt den, eller velg Plasser automatisk.'});
+    }
+    for(const id of ferroStairs.bare(model)) hints.push({id:'stair-none-'+id,level:'tips',target:{tab:'rooms',room:id},
+      text:(t=>t.charAt(0).toUpperCase()+t.slice(1))(ferroStairs.target(model,id))+' har ingen trapp. Legg til en trapp.'});
     return hints;
   }
   function run(model,o=overview(model)) {

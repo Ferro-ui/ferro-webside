@@ -26,10 +26,12 @@ test('step 2 has one toolbar: the view switch, the interior, the steel frame and
   assert.match(html, /Mål<\/button><\/div>\s*<p class="sketch-hint" data-gesture><\/p>/)
 })
 
-test('the + menu adds everything the old panel could add, and a whole building part as «Tilbygg»', () => {
+test('the + menu adds everything the old panel could add, a stair, and a whole building part as «Tilbygg»', () => {
   const menu = region(html, /<div class="add-menu"[\s\S]*?<\/div>/)
   const items = [...menu.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map(m => m[1])
-  assert.deepEqual(items, ['Vindu', 'Dør', 'Port', 'Rom', 'Mesanin', 'Loft', 'Tilbygg', 'Terrasse/balkong'])
+  assert.deepEqual(items, ['Vindu', 'Dør', 'Port', 'Rom', 'Mesanin', 'Loft', 'Trapp', 'Tilbygg', 'Terrasse/balkong'])
+  // «Trapp» shows only while a platform can take another stair.
+  assert.match(menu, /<button type="button" data-add-stair hidden>Trapp<\/button>/)
   assert.doesNotMatch(html, /Sidefløy/)
 })
 
@@ -137,17 +139,17 @@ test('a side wing from an older sketch becomes a building part with the same siz
   assert.ok(!('bodies' in plain(state.migrate({length: 9, width: 6, parts: {}}))))
 })
 
-test('everything that can be added has a «Slett» at the bottom of its popover, in one style', () => {
+test('everything that can be added has a «Slett» (a stair: «Fjern trapp») at the bottom of its popover, in one style', () => {
   const pop = region(html, /<div class="sketch-pop"[\s\S]*?<div class="sheet-caption">/)
   // opening: vindu, dør, port; room: rom/sone, inner room, mesanin, loft; part: terrasse, balkong; body: tilbygg, eksisterende bygg.
-  const kinds = {opening: 'data-op-delete', room: 'data-room-delete', part: 'data-part-delete', body: 'data-body-delete'}
-  const footers = [...pop.matchAll(/<div class="inspect-delete" data-inspect="(\w+)" hidden><button type="button" class="danger" (data-[\w-]+)>Slett[^<]*<\/button><\/div>/g)]
+  const kinds = {opening: 'data-op-delete', room: 'data-room-delete', stair: 'data-stair-delete', part: 'data-part-delete', body: 'data-body-delete'}
+  const footers = [...pop.matchAll(/<div class="inspect-delete" data-inspect="(\w+)" hidden><button type="button" class="danger" (data-[\w-]+)>(?:Slett|Fjern)[^<]*<\/button><\/div>/g)]
   assert.deepEqual(Object.fromEntries(footers.map(m => [m[1], m[2]])), kinds)
   // The footers come after every other part of the popover, so «Slett» is always last.
   const last = pop.lastIndexOf('<div data-inspect=')
   assert.ok(footers.every(m => pop.indexOf(m[0]) > last))
   // No delete button is left inside the content of a popover part.
-  assert.equal((pop.match(/class="danger"/g) || []).length, 4)
+  assert.equal((pop.match(/class="danger"/g) || []).length, 5)
 })
 
 test('the plan has no tools for drawing and labelling figures, and the page does not load them', () => {

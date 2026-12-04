@@ -568,7 +568,7 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
   const stuck=interactive?ferroRooms.misfits(levelModel):new Set();
   const chosenRoom=interactive && (plan || roomPick) && selection?.kind==='room'?rooms.find(r=>r.id===selection.id):null;
   // A room's floor. ghost: a room of the level below, drawn faintly under the plan of an upper level.
-  function roomSlab(r,{interior=false,ghost=false}={}) {
+  function roomSlab(r,{interior=false,ghost=false,holes=[]}={}) {
     const z=zOf(r.level,r), corners=[p(r.x,r.y,z),p(r.x+r.w,r.y,z),p(r.x+r.w,r.y+r.d,z),p(r.x,r.y+r.d,z)];
     if(ghost) {
       const g=face(corners,'#dfe6ec','#8ea3b4',1.1);
@@ -581,10 +581,16 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
       face([p(xx,r.y,z),p(xx,r.y+r.d,z),p(xx,r.y+r.d,z-lip),p(xx,r.y,z-lip)],ink?'#c9d0d7':'#61788d','none');
       face([p(r.x,yy,z),p(r.x+r.w,yy,z),p(r.x+r.w,yy,z-lip),p(r.x,yy,z-lip)],ink?'#dde2e7':'#899fb2','none');
     }
-    const slab=face(corners,ink?'#eceff2':ferroRooms.color(r),'#374f59',ink?1.1:plan?1.8:1.4);
+    const tint=ink?'#eceff2':ferroRooms.color(r);
+    // A floor with a stair coming up through it: the floor round the opening, the opening itself left open.
+    if(holes.length) for(const q of cutOut(r,holes)) face([p(q.x,q.y,z),p(q.x+q.w,q.y,z),p(q.x+q.w,q.y+q.d,z),p(q.x,q.y+q.d,z)],tint,'none').setAttribute('pointer-events','none');
+    const slab=face(corners,holes.length?'transparent':tint,'#374f59',ink?1.1:plan?1.8:1.4);
+    for(const h of holes) face([p(h.x,h.y,z),p(h.x+h.w,h.y,z),p(h.x+h.w,h.y+h.d,z),p(h.x,h.y+h.d,z)],'none','#374f59',1.1).setAttribute('pointer-events','none');
     use('room');
     if(stuck.has(r.id)) {slab.setAttribute('stroke','#c0392b');slab.setAttribute('stroke-width',2.4);slab.setAttribute('stroke-dasharray','6 3');slab.setAttribute('fill-opacity',.6);slab.dataset.misfit='';}
     slab.dataset.floor=r.level;
+    // Choosing the platform for a new stair: the ones that can take it stand out.
+    if(interactive && model.stairTargets?.includes(r.id)) {slab.setAttribute('stroke','#2f7fc1');slab.setAttribute('stroke-width',3.2);slab.setAttribute('stroke-dasharray','8 4');slab.dataset.stairTarget='';}
     if(interactive && (plan || roomPick)) {
       for(const [k,v] of Object.entries({tabindex:0,role:'button','aria-label':roomName(r)+', '+ferroRooms.titles[r.level].toLowerCase()+', '+formatArea.format(r.w*r.d)+' m²','data-key':'r:'+r.id})) slab.setAttribute(k,v);
     }
@@ -811,7 +817,58 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
   // Stairs up to the platforms (js/sketch-stairs.js). In the plan a stair shows on the floor it stands on, with an arrow up,
   // and dashed on the level it reaches; in 3D its steps climb to the platform edge.
   const stairs=existing || !rooms.some(r=>r.level!=='ground')?[]:ferroStairs.place(levelModel).filter(s=>!s.missing && levelRooms(s.level).length);
-  function drawStair(s,arriving=false) {
+  // On the live sheet every stair of the part being edited can be picked, and the selected one is outlined.
+  // A stair placed by hand that no longer fits is drawn with a red edge.
+  const stairPick=interactive && (plan || roomPick);
+  const stairChosen=s=>stairPick && selection?.kind==='stair' && selection.room===s.to && selection.index===s.index;
+  const red='#c0392b';
+  function stairTarget(points,s) {
+    if(!stairPick) return;
+    // In the plan the target is at least model.hit units across, so a narrow stair can still be pressed on a phone.
+    if(plan) {
+      const xs=points.map(q=>q[0]), ys=points.map(q=>q[1]), min=model.hit || 0, grow=(lo,hi)=>{const m=Math.max(hi-lo,min);return [(lo+hi-m)/2,(lo+hi+m)/2];};
+      const [x0,x1]=grow(Math.min(...xs),Math.max(...xs)), [y0,y1]=grow(Math.min(...ys),Math.max(...ys));
+      points=[[x0,y0],[x1,y0],[x1,y1],[x0,y1]];
+    }
+    const n=element('polygon',{points:points.map(q=>q.join(',')).join(' '),fill:'transparent',stroke:'none',tabindex:0,role:'button',class:'hit stair-hit',
+      'aria-label':'Trapp til '+ferroStairs.target(levelModel,s.to)+(s.invalid?', får ikke plass':''),'data-key':'s:'+s.to+':'+s.index});
+    if(stairChosen(s)) n.dataset.chosen='';
+  }
+  // The stair's outline on the sheet: its footprint in the plan, the box from its foot to its head in 3D.
+  function stairHull(s,base=0) {
+    const pts=[];
+    for(const [x,y] of [[s.x,s.y],[s.x+s.w,s.y],[s.x+s.w,s.y+s.d],[s.x,s.y+s.d]]) {pts.push(p(x,y,plan?0:base));if(!plan) pts.push(p(x,y,base+s.rise));}
+    return plan?pts:hull(pts);
+  }
+  function stairMarks(s,base=0) {
+    const pts=stairHull(s,base);
+    if(s.invalid && interactive) {
+      const n=element('polygon',{points:pts.map(q=>q.join(',')).join(' '),fill:red,'fill-opacity':.12,stroke:red,'stroke-width':2.2,'stroke-dasharray':'6 3','pointer-events':'none'});
+      n.dataset.misfit='stair';
+    }
+    if(stairChosen(s)) outline(pts);
+    stairTarget(pts,s);
+  }
+  // While a stair is dragged over a place where it does not fit: a thin red ghost where the pointer is.
+  function stairGhost(z=0) {
+    const g=interactive && model.stairGhost;
+    if(!g) return;
+    const pts=[[g.x,g.y],[g.x+g.w,g.y],[g.x+g.w,g.y+g.d],[g.x,g.y+g.d]].map(([x,y])=>p(x,y,z));
+    const n=element('polygon',{points:pts.map(q=>q.join(',')).join(' '),fill:'none',stroke:red,'stroke-width':1.4,'stroke-dasharray':'4 3','pointer-events':'none'});
+    n.dataset.ghost='stair';
+  }
+  // A rectangle less the rectangles cut out of it, as up to four rectangles per cut.
+  function cutOut(r,holes) {
+    let pieces=[{x:r.x,y:r.y,w:r.w,d:r.d}];
+    for(const h of holes) pieces=pieces.flatMap(q=>{
+      const x0=Math.max(q.x,h.x), x1=Math.min(q.x+q.w,h.x+h.w), y0=Math.max(q.y,h.y), y1=Math.min(q.y+q.d,h.y+h.d);
+      if(x1-x0<1e-6 || y1-y0<1e-6) return [q];
+      return [{x:q.x,y:q.y,w:q.w,d:y0-q.y},{x:q.x,y:y1,w:q.w,d:q.y+q.d-y1},{x:q.x,y:y0,w:x0-q.x,d:y1-y0},{x:x1,y:y0,w:q.x+q.w-x1,d:y1-y0}].filter(c=>c.w>1e-6 && c.d>1e-6);
+    });
+    return pieces;
+  }
+  const stairBase=s=>s.from && s.from!=='ground'?zOf(s.from):0;
+  function drawStair(s,arriving=false,marks=true) {
     const alongX=s.up[0]==='x', rising=s.up[1]==='+', run=alongX?s.w:s.d, across=alongX?s.d:s.w;
     // t: metres from the foot of the stair along its climb, u: across it.
     const at=(t,u,h)=>{
@@ -825,6 +882,7 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
       // A stair through the platform's own floor: on the upper plan its opening in the floor is left white.
       const box=quad([at(0,0),at(run,0),at(run,across),at(0,across)],arriving?(s.inside?'#fff':'none'):fill,arriving?1:1.1);
       if(arriving && !s.inside) box.setAttribute('stroke-dasharray','4 3');
+      if(interactive && s.invalid) {box.setAttribute('stroke',red);box.setAttribute('stroke-width',2);}
       // One tread line per step: the stair climbs steps risers over steps − 1 treads.
       for(let j=1;j<steps;j++) {const t=run*j/steps, n=line(at(t,0),at(t,across),'#5d7f92',.8);n.setAttribute('pointer-events','none');if(arriving) n.setAttribute('stroke-dasharray','3 3');}
       // The arrow points up the stair on the floor it starts from, and down from the floor it reaches.
@@ -832,6 +890,7 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
       const shaft=line(a,b,'#204760',1.6);shaft.setAttribute('pointer-events','none');if(arriving) shaft.setAttribute('stroke-dasharray','5 3');
       const d=Math.hypot(b[0]-a[0],b[1]-a[1]) || 1, ux=(b[0]-a[0])/d, uy=(b[1]-a[1])/d, k=Math.min(7,d*.3);
       quad([b,[b[0]-ux*k-uy*k*.55,b[1]-uy*k+ux*k*.55],[b[0]-ux*k+uy*k*.55,b[1]-uy*k-ux*k*.55]],'#204760',0);
+      stairMarks(s);
       // «opp» at the foot, «ned» at the head, beside the stair where there is room on the sheet.
       const back=at(-.6,across/2), size=10*textScale;
       if(!bare) halo(label(back[0],back[1]+size*.35,arriving?'ned':'opp',size,'middle','#204760')).setAttribute('pointer-events','none');
@@ -851,6 +910,7 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
       quad([at(t0,0,h1),at(t1,0,h1),at(t1,across,h1),at(t0,across,h1)],fill);
     }
     stringer(nearU);
+    if(marks) stairMarks(s,base);
   }
   // beyond: the tag goes 22 units past this point (a wing or terrace in front of the wall), the leader still starts at origin.
   // extra: further out, for the second row of a dense grid. r shrinks only when even two rows would touch.
@@ -962,6 +1022,7 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
     // Stairs on the floor they start from, and dashed where they arrive, over the rooms.
     for(const s of stairs.filter(q=>q.from===level)) drawStair(s);
     if(level!=='ground') for(const s of stairs.filter(q=>q.level===level)) drawStair(s,true);
+    stairGhost();
     const top=[...ferroRooms.storeys].reverse().find(l=>l==='ground' || levelRooms(l).length);
     const ridge=()=>{
       if(!(roof==='gable' && (level===top || level==='loft'))) return;
@@ -1125,26 +1186,34 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
     if(roof==='gable') wallLine(p(nearX,width/2,top(width/2)),p(farX,width/2,top(width/2)));
     use('edge');
     const depth=r=>(r.x+r.w/2)*Math.sin(angle)+(r.y+r.d/2)*Math.cos(angle);
-    const box=(r,z0,z1,tones)=>{
+    const box=(r,z0,z1,tones,holes=[])=>{
       const xs=[r.x,r.x+r.w], ys=[r.y,r.y+r.d], X=nearX?xs[1]:xs[0], Y=nearY?ys[1]:ys[0];
       const edge='#20395d', w=.9;
       if(z1-z0>1e-6) {
         face([p(X,ys[0],z0),p(X,ys[1],z0),p(X,ys[1],z1),p(X,ys[0],z1)],tones[0],edge,w);
         face([p(xs[0],Y,z0),p(xs[1],Y,z0),p(xs[1],Y,z1),p(xs[0],Y,z1)],tones[1],edge,w);
       }
-      face([p(xs[0],ys[0],z1),p(xs[1],ys[0],z1),p(xs[1],ys[1],z1),p(xs[0],ys[1],z1)],tones[2],edge,w);
+      // A stair through the deck: the deck round its opening, and the opening's edge.
+      if(holes.length) {
+        for(const q of cutOut(r,holes)) face([p(q.x,q.y,z1),p(q.x+q.w,q.y,z1),p(q.x+q.w,q.y+q.d,z1),p(q.x,q.y+q.d,z1)],tones[2],'none');
+        face([p(xs[0],ys[0],z1),p(xs[1],ys[0],z1),p(xs[1],ys[1],z1),p(xs[0],ys[1],z1)],'none',edge,w);
+        for(const h of holes) face([p(h.x,h.y,z1),p(h.x+h.w,h.y,z1),p(h.x+h.w,h.y+h.d,z1),p(h.x,h.y+h.d,z1)],'none',edge,w);
+      } else face([p(xs[0],ys[0],z1),p(xs[1],ys[0],z1),p(xs[1],ys[1],z1),p(xs[0],ys[1],z1)],tones[2],edge,w);
     };
     for(const lv of ferroRooms.order) {
+      // A stair through a platform's floor goes under the platform, and shows through its opening.
+      const through=stairs.filter(q=>q.level===lv && q.inside);
+      for(const s of through) drawStair(s);
       for(const r of levelRooms(lv).sort((a,b)=>depth(a)-depth(b))) {
         const z=zOf(lv,r);
         if(lv==='deck') {
-          box(r,z-.25,z,['#c3ccd5','#ced6de','#dde3e9']);use('deck');
+          box(r,z-.25,z,['#c3ccd5','#ced6de','#dde3e9'],through.filter(q=>ferroRooms.overlaps(q,r)));use('deck');
           const ring=[[r.x,r.y],[r.x+r.w,r.y],[r.x+r.w,r.y+r.d],[r.x,r.y+r.d]];
           for(let k=0;k<4;k++) {const a=ring[k],b=ring[(k+1)%4];line(p(...a,z+1),p(...b,z+1),'#5f7a8e',1.1);line(p(...a,z),p(...a,z+1),'#7b93a5',.9);}
         } else if(lv==='loft') box(r,z,z,['','','#dde3e9']);
         else {box(r,z,z+ferroRooms.roomHeight(levelModel,r),['#cfd8e0','#dbe2e8','#e9edf1']);use('room');}
       }
-      for(const s of stairs.filter(q=>q.level===lv)) drawStair(s);
+      for(const s of stairs.filter(q=>q.level===lv && !q.inside)) drawStair(s);
     }
   } else if(layer==='open' && !existing) {
     const openStart=art.childNodes.length;
@@ -1181,22 +1250,26 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
           }
         }
         // A stair further from the camera than the platform it climbs to is painted before the platform, so it goes behind it.
-        const own=stairs.filter(q=>q.level===lv), target=q=>items.find(r=>r.id===q.to) || items[0], behind=q=>depth(q)<depth(target(q));
-        for(const q of own.filter(behind)) drawStair(q);
-        for(const r of items) {roomSlab(r,{interior:true});shownNames.push(r);}
+        // A stair further from the camera than the platform it climbs to is painted before the platform, so it goes behind
+        // it; one that comes up through the platform's floor always is, and shows through the opening cut in the floor.
+        const own=stairs.filter(q=>q.level===lv), target=q=>items.find(r=>r.id===q.to) || items[0], behind=q=>q.inside || depth(q)<depth(target(q));
+        for(const q of own.filter(behind)) drawStair(q,false,!q.inside);
+        for(const r of items) {roomSlab(r,{interior:true,holes:own.filter(q=>q.inside && ferroRooms.overlaps(q,r))});shownNames.push(r);}
+        // Seen through the opening, a stair in the floor is picked over the floor round it.
+        for(const q of own.filter(q=>q.inside)) stairMarks(q,stairBase(q));
         if(lv==='deck') for(const r of items) {
           // A railing 1 m above the deck along its free edges, open where a stair arrives.
           const z=zOf(lv,r)+1, ring=[[r.x,r.y],[r.x+r.w,r.y],[r.x+r.w,r.y+r.d],[r.x,r.y+r.d]];
-          const arrive=stairs.filter(q=>q.to===r.id && !q.missing && !q.inside);
+          const arrive=stairs.filter(q=>q.to===r.id && q.arrival);
           for(let k=0;k<4;k++) {
             const a=ring[k], b=ring[(k+1)%4];
             if(onOuterEdge(a,b)) continue;
             const alongX=Math.abs(a[1]-b[1])<1e-6, lo=alongX?Math.min(a[0],b[0]):Math.min(a[1],b[1]), hi=alongX?Math.max(a[0],b[0]):Math.max(a[1],b[1]), at=alongX?a[1]:a[0];
             let parts=[[lo,hi]];
             for(const q of arrive) {
-              const touches=alongX?(Math.abs(q.y-at)<1e-6 || Math.abs(q.y+q.d-at)<1e-6):(Math.abs(q.x-at)<1e-6 || Math.abs(q.x+q.w-at)<1e-6);
-              if(!touches) continue;
-              const [u,v]=alongX?[q.x,q.x+q.w]:[q.y,q.y+q.d];
+              const g=q.arrival;
+              if(g.axis!==(alongX?'x':'y') || Math.abs(g.at-at)>1e-6) continue;
+              const [u,v]=[g.lo,g.hi];
               parts=parts.flatMap(([m,n])=>[[m,Math.min(n,u)],[Math.max(m,v),n]]).filter(([m,n])=>n-m>1e-6);
             }
             for(const [m,n] of parts) {
@@ -1212,6 +1285,7 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
       }
       if(lv===model.section) break;
     }
+    if(model.stairGhost) stairGhost(zOf(model.stairGhost.from || 'ground'));
     // The near walls, cut away: their outline, the top of the base wall and the openings in them, as thin lines.
     for(const w of nearWalls) {
       const span=w.startsWith('side')?length:width, q=(t,z)=>wallPoint(w,t,z), head=t=>ferroOpenings.wallTop(model,w,t);
