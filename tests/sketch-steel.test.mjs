@@ -271,9 +271,11 @@ test('roof pitch: 10° gable and 6° mono by default, a typed pitch wins, an old
   assert.equal(R.ridgeRise(hall({width: 25, height: 7, ridgeRise: 5.05})), 5.05, 'an old link opens unchanged')
   assert.ok(near(R.roofRise(hall({width: 25, height: 7, ridgeRise: 5.05, pitch: 15})), 3.35, .01), 'pitch wins over the old rise')
   assert.ok(near(R.pitchOf(hall({width: 30, height: 8})), 10, .01))
+  assert.ok(near(R.roofRise(hall({width: 30, height: 8, pitch: 30})), 8.66, .01), '30° on 30 m')
+  assert.ok(near(R.roofRise(hall({width: 30, height: 8, pitch: 1})), 0.262, .01), '1° on 30 m')
 })
 
-test('a pitch outside 6..15 degrees is rejected', () => {
-  for (const p of [6, 10, 15]) assert.ok(R.validPitch(p), String(p))
-  for (const p of [5.9, 15.1, 0, -10, NaN, null, undefined, '10']) assert.ok(!R.validPitch(p), String(p))
+test('a pitch outside 1..30 degrees is rejected', () => {
+  for (const p of [1, 6, 10, 15, 22.5, 30]) assert.ok(R.validPitch(p), String(p))
+  for (const p of [0.9, 30.1, 45, 0, -10, NaN, null, undefined, '10']) assert.ok(!R.validPitch(p), String(p))
 })
