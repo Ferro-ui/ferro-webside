@@ -877,9 +877,28 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
     };
     return {alongX,rising,run,across,at};
   }
+  // The lift of a stair round a lift: a translucent box in the eye from z0 to z1 (levels, in metres), its walls from the far
+  // side to the near one, the lid last when top is set. The part below a platform's floor goes with the stair, the part
+  // above it is painted after the platform, so the platform does not cover it.
+  function liftBox(s,z0,z1,top=false) {
+    const e=s.eye, fill=ink?'#dfe4e8':'#a8bccb', mark=n=>{n.setAttribute('fill-opacity',ink?.5:.35);n.dataset.stair='';n.dataset.lift='';n.setAttribute('pointer-events','none');return n;};
+    const x1=e.x+e.w, y1=e.y+e.d, xm=e.x+e.w/2, ym=e.y+e.d/2;
+    const sides=[[[e.x,ym],[[e.x,e.y],[e.x,y1]]],[[x1,ym],[[x1,e.y],[x1,y1]]],[[xm,e.y],[[e.x,e.y],[x1,e.y]]],[[xm,y1],[[e.x,y1],[x1,y1]]]]
+      .map(([c,[a,b]])=>({depth:c[0]*Math.sin(angle)+c[1]*Math.cos(angle),a,b})).sort((u,v)=>u.depth-v.depth);
+    for(const q of sides) mark(face([p(...q.a,z0),p(...q.b,z0),p(...q.b,z1),p(...q.a,z1)],fill,'#36586a',1.1));
+    if(top) mark(face([p(e.x,e.y,z1),p(x1,e.y,z1),p(x1,y1,z1),p(e.x,y1,z1)],fill,'#36586a',1.1));
+  }
+  // The part of a lift above the floor of the platform the stair climbs to.
+  function liftTop(s) {
+    if(plan || s.type!=='wrap' || s.core==='open' || !s.eye) return;
+    const base=stairBase(s);
+    liftBox(s,base+s.rise,base+s.rise+ferroStairs.LIFT_HEIGHT,true);
+  }
   function drawStair(s,arriving=false,marks=true) {
-    // An L stair: two flights and a square corner landing between them (s.parts, s.corner), a bend in the plan arrow.
+    // An L stair: two flights and a square corner landing between them (s.parts, s.corner), a bend in the plan arrow. A stair
+    // round a lift: three flights, two corner landings (s.corners) and the eye between the flights (s.eye).
     const L=s.type==='L' && !!s.parts && !!s.corner, corner=L?{...s.corner,up:s.up}:null;
+    const wrap=s.type==='wrap' && !!s.parts && !!s.corners && !!s.eye, corners=wrap?s.corners.map(c=>({...c,up:s.up})):null;
     const edge='#36586a', fill=ink?'#fff':'#d9edf4', F=stairFrame(s), {run,across,at}=F;
     use('stair');
     const quad=(pts,color,weight=.85)=>{const n=face(pts,ink && color==='#8ea5af'?'#dfe4e8':color,edge,weight);n.dataset.stair='';n.setAttribute('pointer-events','none');return n;};
@@ -903,7 +922,22 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
       // rectangle between two flights: only its two edges are drawn, no tread lines across it.
       const cross=(f,t,w)=>{const n=line(f.at(t,0),f.at(t,f.across),'#5d7f92',w);n.setAttribute('pointer-events','none');if(arriving) n.setAttribute('stroke-dasharray','3 3');};
       let back;
-      if(L) {
+      if(wrap) {
+        const fl=s.parts.map(footprint), fc=corners.map(footprint), e=s.eye, ec=[[e.x,e.y],[e.x+e.w,e.y],[e.x+e.w,e.y+e.d],[e.x,e.y+e.d]].map(([x,y])=>p(x,y));
+        s.parts.forEach((q,i)=>{for(let j=1;j<q.steps;j++) cross(fl[i],fl[i].run*j/q.steps,.8);});
+        // The eye: outlined, with a cross for the lift; left open (white) above the floor on the upper plan.
+        const lift=s.core!=='open', hole=quad(ec,arriving?'#fff':lift?(ink?'#fff':'#eef3f6'):'none',arriving?1:.9);
+        if(interactive && s.invalid) {hole.setAttribute('stroke',red);hole.setAttribute('stroke-width',2);}
+        if(lift) for(const [a,b] of [[0,2],[1,3]]) {const n=line(ec[a],ec[b],'#5d7f92',.9);n.setAttribute('pointer-events','none');if(arriving) n.setAttribute('stroke-dasharray','3 3');}
+        const ls=9*textScale, ew=Math.abs(ec[2][0]-ec[0][0]), eh=Math.abs(ec[2][1]-ec[0][1]);
+        if(lift && !bare && ew>ls*3 && eh>ls*1.8) halo(label((ec[0][0]+ec[2][0])/2,(ec[0][1]+ec[2][1])/2+ls*.35,'Heis',ls,'middle','#204760')).setAttribute('pointer-events','none');
+        // Two bends: the foot of the first flight, the middle of each landing, the head of the last flight.
+        const m1=fc[0].at(fc[0].run/2,fc[0].across/2), m2=fc[1].at(fc[1].run/2,fc[1].across/2);
+        const foot=arriving?fl[0].at(.25,fl[0].across/2):fl[0].at(.15,fl[0].across/2), head=arriving?fl[2].at(fl[2].run-.15,fl[2].across/2):fl[2].at(fl[2].run-.1,fl[2].across/2);
+        const path=arriving?[head,m2,m1,foot]:[foot,m1,m2,head];
+        arrow(path[0],path[1],false);arrow(path[1],path[2],false);arrow(path[2],path[3]);
+        back=fl[0].at(-.6,fl[0].across/2);
+      } else if(L) {
         const [f1,f2]=s.parts.map(footprint), fc=footprint(corner);
         for(const [q,f] of [[s.parts[0],f1],[s.parts[1],f2]]) for(let j=1;j<q.steps;j++) cross(f,f.run*j/q.steps,.8);
         // One bend: the foot of the first flight, the middle of the landing, the head of the last flight.
@@ -979,7 +1013,19 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
       stringer(nearU);
       rail(nearU);
     };
-    if(L) {
+    if(wrap) {
+      // Three flights, two landing slabs and the lift in the eye, the one further from the camera first.
+      const cuts=q=>({flights:[{t0:0,t1:q.up[0]==='x'?q.w:q.d,z0:q.z0,z1:q.z1,steps:q.steps}],landings:[]});
+      const depth=q=>(q.x+q.w/2)*Math.sin(angle)+(q.y+q.d/2)*Math.cos(angle);
+      const lf=stairFrame(corners[0]), positive=s.parts[1].up[1]==='+';
+      // The sides of the landings where the middle flight joins are left without plate and rail.
+      const open=[positive?lf.across:0,positive?0:lf.across];
+      const list=s.parts.map(q=>({q,draw:()=>piece(q,cuts(q))}));
+      corners.forEach((c,i)=>list.push({q:c,draw:()=>piece(c,{flights:[],landings:[{t0:0,t1:lf.run,z:c.z}]},open[i],true)}));
+      if(s.core!=='open') list.push({q:s.eye,draw:()=>liftBox(s,base,base+s.rise)});
+      list.sort((u,w)=>depth(u.q)-depth(w.q));
+      for(const o of list) o.draw();
+    } else if(L) {
       // Flight, landing slab and flight, the one further from the camera first (the same depth as the rooms are sorted by).
       const [a,b]=s.parts, cuts=q=>({flights:[{t0:0,t1:q.up[0]==='x'?q.w:q.d,z0:q.z0,z1:q.z1,steps:q.steps}],landings:[]});
       const lf=stairFrame(corner), flat={flights:[],landings:[{t0:0,t1:lf.run,z:s.corner.z}]};
@@ -1294,6 +1340,7 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
         else {box(r,z,z+ferroRooms.roomHeight(levelModel,r),['#cfd8e0','#dbe2e8','#e9edf1']);use('room');}
       }
       for(const s of stairs.filter(q=>q.level===lv && !q.inside)) drawStair(s);
+      for(const s of through) liftTop(s);
     }
   } else if(layer==='open' && !existing) {
     const openStart=art.childNodes.length;
@@ -1336,7 +1383,7 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
         for(const q of own.filter(behind)) drawStair(q,false,!q.inside);
         for(const r of items) {roomSlab(r,{interior:true,holes:own.filter(q=>q.inside && ferroRooms.overlaps(q,r))});shownNames.push(r);}
         // Seen through the opening, a stair in the floor is picked over the floor round it.
-        for(const q of own.filter(q=>q.inside)) stairMarks(q,stairBase(q));
+        for(const q of own.filter(q=>q.inside)) {liftTop(q);stairMarks(q,stairBase(q));}
         if(lv==='deck') for(const r of items) {
           // A railing 1 m above the deck along its free edges, open where a stair arrives.
           const z=zOf(lv,r)+1, ring=[[r.x,r.y],[r.x+r.w,r.y],[r.x+r.w,r.y+r.d],[r.x,r.y+r.d]];

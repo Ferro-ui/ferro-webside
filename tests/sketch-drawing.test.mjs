@@ -82,3 +82,21 @@ test('an L stair is drawn in plan and 3D at any angle: tread lines per flight, a
     }
   }
 })
+
+test('a stair round a lift is drawn in plan and 3D at any angle, both turns and both cores: flights, landings, the eye, no NaN', () => {
+  const deck = (stairs) => ({level: 'deck', rooms: [{id: 4, level: 'deck', x: 8, y: 0, w: 10, d: 9, name: '', use: 'Lager', height: 3.3, stairs}]})
+  for (const turn of ['left', 'right']) for (const core of ['lift', 'open']) {
+    const spec = {edge: 'y1', inside: true, up: 'x+', offset: 1, width: 1, type: 'wrap', turn, core}
+    for (const [view, angle, layer, extra = {}] of [['plan', 0, 'open'], ['volume', -.64, 'open'], ['volume', 2.5, 'open'], ['volume', 1, 'open'], ['volume', -2, 'open'], ['volume', .7, 'open', {ink: true, bare: true}]]) {
+      const svg = new Node('svg')
+      svg.replaceChildren = (...nodes) => { svg.children = nodes }
+      ctx.draw(svg, {...model(deck([spec])), elevationWall: 'sideA', scene: true, section: 'all', layer, ...extra}, view, angle)
+      const all = svg.all, parts = all.filter(n => n.dataset && n.dataset.stair !== undefined)
+      assert.ok(parts.length > (view === 'plan' ? 6 : 20), view + ' ' + turn + ' ' + core + ': the stair is drawn, ' + parts.length)
+      if (view === 'volume') assert.ok(all.filter(n => n.dataset && n.dataset.handrail !== undefined).length >= 6, 'handrails')
+      const lift = all.filter(n => n.dataset && n.dataset.lift !== undefined).length
+      if (view === 'volume') assert.equal(lift > 0, core === 'lift', 'the lift is a box in the eye only for the lift core, ' + lift)
+      for (const n of all) for (const v of Object.values(n.attrs)) assert.ok(!/NaN|undefined/.test(v), 'no NaN in ' + n.tag)
+    }
+  }
+})

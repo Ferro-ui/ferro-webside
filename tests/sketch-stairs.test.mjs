@@ -263,3 +263,101 @@ test('an L stair goes round a link and comes back the same', async () => {
   const back = await link.decode(await link.encode(m))
   assert.deepEqual(plain(rooms.restore(back.rooms, back)[0].stairs), [lspec('y1', 'y-', 3, 'right')])
 })
+
+// ---- Stairs round a lift ('wrap'): three flights and two corner landings round a 1,5 m eye, only inside a platform ----
+const wspec = (edge, up, offset, turn = 'left', core = 'lift', extra = {}) => ({edge, inside: true, up, offset, width: 1, type: 'wrap', turn, core, ...extra})
+const wdeck = (stairs, height = 5.1) => ({length: 24, width: 15, height: 8, roof: 'gable', openings: [], parts: {}, rooms: [room(4, 'deck', 10, 0, 12, 8, {height, stairs})]})
+
+test('a stair round a lift is sized from its treads: n − 3, six on the middle flight, the eye as long as the longer flight', () => {
+  // 5,1 m: 29 risers, 26 treads: 6 in the middle, 10 and 10; the eye 2,5 m: a box 3,5 × 3,5 m.
+  assert.deepEqual(plain(stairs.size({type: 'wrap', turn: 'left', width: 1}, 5.1)), {along: 3.5, across: 3.5})
+  // 3 m: 17 risers, 14 treads: 6, 4 and 4: the eye keeps its 1,5 m.
+  assert.deepEqual(plain(stairs.size({type: 'wrap', turn: 'right', width: 1}, 3)), {along: 2.5, across: 3.5})
+  assert.deepEqual(plain(stairs.size({type: 'wrap', width: 1.2}, 5.1)), {along: 3.7, across: 3.9})
+  // Too low a rise leaves the flights without treads: the type is not offered.
+  assert.equal(stairs.size({type: 'wrap', width: 1}, 1.8), null)
+  assert.notEqual(stairs.size({type: 'wrap', width: 1}, 2.2), null)
+})
+
+test('a stair round a lift: box, three flights, two landings and the eye, flush head, heights add up to the rise', () => {
+  const m = wdeck([wspec('y1', 'x+', 1)])
+  const [s] = plain(stairs.place(m))
+  assert.deepEqual(box(s), [11, 4.4, 3.5, 3.5])
+  assert.ok(!s.invalid && !s.missing)
+  assert.equal(s.arrival, null)
+  assert.deepEqual([s.type, s.turn, s.core, s.inside], ['wrap', 'left', 'lift', true])
+  // Walking up the first flight towards -x, turning left (towards +y on the sheet) at both landings.
+  assert.deepEqual(s.parts.map(box), [[12, 4.4, 2.5, 1], [11, 5.4, 1, 1.5], [12, 6.9, 2.5, 1]])
+  assert.deepEqual(s.parts.map(q => q.up), ['x-', 'y+', 'x+'])
+  assert.deepEqual(s.parts.map(q => q.steps), [11, 7, 11])
+  assert.equal(s.parts.reduce((n, q) => n + q.steps, 0), stairs.risers(5.1))
+  assert.deepEqual(s.corners.map(box), [[11, 4.4, 1, 1], [11, 6.9, 1, 1]])
+  assert.deepEqual(plain(s.eye), {x: 12, y: 5.4, w: 2.5, d: 1.5})
+  // Flights climb from foot to head: the head of the last flight is flush with the box at x = 14,5, the first flight starts there.
+  assert.equal(s.parts[2].x + s.parts[2].w, s.x + s.w)
+  assert.equal(s.parts[0].x + s.parts[0].w, s.x + s.w)
+  assert.deepEqual([s.parts[0].z0, s.parts[0].z1 === s.corners[0].z, s.parts[1].z0 === s.corners[0].z, s.parts[1].z1 === s.corners[1].z, s.parts[2].z0 === s.corners[1].z, s.parts[2].z1], [0, true, true, true, true, 5.1])
+  // Turning right mirrors it across the eye.
+  const [r] = plain(stairs.place(wdeck([wspec('y1', 'x+', 1, 'right', 'open')])))
+  assert.deepEqual(r.parts.map(box), [[12, 6.9, 2.5, 1], [11, 5.4, 1, 1.5], [12, 4.4, 2.5, 1]])
+  assert.deepEqual(r.parts.map(q => q.up), ['x-', 'y-', 'x+'])
+  assert.equal(r.core, 'open')
+  // A tall platform with 3 m rise: the eye keeps 1,5 m.
+  const [t] = plain(stairs.place(wdeck([wspec('y1', 'x+', 1)], 3)))
+  assert.deepEqual(box(t), [11, 4.4, 2.5, 3.5])
+  assert.deepEqual(plain(t.eye), {x: 12, y: 5.4, w: 1.5, d: 1.5})
+})
+
+test('a stair round a lift stands only inside a platform: its tracks, its form through clean(), and the link', async () => {
+  const m = wdeck([wspec('y1', 'x+', 1)])
+  const tr = plain(stairs.tracks(m, m.rooms[0], 3.5, 3.5, 'wrap'))
+  assert.ok(tr.length > 0 && tr.every(t => t.inside && t.edge !== 'ridge'))
+  assert.deepEqual(plain(stairs.tracks(m, {level: 'loft'}, 3.5, 3.5, 'wrap')), [])
+  // Outside the platform, square to an edge or under a ridge is not a place for it.
+  assert.equal(stairs.sound(wspec('y1', 'x+', 1, 'left', 'lift', {inside: false})), false)
+  assert.equal(stairs.sound(wspec('ridge', 'x-', 1)), false)
+  assert.equal(stairs.sound(wspec('y1', 'y-', 1)), false, 'square to the edge cannot be inside')
+  assert.equal(stairs.sound(wspec('y1', 'x+', 1, 'left', 'glass')), false)
+  assert.equal(stairs.sound(wspec('y1', 'x+', 1, 'sideways')), false)
+  assert.equal(stairs.sound(wspec('y1', 'x+', 1)), true)
+  // clean() keeps type, turn and core; a missing core is the lift; a wrap that cannot be wrap stays straight.
+  assert.deepEqual(plain(stairs.clean([wspec('y1', 'x+', 1, 'right', 'open')])), [wspec('y1', 'x+', 1, 'right', 'open')])
+  assert.equal(plain(stairs.clean([{...wspec('y1', 'x+', 1), core: undefined}]))[0].core, 'lift')
+  assert.equal(plain(stairs.clean([wspec('y1', 'x+', 1, 'left', 'lift', {inside: false})]))[0].type, undefined)
+  assert.deepEqual(plain(stairs.specOf(m, stairs.find(m, 4, 0))), wspec('y1', 'x+', 1))
+  const back = await link.decode(await link.encode(wdeck([wspec('y1', 'x+', 1, 'right', 'open')])))
+  assert.deepEqual(plain(rooms.restore(back.rooms, back)[0].stairs), [wspec('y1', 'x+', 1, 'right', 'open')])
+  // On a loft nothing is offered, and a link that asks for one gets a stair without a place.
+  const loft = {...wdeck([]), rooms: [room(5, 'loft', 4, 0, 14, 15, {stairs: [wspec('y1', 'x+', 1)]})]}
+  assert.equal(stairs.place(loft)[0].invalid, true)
+})
+
+test('a stair is changed to one round a lift at the nearest place inside the platform, or not at all', () => {
+  const m = wdeck([manual('y1', 'y-', 3)])
+  const found = stairs.nearest(m, 4, 0, [12, 9], {type: 'wrap', only: {inside: true}}).ok
+  assert.ok(found)
+  assert.deepEqual([found.spec.type, found.spec.turn, found.spec.core, found.spec.inside], ['wrap', 'left', 'lift', true])
+  assert.ok(stairs.test({...m, rooms: [{...m.rooms[0], stairs: [found.spec]}]}, 4, 0, found.spec))
+  // And back to a straight one.
+  const m2 = {...m, rooms: [{...m.rooms[0], stairs: [found.spec]}]}
+  const straight = plain(stairs.nearest(m2, 4, 0, [12, 5], {type: 'straight'}).ok.spec)
+  assert.ok(!('type' in straight) && !('core' in straight))
+  // The form stays when it is only moved or stepped.
+  assert.equal(stairs.step(m2, 4, 0, -.5).type, 'wrap')
+  // No room for the eye on a platform this small: none found.
+  const tiny = {...m, rooms: [{...m.rooms[0], w: 3, d: 3, stairs: [manual('y1', 'y-', 1)]}]}
+  assert.equal(stairs.nearest(tiny, 4, 0, [12, 4], {type: 'wrap', only: {inside: true}}).ok, null)
+  // A rise too low for the type: no size, nothing found.
+  const low = wdeck([manual('y1', 'y-', 3)], 1.5)
+  assert.equal(stairs.nearest(low, 4, 0, [12, 9], {type: 'wrap', only: {inside: true}}).ok, null)
+})
+
+test('the summary names a stair round a lift', () => {
+  const [s] = stairs.place(wdeck([wspec('y1', 'x+', 1)]))
+  assert.equal(stairs.describe(s, 'mesanin'), 'Trapp til mesanin · trapp rundt løfteplattform (sving venstre) · 1,0 m bred · 29 trinn · inne i dekket ved langside A')
+  const [r] = stairs.place(wdeck([wspec('y1', 'x+', 1, 'right', 'lift')]))
+  assert.match(stairs.describe(r, 'mesanin'), /· trapp rundt løfteplattform \(sving høyre\) ·/)
+  const [o] = stairs.place(wdeck([wspec('y1', 'x+', 1, 'left', 'open')]))
+  assert.match(stairs.describe(o, 'mesanin'), /· U-trapp rundt åpent trapperom ·/)
+  assert.ok(!stairs.describe(s, 'mesanin').includes('repos'))
+})
