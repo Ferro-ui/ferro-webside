@@ -868,83 +868,128 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
     return pieces;
   }
   const stairBase=s=>s.from && s.from!=='ground'?zOf(s.from):0;
-  function drawStair(s,arriving=false,marks=true) {
-    const alongX=s.up[0]==='x', rising=s.up[1]==='+', run=alongX?s.w:s.d, across=alongX?s.d:s.w;
-    // t: metres from the foot of the stair along its climb, u: across it.
+  // The frame of a stair, or of one flight or landing of it: t metres from its foot along the climb, u across it, h up.
+  function stairFrame(q) {
+    const alongX=q.up[0]==='x', rising=q.up[1]==='+', run=alongX?q.w:q.d, across=alongX?q.d:q.w;
     const at=(t,u,h)=>{
       const along=rising?t:run-t;
-      return p(alongX?s.x+along:s.x+u,alongX?s.y+u:s.y+along,plan?0:h);
+      return p(alongX?q.x+along:q.x+u,alongX?q.y+u:q.y+along,plan?0:h);
     };
-    const edge='#36586a', fill=ink?'#fff':'#d9edf4', parts=ferroStairs.flights(s);
+    return {alongX,rising,run,across,at};
+  }
+  function drawStair(s,arriving=false,marks=true) {
+    // An L stair: two flights and a square corner landing between them (s.parts, s.corner), a bend in the plan arrow.
+    const L=s.type==='L' && !!s.parts && !!s.corner, corner=L?{...s.corner,up:s.up}:null;
+    const edge='#36586a', fill=ink?'#fff':'#d9edf4', F=stairFrame(s), {run,across,at}=F;
     use('stair');
     const quad=(pts,color,weight=.85)=>{const n=face(pts,ink && color==='#8ea5af'?'#dfe4e8':color,edge,weight);n.dataset.stair='';n.setAttribute('pointer-events','none');return n;};
-    if(plan) {
-      // A stair through the platform's own floor: on the upper plan its opening in the floor is left white.
-      const box=quad([at(0,0),at(run,0),at(run,across),at(0,across)],arriving?(s.inside?'#fff':'none'):fill,arriving?1:1.1);
-      if(arriving && !s.inside) box.setAttribute('stroke-dasharray','4 3');
-      if(interactive && s.invalid) {box.setAttribute('stroke',red);box.setAttribute('stroke-width',2);}
-      // One tread line per step of each flight: a flight climbs steps risers over steps − 1 treads. A landing is a plain
-      // rectangle between two flights: only its two edges are drawn, no tread lines across it.
-      const cross=(t,w)=>{const n=line(at(t,0),at(t,across),'#5d7f92',w);n.setAttribute('pointer-events','none');if(arriving) n.setAttribute('stroke-dasharray','3 3');};
-      for(const f of parts.flights) for(let j=1;j<f.steps;j++) cross(f.t0+(f.t1-f.t0)*j/f.steps,.8);
-      for(const l of parts.landings) {cross(l.t0,1);cross(l.t1,1);}
-      // The arrow points up the stair on the floor it starts from, and down from the floor it reaches.
-      const a=arriving?at(run-.15,across/2):at(.15,across/2), b=arriving?at(.25,across/2):at(run-.1,across/2);
+    // The arrow points up the stair on the floor it starts from, and down from the floor it reaches.
+    const arrow=(a,b,head=true)=>{
       const shaft=line(a,b,'#204760',1.6);shaft.setAttribute('pointer-events','none');if(arriving) shaft.setAttribute('stroke-dasharray','5 3');
+      if(!head) return;
       const d=Math.hypot(b[0]-a[0],b[1]-a[1]) || 1, ux=(b[0]-a[0])/d, uy=(b[1]-a[1])/d, k=Math.min(7,d*.3);
       quad([b,[b[0]-ux*k-uy*k*.55,b[1]-uy*k+ux*k*.55],[b[0]-ux*k+uy*k*.55,b[1]-uy*k-ux*k*.55]],'#204760',0);
+    };
+    if(plan) {
+      // A stair through the platform's own floor: on the upper plan its opening in the floor is left white.
+      const footprint=q=>{
+        const f=stairFrame(q);
+        const box=quad([f.at(0,0),f.at(f.run,0),f.at(f.run,f.across),f.at(0,f.across)],arriving?(s.inside?'#fff':'none'):fill,arriving?1:1.1);
+        if(arriving && !s.inside) box.setAttribute('stroke-dasharray','4 3');
+        if(interactive && s.invalid) {box.setAttribute('stroke',red);box.setAttribute('stroke-width',2);}
+        return f;
+      };
+      // One tread line per step of each flight: a flight climbs steps risers over steps − 1 treads. A landing is a plain
+      // rectangle between two flights: only its two edges are drawn, no tread lines across it.
+      const cross=(f,t,w)=>{const n=line(f.at(t,0),f.at(t,f.across),'#5d7f92',w);n.setAttribute('pointer-events','none');if(arriving) n.setAttribute('stroke-dasharray','3 3');};
+      let back;
+      if(L) {
+        const [f1,f2]=s.parts.map(footprint), fc=footprint(corner);
+        for(const [q,f] of [[s.parts[0],f1],[s.parts[1],f2]]) for(let j=1;j<q.steps;j++) cross(f,f.run*j/q.steps,.8);
+        // One bend: the foot of the first flight, the middle of the landing, the head of the last flight.
+        const mid=fc.at(fc.run/2,fc.across/2);
+        const foot=arriving?f1.at(.25,f1.across/2):f1.at(.15,f1.across/2), head=arriving?f2.at(f2.run-.15,f2.across/2):f2.at(f2.run-.1,f2.across/2);
+        const [a,b]=arriving?[head,foot]:[foot,head];
+        arrow(a,mid,false);arrow(mid,b);
+        back=f1.at(-.6,f1.across/2);
+      } else {
+        footprint(s);
+        const {flights,landings}=ferroStairs.flights(s);
+        for(const f of flights) for(let j=1;j<f.steps;j++) cross(F,f.t0+(f.t1-f.t0)*j/f.steps,.8);
+        for(const l of landings) {cross(F,l.t0,1);cross(F,l.t1,1);}
+        arrow(arriving?at(run-.15,across/2):at(.15,across/2),arriving?at(.25,across/2):at(run-.1,across/2));
+        back=at(-.6,across/2);
+      }
       stairMarks(s);
       // «opp» at the foot, «ned» at the head, beside the stair where there is room on the sheet.
-      const back=at(-.6,across/2), size=10*textScale;
+      const size=10*textScale;
       if(!bare) halo(label(back[0],back[1]+size*.35,arriving?'ned':'opp',size,'middle','#204760')).setAttribute('pointer-events','none');
       return;
     }
     const base=s.from && s.from!=='ground'?zOf(s.from):0, h=v=>base+v;
-    // Climbing towards the camera: the lower steps are further away and are painted first; the risers face away then.
-    const up=alongX?[rising?1:-1,0]:[0,rising?1:-1], toward=up[0]*Math.sin(angle)+up[1]*Math.cos(angle)>0;
-    const d0=at(0,0,0), d1=at(0,across,0), nearU=d1[1]>d0[1]?across:0, farU=across-nearU;
     // A steel stair that reads against the light floors: a faint footprint on the floor, mid-blue treads in two shades,
     // dark risers, a solid stringer plate on each side and a handrail 0,9 m above the nosings on both sides.
     const tread=ink?['#fff','#f1f4f7']:['#9db3c4','#b4c6d3'], riser=ink?'#dfe4e8':'#56718a', plate=ink?'#e6eaee':'#3f5b72';
-    const foot=quad([at(0,0,h(0)),at(run,0,h(0)),at(run,across,h(0)),at(0,across,h(0))],ink?'none':'#5d7f92',0);
-    if(!ink) foot.setAttribute('fill-opacity',.16);
-    // A stringer plate follows each flight, and runs level along each landing.
-    const stringer=u=>{
-      for(const f of parts.flights) quad([at(f.t0,u,h(f.z0)),at(f.t1,u,h(f.z1)),at(f.t1,u,h(f.z1-.3)),at(Math.min(f.t0+.4,f.t1),u,h(f.z0))],plate,.8);
-      for(const l of parts.landings) quad([at(l.t0,u,h(l.z)),at(l.t1,u,h(l.z)),at(l.t1,u,h(l.z-.3)),at(l.t0,u,h(l.z-.3))],plate,.8);
-    };
-    // The handrail follows each flight and is level across each landing, with a post at the ends and the middle.
-    const RAIL=.9, rail=u=>{
-      const piece=(t0,z0,t1,z1)=>{
-        const n=line(at(t0,u,h(z0+RAIL)),at(t1,u,h(z1+RAIL)),ink?'#36586a':'#1f3a52',ink?1.1:1.8);n.setAttribute('pointer-events','none');n.dataset.handrail='';
-        for(const k of [0,.5,1]) {const t=t0+(t1-t0)*k, z=z0+(z1-z0)*k, post=line(at(t,u,h(z)),at(t,u,h(z+RAIL)),ink?'#5d7f92':'#36586a',ink?.7:1);post.setAttribute('pointer-events','none');}
+    // One flight (or a landing) q of the stair: parts is its {flights, landings} in its own frame. skip: the side (u) left
+    // open, where another flight joins a landing; joined: the landing meets a flight at its head end.
+    const piece=(q,parts,skip=null,joined=false)=>{
+      const {alongX,rising,run,across,at}=stairFrame(q);
+      // Climbing towards the camera: the lower steps are further away and are painted first; the risers face away then.
+      const up=alongX?[rising?1:-1,0]:[0,rising?1:-1], toward=up[0]*Math.sin(angle)+up[1]*Math.cos(angle)>0;
+      const d0=at(0,0,0), d1=at(0,across,0), nearU=d1[1]>d0[1]?across:0, farU=across-nearU;
+      const foot=quad([at(0,0,h(0)),at(run,0,h(0)),at(run,across,h(0)),at(0,across,h(0))],ink?'none':'#5d7f92',0);
+      if(!ink) foot.setAttribute('fill-opacity',.16);
+      // A stringer plate follows each flight, and runs level along each landing.
+      const stringer=u=>{
+        if(u===skip) return;
+        for(const f of parts.flights) quad([at(f.t0,u,h(f.z0)),at(f.t1,u,h(f.z1)),at(f.t1,u,h(f.z1-.3)),at(Math.min(f.t0+.4,f.t1),u,h(f.z0))],plate,.8);
+        for(const l of parts.landings) quad([at(l.t0,u,h(l.z)),at(l.t1,u,h(l.z)),at(l.t1,u,h(l.z-.3)),at(l.t0,u,h(l.z-.3))],plate,.8);
       };
-      for(const f of parts.flights) piece(f.t0,f.z0,f.t1,f.z1);
-      for(const l of parts.landings) piece(l.t0,l.z,l.t1,l.z);
-    };
-    rail(farU);
-    stringer(farU);
-    // Everything that is stood on, from the foot up: a tread (and its riser, seen only from below) per step and a slab per
-    // landing. Climbing towards the camera the lower parts are further away and go first; otherwise the order turns.
-    const ops=[];
-    for(const f of parts.flights) for(let j=0;j<f.steps;j++) {
-      const t0=f.t0+(f.t1-f.t0)*j/f.steps, t1=f.t0+(f.t1-f.t0)*(j+1)/f.steps, h0=h(f.z0+(f.z1-f.z0)*j/f.steps), h1=h(f.z0+(f.z1-f.z0)*(j+1)/f.steps);
-      ops.push({t:t0,draw:()=>{
-        if(!toward) quad([at(t0,0,h0),at(t0,across,h0),at(t0,across,h1),at(t0,0,h1)],riser);
-        quad([at(t0,0,h1),at(t1,0,h1),at(t1,across,h1),at(t0,across,h1)],tread[j%2]);
+      // The handrail follows each flight and is level across each landing, with a post at the ends and the middle.
+      const RAIL=.9, rail=u=>{
+        if(u===skip) return;
+        const bar=(t0,z0,t1,z1)=>{
+          const n=line(at(t0,u,h(z0+RAIL)),at(t1,u,h(z1+RAIL)),ink?'#36586a':'#1f3a52',ink?1.1:1.8);n.setAttribute('pointer-events','none');n.dataset.handrail='';
+          for(const k of [0,.5,1]) {const t=t0+(t1-t0)*k, z=z0+(z1-z0)*k, post=line(at(t,u,h(z)),at(t,u,h(z+RAIL)),ink?'#5d7f92':'#36586a',ink?.7:1);post.setAttribute('pointer-events','none');}
+        };
+        for(const f of parts.flights) bar(f.t0,f.z0,f.t1,f.z1);
+        for(const l of parts.landings) bar(l.t0,l.z,l.t1,l.z);
+      };
+      rail(farU);
+      stringer(farU);
+      // Everything that is stood on, from the foot up: a tread (and its riser, seen only from below) per step and a slab per
+      // landing. Climbing towards the camera the lower parts are further away and go first; otherwise the order turns.
+      const ops=[];
+      for(const f of parts.flights) for(let j=0;j<f.steps;j++) {
+        const t0=f.t0+(f.t1-f.t0)*j/f.steps, t1=f.t0+(f.t1-f.t0)*(j+1)/f.steps, h0=h(f.z0+(f.z1-f.z0)*j/f.steps), h1=h(f.z0+(f.z1-f.z0)*(j+1)/f.steps);
+        ops.push({t:t0,draw:()=>{
+          if(!toward) quad([at(t0,0,h0),at(t0,across,h0),at(t0,across,h1),at(t0,0,h1)],riser);
+          quad([at(t0,0,h1),at(t1,0,h1),at(t1,across,h1),at(t0,across,h1)],tread[j%2]);
+        }});
+      }
+      // A landing is a flat slab with a thin front face: on the side the camera sees (the head end when climbing towards it).
+      for(const l of parts.landings) ops.push({t:l.t0,draw:()=>{
+        const zl=h(l.z), te=toward?l.t1:l.t0;
+        quad([at(l.t0,0,zl),at(l.t1,0,zl),at(l.t1,across,zl),at(l.t0,across,zl)],tread[0]);
+        if(!(joined && toward)) quad([at(te,0,zl),at(te,across,zl),at(te,across,zl-.08),at(te,0,zl-.08)],riser);
       }});
-    }
-    // A landing is a flat slab with a thin front face: on the side the camera sees (the head end when climbing towards it).
-    for(const l of parts.landings) ops.push({t:l.t0,draw:()=>{
-      const zl=h(l.z), te=toward?l.t1:l.t0;
-      quad([at(l.t0,0,zl),at(l.t1,0,zl),at(l.t1,across,zl),at(l.t0,across,zl)],tread[0]);
-      quad([at(te,0,zl),at(te,across,zl),at(te,across,zl-.08),at(te,0,zl-.08)],riser);
-    }});
-    ops.sort((a,b)=>a.t-b.t);
-    if(!toward) ops.reverse();
-    for(const op of ops) op.draw();
-    stringer(nearU);
-    rail(nearU);
+      ops.sort((a,b)=>a.t-b.t);
+      if(!toward) ops.reverse();
+      for(const op of ops) op.draw();
+      stringer(nearU);
+      rail(nearU);
+    };
+    if(L) {
+      // Flight, landing slab and flight, the one further from the camera first (the same depth as the rooms are sorted by).
+      const [a,b]=s.parts, cuts=q=>({flights:[{t0:0,t1:q.up[0]==='x'?q.w:q.d,z0:q.z0,z1:q.z1,steps:q.steps}],landings:[]});
+      const lf=stairFrame(corner), flat={flights:[],landings:[{t0:0,t1:lf.run,z:s.corner.z}]};
+      // The side of the landing where the first flight joins is left without plate and rail.
+      const open=a.up[1]==='+'?0:lf.across;
+      const depth=q=>(q.x+q.w/2)*Math.sin(angle)+(q.y+q.d/2)*Math.cos(angle);
+      const list=[{q:a,draw:()=>piece(a,cuts(a))},{q:corner,draw:()=>piece(corner,flat,open,true)},{q:b,draw:()=>piece(b,cuts(b))}];
+      list.sort((u,w)=>depth(u.q)-depth(w.q));
+      for(const o of list) o.draw();
+    } else piece(s,ferroStairs.flights(s));
     if(marks) stairMarks(s,base);
   }
   // beyond: the tag goes 22 units past this point (a wing or terrace in front of the wall), the leader still starts at origin.

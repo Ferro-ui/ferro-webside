@@ -11,6 +11,7 @@ class Node {
   append(...nodes) { this.children.push(...nodes) }
   get all() { return this.children.flatMap(c => [c, ...(c.all || [])]) }
   get lastChild() { return this.children.at(-1) }
+  get childNodes() { return this.children }
   get firstChild() { return this.children[0] }
 }
 const document = {createElementNS: (ns, tag) => new Node(tag), createDocumentFragment: () => new Node('#fragment')}
@@ -64,4 +65,20 @@ test('an older sketch with hand-drawn figures still draws, and the figures are l
     assert.equal(withFigures.length, plain.length, view)
   }
   assert.doesNotMatch(read('js/sketch.js') + read('js/sketch-drawing.js') + read('js/sketch-pdf.js'), /ferroFigures|figureDraft/)
+})
+
+test('an L stair is drawn in plan and 3D at any angle: tread lines per flight, a landing slab, a bent arrow, handrails', () => {
+  const deck = (stairs) => ({level: 'deck', rooms: [{id: 4, level: 'deck', x: 10, y: 0, w: 8, d: 5, name: '', use: 'Lager', height: 3, stairs}]})
+  const spec = (turn, extra = {}) => ({edge: 'y1', inside: false, up: 'y-', offset: 3, width: 1, type: 'L', turn, ...extra})
+  for (const turn of ['left', 'right']) {
+    for (const [view, angle] of [['plan', 0], ['volume', -.64], ['volume', 2.5], ['volume', 1], ['volume', -2]]) {
+      const svg = new Node('svg')
+      svg.replaceChildren = (...nodes) => { svg.children = nodes }
+      ctx.draw(svg, {...model(deck([spec(turn)])), elevationWall: 'sideA', scene: true, section: 'all', layer: 'open'}, view, angle)
+      const all = svg.all, parts = all.filter(n => n.dataset && n.dataset.stair !== undefined)
+      assert.ok(parts.length > (view === 'plan' ? 3 : 10), view + ' ' + turn + ': the stair is drawn, ' + parts.length)
+      if (view === 'volume') assert.ok(all.filter(n => n.dataset && n.dataset.handrail !== undefined).length >= 3, 'handrails')
+      for (const n of all) for (const v of Object.values(n.attrs)) assert.ok(!/NaN|undefined/.test(v), 'no NaN in ' + n.tag)
+    }
+  }
 })

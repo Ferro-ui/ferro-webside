@@ -714,7 +714,7 @@ ferroSketchLink.whenReady(linked => {
     if(sel?.kind!=='stair' || !spec) return;
     const list=stairList(sel.room);
     if(!list) return;
-    list[sel.index]={edge:spec.edge,inside:!!spec.inside,up:spec.up,offset:spec.offset,width:ferroStairs.widthOf(spec)};
+    list[sel.index]={edge:spec.edge,inside:!!spec.inside,up:spec.up,offset:spec.offset,width:ferroStairs.widthOf(spec),...(spec.type==='L'?{type:'L',turn:spec.turn}:{})};
   }
   const stairName=s=>ferroStairs.target(state,s.to);
   const stairWall=k=>lower(wallName(k));
@@ -734,6 +734,17 @@ ferroSketchLink.whenReady(linked => {
     const from=s.missing?[r.x+r.w/2,r.y+r.d/2]:[s.x+s.w/2,s.y+s.d/2], found=ferroStairs.nearest(state,sel.room,sel.index,from,{only:inside && edge!=='ridge'?{inside:true}:{edge,inside}});
     if(!found.ok) {addFlag('Det er ikke plass til trappen der.');return;}
     setStair(found.ok.spec);update();sayStair(selectedStair());
+  }
+  // «Trappetype»: straight or L. Changing the form puts the stair by hand at the nearest place where the new form fits.
+  function stairType(type) {
+    const s=selectedStair(), r=state.rooms.find(q=>q.id===sel?.room);if(!s || !r || (type==='L')===(s.type==='L')) return;
+    const from=s.missing?[r.x+r.w/2,r.y+r.d/2]:[s.x+s.w/2,s.y+s.d/2], found=ferroStairs.nearest(state,sel.room,sel.index,from,{type:type==='L'?'L':'straight',turn:s.turn});
+    if(!found.ok) {addFlag(type==='L'?'Det er ikke plass til en L-trapp her.':'Det er ikke plass til en rett trapp her.');render();return;}
+    setStair(found.ok.spec);update();sayStair(selectedStair());
+  }
+  function stairTurn(turn) {
+    const spec=stairSpec();if(!spec || spec.type!=='L' || spec.turn===turn) return;
+    setStair({...spec,turn});update();sayStair(selectedStair());
   }
   function nudgeStair(by) {
     if(sel?.kind!=='stair') return false;
@@ -1407,6 +1418,10 @@ ferroSketchLink.whenReady(linked => {
     }
     list.sort((a,b)=>(a.value==='inside' || a.value==='ridge'?1:0)-(b.value==='inside' || b.value==='ridge'?1:0));
     buttons(find('[data-stair-edges]'),list);
+    const isL=s.type==='L';
+    buttons(find('[data-stair-types]'),[{label:'Rett',value:'straight',on:!isL},{label:'L-trapp',value:'L',on:isL}]);
+    find('[data-stair-turn]').hidden=!isL;
+    buttons(find('[data-stair-turns]'),[{label:'Venstre',value:'left',on:isL && s.turn==='left'},{label:'Høyre',value:'right',on:isL && s.turn==='right'}]);
     const ways=ferroStairs.ways(state,sel.room,sel.index);
     find('[data-stair-way]').hidden=ways.length<2;
     buttons(find('[data-stair-ups]'),ways.map(w=>({label:'Opp mot '+stairWall(ferroStairs.toward[w.up]),value:w.up,on:spec?.up===w.up,off:!w.fits})));
@@ -1429,12 +1444,20 @@ ferroSketchLink.whenReady(linked => {
     const steps=ferroStairs.risers(s.rise), size=fmt.format(Math.round(s.rise/steps*1000)/10)+' cm';
     text(find('[data-stair-note]'),s.missing?'Det er ikke plass til trappen ved kanten. Plasseringen avklares i tilbudsfasen.':
       s.invalid?'Trappen får ikke plass der den står. Flytt den, eller velg Plasser automatisk.':
-      steps+' trinn på '+size+' · '+fmt.format(Math.max(s.w,s.d))+' m lang'+(ferroStairs.landed(s.rise)?' · med repos':'')+'.'+(s.auto?' Plassert automatisk.':''));
+      steps+' trinn på '+size+' · '+(isL?'L-trapp '+fmt.format(s.w)+' × '+fmt.format(s.d)+' m · hjørnepodest':fmt.format(Math.max(s.w,s.d))+' m lang'+(ferroStairs.landed(s.rise)?' · med repos':''))+'.'+(s.auto?' Plassert automatisk.':''));
     find('[data-stair-auto]').disabled=!!s.auto;
   }
   find('[data-stair-edges]').onclick=e=>{
     const b=e.target.closest('button');if(!b || b.disabled || b.getAttribute('aria-pressed')==='true') return;
     if(b.value==='inside') stairTo('',true); else stairTo(b.value,b.value==='ridge');
+  };
+  find('[data-stair-types]').onclick=e=>{
+    const b=e.target.closest('button');if(!b || b.disabled || sel?.kind!=='stair') return;
+    stairType(b.value);
+  };
+  find('[data-stair-turns]').onclick=e=>{
+    const b=e.target.closest('button');if(!b || b.disabled || sel?.kind!=='stair') return;
+    stairTurn(b.value);
   };
   find('[data-stair-ups]').onclick=e=>{
     const b=e.target.closest('button');if(!b || b.disabled || sel?.kind!=='stair') return;

@@ -174,3 +174,92 @@ test('a stair for a tall rise reserves the length of its landing when placed', (
   assert.equal(Math.max(s.w, s.d), stairs.run(s.rise, s.width))
   assert.ok(s.rise > 3.3 ? stairs.landed(s.rise) : true)
 })
+
+// ---- L stairs: two flights and a square corner landing, a 90° turn ----
+const lspec = (edge, up, offset, turn = 'left', extra = {}) => manual(edge, up, offset, {type: 'L', turn, ...extra})
+
+test('an L stair is sized from its treads: the landing counts as one, the flights share the rest', () => {
+  // 3 m: 17 risers, 15 treads: 8 on the first flight and 7 on the last.
+  assert.deepEqual(plain(stairs.size({width: 1, type: 'L', turn: 'left'}, 3)), {along: 2.75, across: 3})
+  assert.deepEqual(plain(stairs.size({width: 1.2, type: 'L', turn: 'right'}, 3)), {along: 2.95, across: 3.2})
+  assert.deepEqual(plain(stairs.size({width: 1}, 3)), {along: 4, across: 1}, 'a straight stair is its run by its width')
+})
+
+test('type and turn go through clean() and come back; straight stairs get no type', () => {
+  const kept = plain(stairs.clean([lspec('y1', 'y-', 3, 'right'), manual('x0', 'x+', 2.5)]))
+  assert.deepEqual(kept, [lspec('y1', 'y-', 3, 'right'), manual('x0', 'x+', 2.5)])
+  assert.ok(!('type' in kept[1]) && !('turn' in kept[1]))
+  // A turn that is neither way, or an L under a ridge, is not an L: the stair stays straight, or is dropped when it cannot stand.
+  assert.ok(!('type' in plain(stairs.clean([lspec('y1', 'y-', 3, 'up')]))[0]))
+  assert.ok(!('type' in plain(stairs.clean([lspec('ridge', 'x-', 1)]))[0]))
+  assert.equal(stairs.sound(lspec('y1', 'y-', 3, 'sideways')), false)
+  assert.equal(stairs.sound({...manual('y1', 'y-', 3), type: 'T'}), false)
+  assert.equal(stairs.sound(lspec('y1', 'y-', 3)), true)
+})
+
+test('an L stair at a deck edge: box, flights and corner, head flush with the edge, arrival by the last flight', () => {
+  const m = shop({stairs: [lspec('y1', 'y-', 3)]})
+  const [s] = plain(stairs.place(m))
+  assert.deepEqual(box(s), [19, 6, 3, 2.75])
+  assert.ok(!s.invalid && !s.missing)
+  assert.equal(s.up, 'y-')
+  // Walking up the first flight towards +x, turning left (towards -y on the sheet) onto the last flight.
+  assert.deepEqual(s.parts.map(box), [[19, 7.75, 2, 1], [21, 6, 1, 1.75]])
+  assert.deepEqual(s.parts.map(q => q.up), ['x+', 'y-'])
+  assert.deepEqual(s.parts.map(q => q.steps), [9, 8])
+  assert.equal(s.parts[0].steps + s.parts[1].steps, stairs.risers(3))
+  assert.deepEqual([s.corner.x, s.corner.y, s.corner.w, s.corner.d], [21, 7.75, 1, 1])
+  assert.ok(s.corner.z > 0 && s.corner.z < 3 && s.parts[0].z1 === s.corner.z && s.parts[1].z0 === s.corner.z && s.parts[1].z1 === 3)
+  assert.deepEqual(s.arrival, {axis: 'x', at: 6, lo: 21, hi: 22})
+  // Turning right mirrors it: the first flight comes from the other side.
+  const [r] = plain(stairs.place(shop({stairs: [lspec('y1', 'y-', 3, 'right')]})))
+  assert.deepEqual(box(r), [19, 6, 3, 2.75])
+  assert.deepEqual(r.parts.map(box), [[20, 7.75, 2, 1], [19, 6, 1, 1.75]])
+  assert.deepEqual(r.parts.map(q => q.up), ['x-', 'y-'])
+  assert.deepEqual(r.arrival, {axis: 'x', at: 6, lo: 19, hi: 20})
+  // Straight stairs have no parts.
+  assert.ok(!('parts' in plain(stairs.place(shop())[0])))
+})
+
+test('an L stair is fitted, found and dragged by its box, and keeps its form', () => {
+  const m = shop({stairs: [lspec('y1', 'y-', 3)]})
+  assert.ok(stairs.test(m, 4, 0, lspec('y1', 'y-', 5)), 'x 21..24 is still on the deck edge')
+  assert.equal(stairs.test(m, 4, 0, lspec('y1', 'y-', 6)), false, 'sticks out past Bakre gavl')
+  // A room on the hall floor under the box is a misfit.
+  const bad = shop({stairs: [lspec('y1', 'y-', 3)]}, [room(9, 'ground', 20, 7, 1, 1)])
+  assert.equal(stairs.place(bad)[0].invalid, true)
+  const t = plain(stairs.tracks(m, m.rooms[0], 2.75, 3)).find(q => q.edge === 'y1' && q.up === 'y-')
+  assert.deepEqual([t.lo, t.hi], [0, 5])
+  assert.deepEqual(plain(stairs.tracks(shop({}), {level: 'loft'}, 2.75, 3, true)), [])
+  // Stepping and dragging keep the type and the turn.
+  assert.deepEqual(plain(stairs.step(m, 4, 0, .5)), lspec('y1', 'y-', 3.5))
+  assert.deepEqual(plain(stairs.specOf(m, stairs.find(m, 4, 0))), lspec('y1', 'y-', 3))
+  assert.deepEqual(plain(stairs.drag(m, 4, 0, [20.5, 7.4]).spec), lspec('y1', 'y-', 3))
+  // A straight stair changes to an L at the nearest place where one fits, and back.
+  const straight = shop({stairs: [manual('y1', 'y-', 3)]})
+  const toL = plain(stairs.nearest(straight, 4, 0, [19.5, 8], {type: 'L'}).ok.spec)
+  assert.equal(toL.type, 'L')
+  assert.equal(toL.turn, 'left')
+  const back = plain(stairs.nearest({...m, rooms: [{...m.rooms[0], stairs: [toL]}]}, 4, 0, [19.5, 8], {type: 'straight'}).ok.spec)
+  assert.ok(!('type' in back) && !('turn' in back))
+  // With the hall floor taken by a room there is no place where an L fits.
+  const walled = shop({}, [room(9, 'ground', 0, 0, 24, 15)])
+  assert.equal(stairs.nearest(walled, 4, 0, [19.5, 8], {type: 'L'}).ok, null)
+})
+
+test('the summary says L-trapp with its turn; straight stairs still say rett', () => {
+  const [s] = stairs.place(shop({stairs: [lspec('y1', 'y-', 3)]}))
+  assert.equal(stairs.describe(s, 'mesanin'), 'Trapp til mesanin · L-trapp (sving venstre) · 1,0 m bred · 17 trinn · ved langside A')
+  const [r] = stairs.place(shop({stairs: [lspec('y1', 'y-', 3, 'right')]}))
+  assert.match(stairs.describe(r, 'mesanin'), /· L-trapp \(sving høyre\) ·/)
+  assert.match(stairs.describe(stairs.place(shop())[0], 'mesanin'), /· rett ·/)
+  // A tall rise has no mid-landing on an L: the corner is the landing.
+  const tall = stairs.place(shop({height: 5.1, stairs: [lspec('y1', 'y-', 1)]}))[0]
+  assert.ok(!stairs.describe(tall, 'mesanin').includes('repos'))
+})
+
+test('an L stair goes round a link and comes back the same', async () => {
+  const m = shop({stairs: [lspec('y1', 'y-', 3, 'right')]})
+  const back = await link.decode(await link.encode(m))
+  assert.deepEqual(plain(rooms.restore(back.rooms, back)[0].stairs), [lspec('y1', 'y-', 3, 'right')])
+})
