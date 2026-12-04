@@ -15,7 +15,7 @@ class Node {
   get firstChild() { return this.children[0] }
 }
 const document = {createElementNS: (ns, tag) => new Node(tag), createDocumentFragment: () => new Node('#fragment')}
-const files = ['js/openings.js', 'js/zone-plan.js', 'js/room-plan.js', 'js/sketch-massing.js', 'js/sketch-frame.js', 'js/sketch-steel.js', 'js/sketch-colors.js',
+const files = ['js/openings.js', 'js/zone-plan.js', 'js/room-plan.js', 'js/sketch-massing.js', 'js/sketch-frame.js', 'js/sketch-steel.js', 'js/sketch-section.js', 'js/sketch-colors.js',
   'js/sketch-stairs.js', 'js/sketch-bodies.js', 'js/sketch-checks.js', 'js/sketch-drawing.js', 'js/sketch-pdf.js']
 const ctx = {document}
 vm.runInNewContext(files.map(read).join('\n;\n') + ';this.sheets=ferroSheets;this.shapes=ferroInkShapes;this.draw=drawFerroSketch;this.openings=ferroOpenings;this.bodies=ferroBodies;this.frame=ferroFrame;this.steel=ferroSteel', ctx)
@@ -421,4 +421,12 @@ test('section A–A is cut through a bay near the middle and marked outside both
   const field = {x0: 26, y0: 32, x1: 329, y1: 281}
   assert.deepEqual(plain(sheets.northSpot(field, {x0: 40, y0: 60, x1: 300, y1: 250}, 4.5)), [field.x1 - 6.5, field.y0 + 10.5])
   assert.deepEqual(plain(sheets.northSpot(field, {x0: 40, y0: 32, x1: 329, y1: 250}, 4.5)), [field.x0 + 6.5, field.y0 + 10.5], 'top right taken')
+})
+
+test('section A–A gets F-40.01, after the plans and before the facades', () => {
+  const list = plain(sheets.list({section: true, levels: [{level: 'ground', title: '1. etasje'}, {level: 'deck', title: 'Mesanin'}],
+    facades: [[{wall: 'sideA', title: 'Langside A'}, {wall: 'sideB', title: 'Langside B'}]]}))
+  assert.deepEqual(list.map(s => s.no), ['F-00.01', 'F-20.01', 'F-20.02', 'F-40.01', 'F-41.01', 'F-60.01', 'F-61.01', 'F-99.01'])
+  assert.equal(list[3].title, 'Snitt A–A')
+  assert.equal(list[3].kind, 'section')
 })
