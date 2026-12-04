@@ -4,7 +4,7 @@
 import * as T from './vendor/three-r180-view.min.mjs';
 
 const EPS=1e-6, HALF_PI=Math.PI/2;
-const SKY='#dfecf9';
+const SKY='#dfecf9', STEEL='#5b6f86', SLABS=new Set(['deck','loft','floor','partition']);
 const ON={polygonOffsetFactor:1,polygonOffsetUnits:1}, OVER={polygonOffsetFactor:-1,polygonOffsetUnits:-1};
 
 export function mount(container, scene, {roof=true}={}) {
@@ -23,7 +23,7 @@ export function mount(container, scene, {roof=true}={}) {
   const root=new T.Group(), world=new T.Group();
   world.rotation.x=-HALF_PI;world.scale.y=-1;
   root.add(world);
-  const roofParts=[];
+  const roofParts=[], shellParts=[], slabParts=[], steelParts=[];
 
   function edges(parent,g,roofPart) {
     const lines=new T.LineSegments(geo(new T.EdgesGeometry(g,30)),mat('line','#4d5d6e'));
@@ -69,6 +69,7 @@ export function mount(container, scene, {roof=true}={}) {
     frame.add(mesh);
     edges(mesh,g,false);
     parent.add(frame);
+    shellParts.push(frame);
     return {frame,side};
   }
   function addOpening(parent,solid,wallInfo,thickness) {
@@ -94,6 +95,8 @@ export function mount(container, scene, {roof=true}={}) {
     const m=new T.Mesh(geo(new T.BoxGeometry(x1-x0,y1-y0,z1-z0)),mat('mesh',s.color,s.role==='base'?OVER:{}));
     m.position.set((x0+x1)/2,(y0+y1)/2,(z0+z1)/2);
     parent.add(m);
+    if(s.role==='base' || s.role==='wing') shellParts.push(m);
+    else if(SLABS.has(s.role)) slabParts.push(m);
   }
   // A flight is a row of treads climbing from z0 to z1 in the direction up; every tread is a block one riser thick or more.
   function addFlight(parent,s) {
@@ -123,6 +126,14 @@ export function mount(container, scene, {roof=true}={}) {
       else if(s.kind==='roof') addRoof(group,s);
       else if(s.kind==='box') addBox(group,s);
       else if(s.kind==='flight') addFlight(group,s);
+    }
+    if(body.steel && body.steel.length) {
+      const g=geo(new T.BufferGeometry());
+      g.setAttribute('position',new T.Float32BufferAttribute(ferroSteel.mesh(body.steel),3));
+      g.computeVertexNormals();
+      const mesh=new T.Mesh(g,mat('mesh',STEEL,{polygonOffset:false}));
+      mesh.visible=false;
+      group.add(mesh);steelParts.push(mesh);
     }
     for(const s of body.solids) if(s.kind==='opening' && infos.has(s.wall)) addOpening(group,s,infos.get(s.wall),.1);
   }
@@ -207,9 +218,30 @@ export function mount(container, scene, {roof=true}={}) {
   };
   canvas.addEventListener('webglcontextlost',lost);
 
+  let roofWanted=roof;
   function setRoof(show) {
-    for(const part of roofParts) part.visible=!!show;
+    roofWanted=!!show;
+    for(const part of roofParts) part.visible=roofWanted && !steelOn;
     schedule();
+  }
+  // Steel view: the frame alone, walls, roof, openings and base hidden, slabs and partitions faint.
+  let steelOn=false;
+  const faint=new Map();
+  function setSteel(show) {
+    steelOn=!!show;
+    for(const p of steelParts) p.visible=steelOn;
+    for(const p of shellParts) p.visible=!steelOn;
+    for(const p of slabParts) {
+      if(!faint.has(p)) faint.set(p,p.material);
+      p.material=steelOn?ghost(faint.get(p)):faint.get(p);
+    }
+    setRoof(roofWanted);
+    schedule();
+  }
+  const ghosts=new Map();
+  function ghost(base) {
+    if(!ghosts.has(base)) {const g=base.clone();g.transparent=true;g.opacity=.35;g.depthWrite=false;ghosts.set(base,g);}
+    return ghosts.get(base);
   }
   setRoof(roof);
   resize();
@@ -225,10 +257,11 @@ export function mount(container, scene, {roof=true}={}) {
     controls.dispose();
     for(const g of geometries) g.dispose();
     for(const m of materials.values()) m.dispose();
+    for(const m of ghosts.values()) m.dispose();
     renderer.dispose();
     renderer.forceContextLoss();
     canvas.remove();
     notice?.remove();
   }
-  return {setRoof,dispose};
+  return {setRoof,setSteel,dispose};
 }

@@ -457,7 +457,7 @@ ferroSketchLink.whenReady(linked => {
   find('[data-measurements]').onclick=()=>{measurements=!measurements;render();};
 
   // The read-only 3D model (js/sketch-3d.mjs): fetched and built only when it is opened, and torn down when it is closed.
-  const model3d={button:find('[data-model3d]'),view:find('[data-model3d-view]'),roofButton:find('[data-model3d-roof]'),msg:find('.model3d-msg'),canvas:find('.model3d-canvas'),handle:null,opening:false};
+  const model3d={button:find('[data-model3d]'),view:find('[data-model3d-view]'),roofButton:find('[data-model3d-roof]'),steelButton:find('[data-model3d-steel]'),msg:find('.model3d-msg'),canvas:find('.model3d-canvas'),handle:null,opening:false};
   function model3dClose(back=true) {
     model3d.handle?.dispose();model3d.handle=null;
     model3d.view.hidden=true;model3d.msg.hidden=true;
@@ -477,6 +477,7 @@ ferroSketchLink.whenReady(linked => {
     model3d.view.hidden=false;model3d.msg.hidden=true;
     model3d.button.setAttribute('aria-pressed','true');
     model3d.roofButton.textContent='Skjul tak';model3d.roofButton.setAttribute('aria-pressed','true');
+    model3d.steelButton.setAttribute('aria-pressed','false');
     document.addEventListener('keydown',model3dKey,true);
     model3d.view.querySelector('[data-model3d-close]').focus();
     try {
@@ -491,6 +492,11 @@ ferroSketchLink.whenReady(linked => {
   }
   model3d.button.onclick=model3dOpen;
   find('[data-model3d-close]').onclick=()=>model3dClose();
+  model3d.steelButton.onclick=()=>{
+    const show=model3d.steelButton.getAttribute('aria-pressed')!=='true';
+    model3d.steelButton.setAttribute('aria-pressed',show);
+    model3d.handle?.setSteel(show);
+  };
   model3d.roofButton.onclick=()=>{
     const show=model3d.roofButton.getAttribute('aria-pressed')!=='true';
     model3d.roofButton.setAttribute('aria-pressed',show);
