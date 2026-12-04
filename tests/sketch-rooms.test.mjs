@@ -222,3 +222,24 @@ test('a room is reachable through an extra door too', () => {
   assert.ok(rooms.doorsOf(m, m.rooms, r).some(d => d.index === 1 && d.into === 'free'))
   assert.equal(rooms.reachable(m, m.rooms, r, []), true)
 })
+
+test('deck chips: set the height, move the stair rise, follow the range, the half wall height and clashes', () => {
+  const byValue = (m, r) => Object.fromEntries(rooms.deckChips(m, r).map(c => [c.value, c]))
+  const deck = room(1, 0, 0, 4, 3, {level: 'deck', height: 3})
+  const m6 = hall({height: 6, rooms: [deck]})
+  assert.equal(byValue(m6, deck)['3'].on, true, 'the chip equal to the height is pressed')
+  assert.equal(byValue(m6, deck).half.h, 3, 'Halv vegghøyde in a 6 m hall is 3 m')
+  const set = {...deck, height: 2.4}
+  assert.equal(rooms.floorHeight({...m6, rooms: [set]}, 'deck', set), 2.4)
+  assert.equal(stairs.risers(2.4), 14)
+  const st = stairs.place({...m6, rooms: [set, room(2, 0, 0, 10, 8)]}).find(s => s.to === 1)
+  assert.ok(st && Math.abs(st.rise - 2.4) < 1e-9, 'the stair rise follows the deck height')
+  const low = hall({height: 2.8, rooms: [{...deck, height: 1.5}]})
+  assert.equal(byValue(low, low.rooms[0])['3'].off, true, '3,0 is above height - 0,5 in a 2,8 m hall')
+  assert.equal(byValue(low, low.rooms[0])['2.4'].off, true, '2,4 is above 2,3 too')
+  // A 2. etasje room over the deck with its floor within 2,2 m: that chip is off and the height stays.
+  const tall = hall({height: 8, floor2: 3.5, rooms: [room(2, 0, 0, 4, 3, {level: 'second'}), {...deck, height: 1.2}]})
+  assert.equal(byValue(tall, tall.rooms[1])['3'].off, true, 'a deck at 3 m is within 2,2 m of the floor at 3,5 m')
+  assert.equal(rooms.fits(tall, tall.rooms, {...tall.rooms[1], height: 3}), false)
+  assert.equal(tall.rooms[1].height, 1.2)
+})

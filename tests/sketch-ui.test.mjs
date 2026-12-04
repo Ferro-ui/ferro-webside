@@ -171,3 +171,15 @@ test('the editor has a field for own bay spacing and a button to reset it', () =
   assert.match(html, /<button type="button" data-bays-reset>Jevnt fordelt<\/button>/)
   assert.match(read('js/sketch.js'), /BODY_KEYS=\[[^\]]*'bays'/)
 })
+
+test('a mezzanine has quick height chips and a note; a stair to a deck has a line that selects the room', () => {
+  const room = region(html, /<div data-inspect="room" hidden>[\s\S]*?<div class="inspect-delete"/)
+  assert.deepEqual([...room.matchAll(/data-deck-height="([\d.a-z]+)"[^>]*>([^<]*)</g)].map(m => [m[1], m[2]]), [['2.4', '2,4'], ['2.7', '2,7'], ['3', '3,0'], ['half', 'Halv vegghøyde']])
+  assert.match(room, /data-deck-heights hidden/)
+  assert.match(room, /data-deck-note hidden/)
+  assert.match(html, /<p class="inspector-note" data-stair-deck hidden>Dekkehøyde <span data-stair-deck-value><\/span> m · <button type="button" class="link-action" data-stair-deck-height>Endre<\/button><\/p>/)
+  const source = read('js/sketch.js')
+  assert.match(source, /function setDeckHeight/)
+  assert.match(source, /field\('roomH'\)\.onchange[\s\S]*?setDeckHeight\(r,v\)/, 'the field and the chips share one path')
+  assert.match(source, /\[data-deck-height\]'\)\.forEach[\s\S]*?setDeckHeight\(r,/)
+})

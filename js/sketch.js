@@ -612,19 +612,28 @@ ferroSketchLink.whenReady(linked => {
     const r=selectedRoom();if(!r) return;
     const k=b.dataset.roomNudge;setRoom(r,{[k]:r[k]+Number(b.dataset.by)});sayRoom(r);update();
   });
+  // One path for the height field and the deck chips: clamp to the range, and keep the old height on a clash.
+  function setDeckHeight(r,v) {
+    const [lo,hi]=heightRange(r), h=round2(Math.max(lo,Math.min(hi,v))), before=r.height;
+    r.height=h;
+    // A mezzanine may not come within 2,2 m of a room on an upper storey that lies over or under it.
+    if(r.level==='deck' && !ferroRooms.fits(state,state.rooms,r)) {
+      r.height=before;field('roomH').value=fmt2(ferroRooms.floorHeight(state,'deck',r));
+      addFlag('Mesaninen må ligge minst '+fmt.format(ferroRooms.CLEAR)+' m over eller under gulvet i etasjen ved siden av.');
+    } else if(Math.abs(h-v)>1e-9) addFlag((v>hi?'Maks ':'Minst ')+fmt.format(v>hi?hi:lo)+' m'+(v>hi && r.level!=='deck'?': gulvet over eller veggen setter grensen.':'.'));
+  }
+  root.querySelectorAll('[data-deck-height]').forEach(b=>b.onclick=()=>{
+    const r=selectedRoom();if(!r || r.level!=='deck' || b.disabled) return;
+    setDeckHeight(r,b.dataset.deckHeight==='half'?ferroRooms.deckDefault(state):Number(b.dataset.deckHeight));
+    update();
+  });
   // Romhøyde of a room, the deck height of a mezzanine. Empty: the room reaches the next storey or the wall top.
   field('roomH').onchange=e=>{
     const r=selectedRoom();if(!r || r.level==='loft') return;
     const v=roomNumber(e), [lo,hi]=heightRange(r);
     if(e.target.value==='' && r.level!=='deck') delete r.height;
     else if(Number.isFinite(v)) {
-      const h=round2(Math.max(lo,Math.min(hi,v))), before=r.height;
-      r.height=h;
-      // A mezzanine may not come within 2,2 m of a room on an upper storey that lies over or under it.
-      if(r.level==='deck' && !ferroRooms.fits(state,state.rooms,r)) {
-        r.height=before;e.target.value=fmt2(ferroRooms.floorHeight(state,'deck',r));
-        addFlag('Mesaninen må ligge minst '+fmt.format(ferroRooms.CLEAR)+' m over eller under gulvet i etasjen ved siden av.');
-      } else if(Math.abs(h-v)>1e-9) addFlag((v>hi?'Maks ':'Minst ')+fmt.format(v>hi?hi:lo)+' m'+(v>hi && r.level!=='deck'?': gulvet over eller veggen setter grensen.':'.'));
+      setDeckHeight(r,v);
     }
     update();
   };
@@ -646,7 +655,7 @@ ferroSketchLink.whenReady(linked => {
   };
   // Romhøyde: from 2 m up to the floor over the room less its build-up, or the wall top. A mezzanine deck: 0,5 m to 0,5 m under the wall top.
   function heightRange(r) {
-    if(r.level==='deck') return [.5,Math.max(.5,round2(state.height-.5))];
+    if(r.level==='deck') return ferroRooms.deckRange(state);
     return [2,Math.max(2,ferroRooms.heightLimit(state,r))];
   }
   // «Etasje»: the room moves to that storey, where it stands now when that place is free, else in the nearest free place.
@@ -1394,6 +1403,15 @@ ferroSketchLink.whenReady(linked => {
         input.placeholder=r.level==='deck'?'':'ca. '+fmt.format(ferroRooms.roomHeight(state,r))+' netto (automatisk)';
         setValue(input,Number.isFinite(r.height)?fmt2(r.height):r.level==='deck'?fmt2(ferroRooms.floorHeight(state,'deck',r)):'');
       }
+      // Mezzanine: quick heights and what they leave under and over the deck.
+      const deck=r.level==='deck';
+      find('[data-deck-heights]').hidden=!deck;find('[data-deck-note]').hidden=!deck;
+      if(deck) {
+        const chips=ferroRooms.deckChips(state,r);
+        root.querySelectorAll('[data-deck-height]').forEach(b=>{const c=chips.find(q=>q.value===b.dataset.deckHeight);b.setAttribute('aria-pressed',c.on);b.disabled=c.off && !c.on;b.title=c.off && !c.on?'Passer ikke her.':'';});
+        const h=ferroRooms.floorHeight(state,'deck',r);
+        text(find('[data-deck-note]'),'Fri høyde under dekket ca. '+fmt.format(round2(h-ferroRooms.BUILDUP))+' m · '+fmt.format(round2(state.height-h))+' m opp til veggtopp.');
+      }
       // Gulvet i 2. (3.) etasje: how high over 1. etasje the floor of the room's storey lies, for the whole storey.
       const storeyBox=find('[data-storey-floor]');
       storeyBox.hidden=r.level!=='second' && r.level!=='third';
@@ -1494,7 +1512,10 @@ ferroSketchLink.whenReady(linked => {
       s.invalid?'Trappen får ikke plass der den står. Flytt den, eller velg Plasser automatisk.':
       steps+' trinn på '+size+' · '+(isWrap?(s.core==='open'?'U-trapp rundt åpent trapperom':'Trapp rundt heis')+' · '+fmt.format(s.w)+' × '+fmt.format(s.d)+' m · to hjørnepodester':isL?'L-trapp '+fmt.format(s.w)+' × '+fmt.format(s.d)+' m · hjørnepodest':fmt.format(Math.max(s.w,s.d))+' m lang'+(ferroStairs.landed(s.rise)?' · med repos':''))+'.'+(s.auto?' Plassert automatisk.':''));
     find('[data-stair-auto]').disabled=!!s.auto;
+    const deckLine=find('[data-stair-deck]');deckLine.hidden=r.level!=='deck';
+    if(!deckLine.hidden) text(find('[data-stair-deck-value]'),ferroRooms.floorHeight(state,'deck',r).toFixed(1).replace('.',','));
   }
+  find('[data-stair-deck-height]').onclick=()=>{if(sel?.kind==='stair') selectRoom(sel.room,true);};
   find('[data-stair-edges]').onclick=e=>{
     const b=e.target.closest('button');if(!b || b.disabled || b.getAttribute('aria-pressed')==='true') return;
     if(b.value==='inside') stairTo('',true); else stairTo(b.value,b.value==='ridge');
