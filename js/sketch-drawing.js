@@ -94,8 +94,11 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
     if (elevation) return [shiftU+(isSide ? (elevationWall==='sideA'?x:length-x) : (gableX===0?y:width-y)), -z];
     return [shiftU+x*Math.cos(angle)-y*Math.sin(angle), shiftV+(x*Math.sin(angle)+y*Math.cos(angle))*tilt-z*Math.sqrt(1-tilt*tilt)];
   }
-  const parts=ferroMassing.parts(model), frameGrid=ferroFrame.grid(model);
-  const stations=frameGrid.frames, bays=stations.length-1, columns=frameGrid.columns;
+  // The axes follow the structural lines of the steel (js/sketch-steel.js): frames along, column lines across. Without it, the
+  // even frame grid.
+  const steelRules=typeof ferroSteel!=='undefined'?ferroSteel:null;
+  const parts=ferroMassing.parts(model), frameGrid=steelRules?steelRules.grid(model):ferroFrame.grid(model);
+  const stations=frameGrid.frames, columns=frameGrid.columns;
   const corners = [];
   for(const b of parts) for(const x of [b.x,b.x+b.w]) for(const y of [b.y,b.y+b.d]) {
     corners.push(project(x,y,b.floor),project(x,y,b.top));
@@ -163,7 +166,7 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
     const s=fit().scale, o=project(0,0,0), unit=q=>Math.hypot(q[0]-o[0],q[1]-o[1])*s;
     const alongX=unit(project(1,0,0)), alongY=unit(project(0,1,0));
     tagRow.numbers=Math.min(...stations.slice(1).map((x,i)=>x-stations[i]))*alongX<TAG?ROW:0;
-    tagRow.letters=width/(columns.length-1)*alongY<TAG?ROW:0;
+    tagRow.letters=Math.min(...columns.slice(1).map((y,i)=>y-columns[i]))*alongY<TAG?ROW:0;
     dimY=nearY+sy*Math.max(offset(nearY?'sideA':'sideB'),reach(nearY?'sideA':'sideB')+(40*tagK+tagRow.numbers)/alongY);
     dimX=nearX+sx*Math.max(offset(nearX?'back':'front'),reach(nearX?'back':'front')+(40*tagK+tagRow.letters)/alongX);
   }
@@ -1249,69 +1252,52 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
     for(const x of [0,length]) for(let i=1;i<folds.length;i++) ghost(p(x,folds[i-1],top(folds[i-1])),p(x,folds[i],top(folds[i])));
     for(const y of folds) ghost(p(0,y,top(y)),p(length,y,top(y)));
   } else if(layer==='steel') {
-    // A principle sketch of the load-bearing frame: portal frames with trusses, gable frames with wind posts,
-    // eave beams, one X-brace per long wall and a patch of roof deck. Painted back to front.
-    const steel='#2a4366', web='#3f5d86', s=Math.sin(angle);
-    const member=(a,b,color,weight)=>line(a,b,color,weight).setAttribute('stroke-linecap','round');
+    // The load-bearing frame as Ferro builds it (js/sketch-steel.js): every member a line along its centre, as thick as the
+    // profile is deep. Intermediate frames carry a truss or one beam, gables stand on columns. Painted back to front by frame.
+    const steel='#2a4366', web='#3f5d86', s=Math.sin(angle), c=Math.cos(angle);
     const g=.4;
     face([p(-g,-g),p(length+g,-g),p(length+g,width+g),p(-g,width+g)],'#e3e8ee','#aab7c6',1);
     const plate=(x,y)=>{const [bx,by]=p(x,y);element('rect',{x:bx-5,y:by-2.2,width:10,height:4.4,fill:'#7f8fa3'});};
-    const eave=y=>top(y)-.2, chord=y=>top(y)-.14;
-    // Wall bracing on both long walls and roof bracing in the same bays: an end bay per started 30 m.
-    const braced=ferroFrame.braced(model).map(i=>[stations[i],stations[i+1]]);
-    const brace=y=>{
-      for(const [a,b] of braced) {member(p(a,y,0),p(b,y,eave(y)),web,2.2);member(p(b,y,0),p(a,y,eave(y)),web,2.2);}
-    };
-    const roofBrace=()=>{
-      for(const [a,b] of braced) for(let i=1;i<folds.length;i++) {
-        const y0=folds[i-1],y1=folds[i];
-        member(p(a,y0,chord(y0)),p(b,y1,chord(y1)),web,1.5);member(p(b,y0,chord(y0)),p(a,y1,chord(y1)),web,1.5);
+    const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
+    // Stroke by kind and depth: columns and rafters 2,4–3,2, chords 2,4, webs 1,3, eave beams 1,8.
+    const stroke=m=>{
+      switch(m.kind) {
+        case 'column': return [steel,clamp(2.4+(m.depth-.1)*8,2.4,3.2)];
+        case 'rafter': return [steel,clamp(2.4+(m.depth-.2)*2,2.4,3.2)];
+        case 'chord': return [steel,clamp(2.2+(m.depth-.13)*3,2.2,2.6)];
+        case 'web': return [web,1.3];
+        case 'eaveBeam': return [steel,1.8];
+        case 'gableColumn': return [steel,2.2];
+        case 'deckColumn': return [steel,2];
+        case 'deckBeam': return m.role==='secondary'?[web,1.4]:[steel,1.9];
+        default: return [steel,clamp(1.6+m.depth*2,1.6,2.2)];
       }
     };
-    const panels=8, depthOf=Math.max(.9,width/16), bottom=height-Math.min(.9,height*.15);
-    function truss(x) {
-      const T=y=>p(x,y,chord(y));
-      const B=y=>p(x,y,roof==='gable'?bottom:chord(y)-depthOf);
-      member(B(0),B(width),steel,2.6);
-      for(let i=0;i<panels;i++) {
-        const y0=width*i/panels,y1=width*(i+1)/panels;
-        member(T(y0),T(y1),steel,2.6);
-        if(i>0) member(B(y0),T(y0),web,1.4);
-        // Gable trusses mirror their diagonals about the ridge; parallel-chord trusses alternate them.
-        const rising=roof==='gable'?i<panels/2:i%2===0;
-        if(rising) member(B(y0),T(y1),web,1.4); else member(T(y0),B(y1),web,1.4);
+    const member=m=>{
+      const [color,weight]=stroke(m);
+      if(m.a[2]<=1e-6 && /column/i.test(m.kind)) plate(m.a[0],m.a[1]);
+      line(p(...m.a),p(...m.b),color,weight).setAttribute('stroke-linecap','round');
+    };
+    const list=steelRules?steelRules.members(model):[];
+    // Each member that stands in one frame line goes with that frame; the rest (eave beams, floor ties, deck beams) after.
+    const lines=steelRules?.lines(model)?.frames || [];
+    const groups=lines.map(()=>[]), loose=[];
+    for(const m of list) {
+      let k=-1;
+      if(Math.abs(m.a[0]-m.b[0])<1e-3) {
+        const d=lines.map(x=>Math.abs(x-m.a[0])), i=d.indexOf(Math.min(...d));
+        if(i>=0 && d[i]<.5) k=i;
       }
+      (k<0?loose:groups[k]).push(m);
     }
-    function gableFrame(x) {
-      for(let i=1;i<folds.length;i++) member(p(x,folds[i-1],chord(folds[i-1])),p(x,folds[i],chord(folds[i])),steel,2.6);
-      // Wind columns on the inner column lines (B, C … between the corner columns).
-      for(const y of columns.slice(1,-1)) {plate(x,y);member(p(x,y),p(x,y,chord(y)),steel,2.6);}
-    }
-    // The deck spans frame to frame over the two bays furthest from the camera, on the far roof plane.
-    const far=s>=0?[stations[0],stations[Math.min(2,bays)]]:[stations[Math.max(0,bays-2)],stations[bays]];
-    const deckY=nearY?[0,width/2]:[width/2,width];
-    function deck() {
-      const [x0,x1]=far,[y0,y1]=deckY;
-      const patch=face([p(x0,y0,top(y0)),p(x1,y0,top(y0)),p(x1,y1,top(y1)),p(x0,y1,top(y1))],'#c9d2dc','none');
-      patch.setAttribute('opacity',.55);
-      const ribs=Math.max(1,Math.round((x1-x0)/.9));
-      for(let i=1;i<ribs;i++) {const x=x0+(x1-x0)*i/ribs;line(p(x,y0,top(y0)),p(x,y1,top(y1)),web,.8).setAttribute('opacity',.5);}
-    }
-    brace(farY);
-    const order=stations.map((x,i)=>({x,i})).sort((a,b)=>a.x*s-b.x*s);
-    const deckAfter=s>=0?Math.min(2,bays):Math.max(0,bays-2);
-    for(const {x,i} of order) {
+    const depth=m=>(m.a[1]+m.b[1])/2*c;
+    lines.map((x,i)=>({x,i})).sort((u,w)=>u.x*s-w.x*s).forEach(({i})=>{
       const start=art.childNodes.length;
-      for(const y of [0,width]) {plate(x,y);member(p(x,y),p(x,y,chord(y)),steel,3.6);}
-      if(i===0 || i===bays) gableFrame(x); else truss(x);
+      groups[i].slice().sort((u,w)=>depth(u)-depth(w)).forEach(member);
       // On entering the layer the frames rise one after another, from the front gable backwards.
       if(model.assemble) {const nodes=[...art.childNodes].slice(start);element('g',{'data-frame':'',style:'--i:'+i}).append(...nodes);}
-      // The deck lies on the far frames, so the frames in front of it are painted over it.
-      if(i===deckAfter) deck();
-    }
-    for(const y of [0,width]) member(p(0,y,eave(y)),p(length,y,eave(y)),steel,2);
-    roofBrace();
-    brace(nearY);
+    });
+    loose.sort((u,w)=>((u.a[0]+u.b[0])*s-(w.a[0]+w.b[0])*s)/2+depth(u)-depth(w)).forEach(member);
     const ghost={'stroke-dasharray':'3 5',opacity:.7};
     for(const x of [0,length]) for(let i=1;i<folds.length;i++) {
       const node=line(p(x,folds[i-1],top(folds[i-1])),p(x,folds[i],top(folds[i])),'#8fa2ba',1);
@@ -1922,7 +1908,8 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
   // The steel frame of several parts: one axis grid, numbers along the near long side, letters along the near gable side,
   // each tag outside the part its line runs through. Tags that would touch are set out in two rows.
   if(!single && studio && model.layer==='steel') {
-    const grid=ferroBodies.grid(list,rects,ferroFrame), tagK=Math.max(1,Math.min(2,model.tagScale || 1)), r=8*tagK;
+    const axisFrame=typeof ferroSteel!=='undefined'?{...ferroFrame,grid:ferroSteel.grid}:ferroFrame;
+    const grid=ferroBodies.grid(list,rects,axisFrame), tagK=Math.max(1,Math.min(2,model.tagScale || 1)), r=8*tagK;
     const tags=(axes,numbers)=>{
       const placed=axes.map(a=>{
         const near=numbers?c>=0:s>=0, keys=a.bodies.map(k=>rects[k]);

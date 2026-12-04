@@ -718,7 +718,8 @@ async function ferroSketchPdf(model,angle,brief,files,brand,review={rows:[],hint
   const SIDE_NAME={top:'Langside B',bottom:'Langside A',left:'Fremre gavl',right:'Bakre gavl'};
   // Paper margins round a plan of rectangles: its dimensions and the names of its sides.
   const planMargins=(c,ax={})=>Object.fromEntries([['t','top'],['b','bottom'],['l','left'],['r','right']].map(([k,s])=>[k,reachOf(c[s])+axisReach(ax[s])+6.5]));
-  const grid=ferroBodies.grid(parts,rects,ferroFrame);
+  // The axes follow the steel's structural lines (js/sketch-steel.js) when it is loaded, else the even frame grid.
+  const grid=ferroBodies.grid(parts,rects,typeof ferroSteel!=='undefined'?{...ferroFrame,grid:ferroSteel.grid}:ferroFrame);
   const KEY=64;
   function planSheet(sheet) {
     const focus=Number.isInteger(sheet.focus)?sheet.focus:null;

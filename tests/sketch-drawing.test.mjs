@@ -15,7 +15,7 @@ class Node {
   get firstChild() { return this.children[0] }
 }
 const document = {createElementNS: (ns, tag) => new Node(tag), createDocumentFragment: () => new Node('#fragment')}
-const files = ['js/openings.js', 'js/zone-plan.js', 'js/room-plan.js', 'js/sketch-massing.js', 'js/sketch-frame.js', 'js/sketch-colors.js',
+const files = ['js/openings.js', 'js/zone-plan.js', 'js/room-plan.js', 'js/sketch-massing.js', 'js/sketch-frame.js', 'js/sketch-steel.js', 'js/sketch-colors.js',
   'js/sketch-stairs.js', 'js/sketch-drawing.js']
 const ctx = {document}
 vm.runInNewContext(files.map(read).join('\n;\n') + ';this.draw=drawFerroSketch;this.zones=ferroZones;this.rooms=ferroRooms;this.openings=ferroOpenings', ctx)
@@ -136,4 +136,17 @@ test('a stair round a lift is drawn in plan and 3D at any angle, both turns and 
       for (const n of all) for (const v of Object.values(n.attrs)) assert.ok(!/NaN|undefined/.test(v), 'no NaN in ' + n.tag)
     }
   }
+})
+
+test('the steel layer draws the members of js/sketch-steel.js: frames in groups, no X-braces, no NaN', () => {
+  const nodes = render('volume', {length: 50, width: 30, height: 8, layer: 'steel', assemble: true})
+  const lines = nodes.filter(n => n.tag === 'line')
+  assert.ok(lines.length > 200, 'trusses with chords and webs')
+  for (const n of lines) for (const k of ['x1', 'y1', 'x2', 'y2']) assert.ok(Number.isFinite(Number(n.attrs[k])), k)
+  const frames = nodes.filter(n => n.tag === 'g' && 'data-frame' in n.attrs)
+  assert.equal(frames.length, 10, 'one group per frame line')
+  assert.ok(lines.some(n => n.attrs.stroke === '#3f5d86' && n.attrs['stroke-width'] === '1.3'), 'truss webs')
+  assert.doesNotMatch(read('js/sketch-drawing.js'), /function (truss|gableFrame)\(|roofBrace|const brace=/)
+  const narrow = render('volume', {length: 20, width: 10, height: 5, layer: 'steel'}).filter(n => n.tag === 'line')
+  assert.ok(!narrow.some(n => n.attrs['stroke-width'] === '1.3'), 'a 10 m hall has no truss webs')
 })

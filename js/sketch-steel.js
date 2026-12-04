@@ -1,8 +1,12 @@
-// The steel frame of a building part, sized the way Ferro builds (calibrated on their own IFC models). Not loaded on the site yet: kept for the SVG Stålramme layer.
-// square hollow columns, IPE roof beams with inner column lines so no span is over 6,5 m, T-section wind columns in the gables,
-// no haunches, no bracing, no purlins. A truss over the whole width only when the part asks for a column-free span (openSpan).
-// Members are plain data in the part's own frame (x along the length from Fremre gavl, y across from Langside B, z up), centre lines
-// with the profile's depth and width, kept inside the building. mesh() turns members into triangles. Pure, deterministic, no DOM.
+// The steel frame of a building part, sized the way Ferro builds (calibrated on their own IFC models, rules v2).
+// One building has two kinds of frame lines. The intermediate frames carry the roof over the whole width: one heavy IPE
+// beam up to 12 m, a truss above that (raised bottom chord on a steep gable, a Warren truss without verticals otherwise),
+// or IPE rafters on inner column lines where the use wants columns (shop, office) or the visitor asked for them.
+// The gable lines always stand on square hollow columns no more than 6 m apart (they are the wind columns too) under IPE
+// rafters. A storey building has floor beams on every frame. No haunches, no bracing, no purlins.
+// Members are plain data in the part's own frame (x along the length from Fremre gavl, y across from Langside B, z up), centre
+// lines with the profile's depth and width, kept inside the building. lines() gives the frame and column lines the axes follow.
+// mesh() turns members into triangles. Pure, deterministic, no DOM.
 const ferroSteel=(()=>{
   const EPS=1e-6;
   const r3=n=>Math.round(n*1000)/1000;
@@ -17,8 +21,9 @@ const ferroSteel=(()=>{
     HEA300:row('I',290,300,88.3),HEB140:row('I',140,140,33.7),HEB160:row('I',160,160,42.6),HEB180:row('I',180,180,51.2),
     HEB200:row('I',200,200,61.3),HEB220:row('I',220,220,71.5),HEB240:row('I',240,240,83.2),HEB260:row('I',260,260,93),
     HEB300:row('I',300,300,117),
-    SHS100x5:row('S',100,100,14.2),SHS120x5:row('S',120,120,17.8),SHS150x6:row('S',150,150,26.4),SHS150x8:row('S',150,150,34),
-    SHS200x8:row('S',200,200,46.9),
+    SHS80x5:row('S',80,80,11),SHS100x5:row('S',100,100,14.2),SHS120x5:row('S',120,120,17.8),SHS150x6:row('S',150,150,26.4),
+    SHS150x8:row('S',150,150,34),SHS180x8:row('S',180,180,41.9),SHS200x8:row('S',200,200,46.9),SHS200x10:row('S',200,200,57),
+    SHS250x10:row('S',250,250,72.7),
     T120:row('T',120,120,15.5),T140:row('T',140,140,19.5)
   };
   // Every ratio in one place.
@@ -26,18 +31,30 @@ const ferroSteel=(()=>{
     // Column by wall height: [max H, profile], the last one is a guess.
     columns:[[4.5,'SHS100x5'],[7.5,'SHS150x6'],[9,'SHS150x8'],[Infinity,'SHS200x8']],
     wind:[[6,'T120'],[Infinity,'T140']],
-    maxSpan:6.5,          // longest roof beam span; inner column lines are added to keep it
-    singleSpan:8,         // widths up to this are one span
+    windSpan:6.5,         // a gable span over this between column lines gets T wind columns
+    clearBeam:12,         // up to this width one IPE beam spans wall to wall, above it a truss
+    beamRatio:22,         // that beam is at least span/22 deep
+    beams:['IPE200','IPE240','IPE270','IPE300','IPE330','IPE360','IPE400','IPE450','IPE500','IPE550','IPE600'],
+    multiSpan:7.5,        // span between inner column lines when columns are wanted
+    shopSpan:9,           // the same for a shop or an office
+    shops:['Butikk','Kontor'],
+    maxSpan:6.5,          // storey buildings only: longest floor span, inner lines are added to keep it
     storeySingleSpan:7.5, // a storey building gets an inner line above this width
     smallSpacing:3,       // frame spacing of a small building
     smallWidth:8, smallHeight:4.5,
-    // Roof beam by tributary area (span x frame spacing): [max m2, IPE].
+    // Roof beam on columns by tributary area (span x frame spacing): [max m2, IPE].
     rafters:[[22,'IPE200'],[28,'IPE240'],[32,'IPE270'],[36,'IPE300'],[45,'IPE330'],[55,'IPE360'],[Infinity,'IPE400']],
     steps:['IPE200','IPE240','IPE270','IPE300','IPE330','IPE360','IPE400'],
     eave:'SHS100x5',
-    trussDepth:12,        // truss depth = width / 12
-    trussPanel:3,         // panel length along the truss
-    trussChord:[[20,'SHS100x5'],[Infinity,'SHS150x6']], trussWeb:'SHS100x5',
+    // Trusses (Strømstadveien: raised bottom chord, 1:11; Ulefoss: Warren without verticals, 1:14).
+    trussPanel:2.2,       // panel length along the top chord, an even number of panels
+    raisedPitch:10,       // a gable at least this steep gets a raised bottom chord (degrees)
+    raisedDepth:11,       // depth at the ridge = width / 11
+    warrenDepth:14,       // mean depth = width / 14
+    heelDepth:18,         // depth at the low heel at least width / 18
+    trussShare:.45,       // a truss never takes more than this share of the wall height
+    truss:[[20,{top:'HEA160',bottom:'HEA140',web:'SHS100x5'}],[30,{top:'SHS200x8',bottom:'SHS200x8',web:'SHS120x5'}],
+      [Infinity,{top:'SHS250x10',bottom:'SHS200x10',web:'SHS150x6'}]],
     // Floor beams by span: [max span, profile].
     floor:[[3,'HEA140'],[4,'HEA160'],[5,'HEA180'],[6,'HEA200'],[Infinity,'HEB240']],
     secondaries:2.4, deckSpan:6, deckEdge:1.5, deckColumn:[[3.5,'SHS100x5'],[Infinity,'SHS150x6']], mainColumnNear:.3,
@@ -48,27 +65,35 @@ const ferroSteel=(()=>{
   // IPE for a secondary beam: at least span/22, at least IPE200.
   const secondary=span=>RULES.steps.find(p=>PROFILES[p].h/1000>=span/22-EPS) || 'IPE400';
   const lighter=p=>RULES.steps[Math.max(0,RULES.steps.indexOf(p)-1)];
+  // The clear-span beam: span/22 deep, IPE600 at most.
+  const clearBeam=span=>RULES.beams.find(p=>PROFILES[p].h/1000>=span/RULES.beamRatio-EPS) || 'IPE600';
 
   const live=m=>m && m.existing!==true && Number.isFinite(m.length) && Number.isFinite(m.width) && Number.isFinite(m.height) && m.length>0 && m.width>0 && m.height>0;
   const rooms=m=>{
     const list=m.rooms || [], stuck=ferroRooms.misfits({...m,rooms:list});
     return list.filter(r=>ferroRooms.allowed(m,r.level) && !stuck.has(r.id));
   };
+  // storey: a second floor over most of the footprint. beam: one IPE over the width. truss: a truss over the width.
+  // multispan: IPE rafters on inner column lines (a shop or an office, or the visitor wants columns: openSpan false).
   function system(model) {
     if(!live(model)) return null;
     const m={...model,rooms:model.rooms || []}, upper=rooms(m).filter(r=>r.level==='second' || r.level==='third');
     const area=upper.filter(r=>r.level==='second').reduce((a,r)=>a+r.w*r.d,0);
     if(area>=RULES.storeyShare*m.length*m.width-EPS) return 'storey';
-    if(m.width<=RULES.singleSpan+EPS) return 'beam';
-    return m.openSpan===true?'truss':'multispan';
+    if(m.width<=RULES.clearBeam+EPS) return 'beam';
+    if(m.openSpan===true) return 'truss';
+    if(m.openSpan===false || RULES.shops.includes(m.purpose)) return 'multispan';
+    return 'truss';
   }
   const split=(v,n)=>Array.from({length:n+1},(_,i)=>v*i/n);
-  // Column lines across the width.
+  // Column lines across the width of the intermediate frames.
   function across(m,sys) {
-    if(sys==='truss') return [0,m.width];
-    const single=sys==='storey'?RULES.storeySingleSpan:RULES.singleSpan;
-    return m.width<=single+EPS?[0,m.width]:split(m.width,Math.max(2,Math.ceil(m.width/RULES.maxSpan-1e-9)));
+    if(sys==='beam' || sys==='truss') return [0,m.width];
+    if(sys==='multispan') return split(m.width,Math.max(2,Math.ceil(m.width/(RULES.shops.includes(m.purpose)?RULES.shopSpan:RULES.multiSpan)-1e-9)));
+    return m.width<=RULES.storeySingleSpan+EPS?[0,m.width]:split(m.width,Math.max(2,Math.ceil(m.width/RULES.maxSpan-1e-9)));
   }
+  // Column lines across the gables: the frame grid (no more than 6 m apart) under a beam or a truss, else the inner lines.
+  const gableLines=(m,sys)=>sys==='beam' || sys==='truss'?ferroFrame.grid(m).columns:across(m,sys);
   // Frame lines along the length: the grid, tighter for a small building.
   function along(m) {
     const grid=ferroFrame.grid(m).frames;
@@ -76,6 +101,29 @@ const ferroSteel=(()=>{
     const n=Math.max(1,Math.ceil(m.length/RULES.smallSpacing-1e-9));
     return split(m.length,n);
   }
+  // The structural lines the axes follow: frames along the length (numbers) and the column lines across (letters).
+  // A truss or beam hall has its columns across only in the gables, so those are its letter lines.
+  function lines(model) {
+    const sys=system(model);
+    if(!sys) return null;
+    const m={...model,rooms:model.rooms || []};
+    return {frames:along(m),columnLines:gableLines(m,sys).slice(),system:sys};
+  }
+  // ferroFrame.grid with its lines taken from the steel: the same shape, so the axis code can use either.
+  function grid(model) {
+    const l=lines(model);
+    if(!l) return ferroFrame.grid(model);
+    const {frames,columnLines:columns}=l;
+    return {frames,columns,numbers:frames.map((at,i)=>({at,label:String(i+1)})),
+      letters:columns.map((_,i)=>({at:columns[columns.length-1-i],label:ferroFrame.letter(i)}))};
+  }
+  // An even number of truss panels, each as near 2,2 m as it gets.
+  function panels(W) {
+    let best=2;
+    for(let n=2;n<=200;n+=2) if(Math.abs(W/n-RULES.trussPanel)<Math.abs(W/best-RULES.trussPanel)-EPS) best=n;
+    return best;
+  }
+  const trussProfiles=W=>pick(RULES.truss,W);
 
   function members(model) {
     const sys=system(model);
@@ -95,17 +143,22 @@ const ferroSteel=(()=>{
     const colName=pick(RULES.columns,H), colHalf=prof(colName).h/2000, windName=pick(RULES.wind,H);
     const lineX=along(m), maxBay=Math.max(...lineX.slice(1).map((x,i)=>x-lineX[i]));
     const ys=across(m,sys), maxSpan=Math.max(...ys.slice(1).map((y,i)=>y-ys[i]));
-    // Roof beams: one profile for the inner frames, one step lighter in the gables.
-    const innerRaft=pick(RULES.rafters,maxSpan*maxBay), gableRaft=lighter(innerRaft);
-    const depthMax=prof(innerRaft).h/1000;
+    const gys=gableLines(m,sys), gableSpan=Math.max(...gys.slice(1).map((y,i)=>y-gys[i]));
+    // Roof beams: the intermediate frames by their span, the gables (half the load) one step lighter by the gable column spacing.
+    const innerRaft=sys==='beam'?clearBeam(W):pick(RULES.rafters,maxSpan*maxBay), gableRaft=lighter(pick(RULES.rafters,gableSpan*maxBay));
+    const tp=trussProfiles(W);
+    const depthMax=Math.max(prof(innerRaft).h,prof(gableRaft).h,sys==='truss'?prof(tp.top).h:0)/1000;
     const floorHalf=sys==='storey'?Math.max(...[maxSpan,maxBay].map(n=>prof(pick(RULES.floor,n)).b/2000)):0;
-    const yIn=Math.max(colHalf,depthMax*sin/2+.005,floorHalf), xIn=Math.max(colHalf,prof(innerRaft).b/2000,prof(windName).h/2000,floorHalf);
+    const trussHalf=sys==='truss'?Math.max(...[tp.top,tp.bottom,tp.web].map(n=>prof(n).b/2000)):0;
+    // A truss web leans across the width: its box reaches half its depth past its end node.
+    const webHalf=sys==='truss'?prof(tp.web).h/2000+.005:0;
+    const yIn=Math.max(colHalf,depthMax*sin/2+.005,floorHalf,webHalf);
+    const xIn=Math.max(colHalf,prof(innerRaft).b/2000,prof(gableRaft).b/2000,prof(windName).h/2000,floorHalf,trussHalf);
     const yAt=v=>Math.min(W-yIn,Math.max(yIn,v));
     const xs=lineX.map((x,i,a)=>i===0?xIn:i===a.length-1?L-xIn:x);
     // Centre line of a beam of this depth that lies under the roof plane.
     const under=(y,depth)=>roofAt(y)-depth/(2*cos);
     const underside=(y,depth)=>roofAt(y)-depth/cos;
-    const roofLines=sys==='truss'?[0,W]:ys;
 
     const rafters=(x,lines,name,role)=>{
       const d=prof(name).h/1000, pts=lines.map(yAt);
@@ -115,46 +168,70 @@ const ferroSteel=(()=>{
         for(let k=0;k<stops.length-1;k++) add('rafter',name,[x,stops[k],under(stops[k],d)],[x,stops[k+1],under(stops[k+1],d)],role);
       }
     };
-    const column=(kind,name,x,y,topZ,role)=>add(kind,name,[x,y,0],[x,y,r3(topZ)],role);
+    const feet=[];
+    const column=(kind,name,x,y,topZ,role)=>{add(kind,name,[x,y,0],[x,y,r3(topZ)],role);if(kind==='column') feet.push([x,y]);};
 
-    // Main frames.
-    xs.forEach((x,i)=>{
-      const gable=i===0 || i===xs.length-1, role=gable?'gable':'main';
-      if(sys==='truss' && !gable) {
-        const ch=pick(RULES.trussChord,W), c=prof(ch).h/1000, n=Math.max(2,2*Math.ceil(W/RULES.trussPanel/2-1e-9));
-        const top=roofAt(m.roof==='mono'?W:W/2)-c/2, depth=W/RULES.trussDepth;
-        const zb=Math.min(H-1.5*c,top-depth);
-        const node=k=>yAt(W*k/n), zt=k=>roofAt(node(k))-c/2/cos;
-        for(const y of [yAt(0),yAt(W)]) column('column',colName,x,y,zb-c/2,role);
-        for(let k=0;k<n;k++) {
-          add('chord',ch,[x,node(k),zt(k)],[x,node(k+1),zt(k+1)],'top');
-          add('chord',ch,[x,node(k),zb],[x,node(k+1),zb],'bottom');
-        }
-        for(let k=1;k<n;k++) add('web',RULES.trussWeb,[x,node(k),zb],[x,node(k),zt(k)],'vertical');
-        for(let k=0;k<n;k++) {
-          const left=k<n/2;
-          // Diagonals lean down towards the middle, so they are in compression.
-          if(left) add('web',RULES.trussWeb,[x,node(k),zt(k)],[x,node(k+1),zb],'diagonal');
-          else add('web',RULES.trussWeb,[x,node(k+1),zt(k+1)],[x,node(k),zb],'diagonal');
+    // A truss over the whole width on the frame at x, its edge columns stopping under the heel.
+    const truss=x=>{
+      const ct=prof(tp.top).h/1000, cb=prof(tp.bottom).h/1000, n=panels(W);
+      const node=k=>yAt(W*k/n), zt=y=>roofAt(y)-ct/2/cos;
+      const T=k=>[x,node(k),zt(node(k))];
+      const cap=H*RULES.trussShare;
+      if(m.roof==='gable' && slope>=RULES.raisedPitch*Math.PI/180-EPS) {
+        // Raised bottom chord: flat at heel level near each wall, then up to W/11 under the ridge.
+        const heel=(ct+cb)/2, zHeel=zt(yIn)-heel, half=n/2;
+        const depth=Math.min(W/RULES.raisedDepth,cap), a=depth/Math.tan(slope);
+        const ka=Math.max(1,Math.min(half-1,Math.round(a/(W/n))));
+        const zRidge=Math.max(zHeel,zt(W/2)-depth);
+        const zb=k=>{
+          const d=Math.min(k,n-k);
+          return d<=ka?zHeel:zHeel+(zRidge-zHeel)*(d-ka)/(half-ka);
+        };
+        const B=k=>[x,node(k),zb(k)];
+        for(const y of [yAt(0),yAt(W)]) column('column',colName,x,y,zHeel-cb/2,'main');
+        for(let k=0;k<n;k++) {add('chord',tp.top,T(k),T(k+1),'top');add('chord',tp.bottom,B(k),B(k+1),'bottom');}
+        for(const k of [0,n]) add('web',tp.web,B(k),T(k),'vertical');
+        for(let k=1;k<n;k++) if(zt(node(k))-zb(k)>.3) add('web',tp.web,B(k),T(k),'vertical');
+        // Diagonals fall from the top chord towards the ridge.
+        for(let k=0;k<half;k++) {
+          if(zt(node(k))-zb(k+1)>.3) add('web',tp.web,T(k),B(k+1),'diagonal');
+          if(zt(node(n-k))-zb(n-k-1)>.3) add('web',tp.web,T(n-k),B(n-k-1),'diagonal');
         }
         return;
       }
-      const lines=gable && sys==='truss'?roofLines:ys, d=prof(gable?gableRaft:innerRaft).h/1000;
-      for(const y of lines.map(yAt)) column('column',colName,x,y,underside(y,d),role);
-      rafters(x,lines,gable?gableRaft:innerRaft,gable?'gable':'main');
+      // Warren without verticals: a flat bottom chord, the top chord on the roof; the heel sits on the columns.
+      const low=Math.min(zt(yIn),zt(W-yIn)), extra=m.roof==='flat'?0:rise;
+      const heelD=Math.min(cap,Math.max(W/RULES.heelDepth,W/RULES.warrenDepth-extra/2));
+      const zb=low-heelD, B=k=>[x,yAt(W*(k+.5)/n),zb];
+      for(const y of [yAt(0),yAt(W)]) column('column',colName,x,y,zt(y)-ct/2,'main');
+      for(let k=0;k<n;k++) add('chord',tp.top,T(k),T(k+1),'top');
+      add('chord',tp.bottom,B(0),B(n-1),'bottom');
+      for(let k=0;k<n;k++) {add('web',tp.web,T(k),B(k),'diagonal');add('web',tp.web,B(k),T(k+1),'diagonal');}
+    };
+
+    // Main frames.
+    xs.forEach((x,i)=>{
+      const gable=i===0 || i===xs.length-1;
+      if(gable) {
+        const d=prof(gableRaft).h/1000;
+        for(const y of gys.map(yAt)) column('column',colName,x,y,underside(y,d),'gable');
+        rafters(x,gys,gableRaft,'gable');
+        return;
+      }
+      if(sys==='truss') {truss(x);return;}
+      const d=prof(innerRaft).h/1000;
+      for(const y of ys.map(yAt)) column('column',colName,x,y,underside(y,d),'main');
+      rafters(x,ys,innerRaft,'main');
     });
 
-    // Gable wind columns on the frame grid, between the structural lines.
-    const gableCols=sys==='truss'?[]:ys.map(yAt);
-    const wind=ferroFrame.grid(m).columns.slice(1,-1).map(yAt).filter(y=>gableCols.every(c=>Math.abs(c-y)>=.8));
-    const dg=prof(gableRaft).h/1000;
-    for(const x of [xs[0],xs[xs.length-1]]) {
-      for(const y of wind) column('gableColumn',windName,x,y,underside(y,dg),'wind');
-    }
-    if(sys==='truss') {
-      // Under a truss the gable has no inner structural lines, so the wind columns carry the gable beam: rebuild it over them.
-      const lines=[0,...ferroFrame.grid(m).columns.slice(1,-1),W];
-      for(const x of [xs[0],xs[xs.length-1]]) rafters(x,lines,gableRaft,'gable');
+    // T wind columns in the gables: a span between column lines over 6,5 m (Bamble has 6,25 without) is split evenly.
+    if(sys==='multispan' || sys==='storey') {
+      const dg=prof(gableRaft).h/1000, wind=[];
+      gys.slice(1).forEach((y1,i)=>{
+        const y0=gys[i], n=Math.ceil((y1-y0)/RULES.windSpan-1e-9);
+        for(let k=1;k<n;k++) wind.push(yAt(y0+(y1-y0)*k/n));
+      });
+      for(const x of [xs[0],xs[xs.length-1]]) for(const y of wind) column('gableColumn',windName,x,y,underside(y,dg),'wind');
     }
 
     // Eave beams between the frames, flush with the top of the wall.
@@ -181,8 +258,7 @@ const ferroSteel=(()=>{
     }
 
     // Mezzanine decks.
-    const mainCols=[];
-    for(const x of xs) for(const y of ys.map(yAt)) mainCols.push([x,y]);
+    const mainCols=feet;
     for(const r of rooms(m).filter(q=>q.level==='deck')) {
       const zf=floorSteel(ferroRooms.floorHeight(m,'deck',r));
       const lineSet=(lo,hi,inner)=>{
@@ -266,5 +342,5 @@ const ferroSteel=(()=>{
     return out.map(r3);
   }
   const weight=list=>(list || []).reduce((a,m)=>a+Math.hypot(...sub(m.b,m.a))*(PROFILES[m.profile]?.kg || 0),0);
-  return {PROFILES,RULES,system,members,mesh,weight};
+  return {PROFILES,RULES,system,lines,grid,members,mesh,weight};
 })();
