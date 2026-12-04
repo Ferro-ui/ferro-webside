@@ -119,9 +119,10 @@ const ferroGeometry=(()=>{
     for(const s of ferroStairs.place(m)) {
       if(s.missing) continue;
       const base=ferroRooms.floorHeight(m,s.from);
-      if(s.type==='L' || s.type==='wrap') {
+      // Any stair the helper hands over in parts (L, wrap and later forms): its flights, and its landings in corner or corners.
+      if(Array.isArray(s.parts) && s.parts.length) {
         for(const q of s.parts) out.push(flight(q,q.up,base+q.z0,base+q.z1,q.steps));
-        for(const c of (s.type==='L'?[s.corner]:s.corners)) out.push(landing(c,base+c.z));
+        for(const c of [].concat(s.corners || [],s.corner || [])) out.push(landing(c,base+c.z));
         if(s.type==='wrap' && s.core!=='open' && s.eye) out.push(box('lift',[s.eye.x,s.eye.y,base],[s.eye.x+s.eye.w,s.eye.y+s.eye.d,base+s.rise+ferroStairs.LIFT_HEIGHT],LOOK.lift));
         continue;
       }

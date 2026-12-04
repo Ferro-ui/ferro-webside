@@ -13,7 +13,7 @@ const plain = v => JSON.parse(JSON.stringify(v))
 test('step 2 has one toolbar: the view switch, the interior, the steel frame and the measurements', () => {
   const bar = region(html, /<div class="sketch-toolbar">[\s\S]*?<\/div>\s*<p class="sketch-hint"/)
   const buttons = [...bar.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map(m => m[1])
-  assert.deepEqual(buttons, ['3D', 'Plan', 'Fasade', 'Innvendig', 'Stålramme', 'Mål'])
+  assert.deepEqual(buttons, ['3D', 'Plan', 'Fasade', 'Innvendig', 'Stålramme', 'Mål', '3D-modell'])
   assert.match(bar, /data-interior aria-pressed="false"/)
   assert.match(bar, /data-steel aria-pressed="false"/)
   assert.match(bar, /data-measurements aria-pressed="false"/)
@@ -23,7 +23,7 @@ test('step 2 has one toolbar: the view switch, the interior, the steel frame and
     'name="projectNote"', 'name="envelopeNote"', 'name="planNote"', 'inspector-group']) assert.ok(!html.includes(gone), gone)
   // Start på nytt is a quiet link in the footer of the sheet, and the hint line sits under the toolbar.
   assert.match(html, /<button type="button" class="sketch-reset" data-reset-sketch>Start på nytt<\/button>/)
-  assert.match(html, /Mål<\/button><\/div>\s*<p class="sketch-hint" data-gesture><\/p>/)
+  assert.match(html, /Mål<\/button><button type="button" data-model3d>3D-modell<\/button><\/div>\s*<p class="sketch-hint" data-gesture><\/p>/)
 })
 
 test('the + menu adds everything the old panel could add, a stair, and a whole building part as «Tilbygg»', () => {
