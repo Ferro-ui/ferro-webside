@@ -6,7 +6,9 @@
 //
 // A stair can also be an L stair: two flights and a square corner landing, a 90° turn (spec type 'L', turn 'left'/'right'),
 // or a stair round a lift shaft (spec type 'wrap', turn, core 'lift'/'open'): three flights and two square corner landings
-// round a rectangular eye, only through an opening in the platform's floor (inside: true).
+// round a rectangular eye, only through an opening in the platform's floor (inside: true), or a straight stair with a
+// landing at the top (spec type 'top'): one flight (or more, with resting landings) along an edge outside the platform and a
+// square landing at its head, on the edge, so that the climber steps off sideways.
 // The visitor can place a stair by hand. The platform then keeps its stairs (at most two) on itself:
 // room.stairs = [{auto:true, width?} | {edge, inside, up, offset, width}], where edge is the platform edge it stands at
 // ('x0' its own Fremre gavl side, 'x1', 'y0', 'y1', or 'ridge' under the ridge of a loft), up the way it climbs and offset
@@ -68,7 +70,11 @@ const ferroStairs = (() => {
   // The placed stair keeps the bounding box: along its up (the last flight) A + W, across B + 2 W. null: too low a rise.
   const EYE=1.5, EYE_TREADS=Math.round(EYE/GOING), LIFT_HEIGHT=2.2;
   const isWrap=spec=>spec?.type==='wrap';
-  const bent=spec=>isWrap(spec)?'wrap':isL(spec);
+  // A straight stair with a landing at the top (type 'top'): outside the platform, climbing along one edge, with a square landing
+  // width × landing(width) at the head end, level with the platform. Its flights are the stair's own (resting landings above
+  // 3,3 m); only the top landing has to lie along the edge, the flights may reach past the end of the edge.
+  const isTop=spec=>spec?.type==='top';
+  const bent=spec=>isWrap(spec)?'wrap':isTop(spec)?'top':isL(spec);
   const coreOf=spec=>spec?.core==='open'?'open':'lift';
   const wrapTreads=rise=>{
     const rest=risers(rise)-3-EYE_TREADS;
@@ -76,10 +82,11 @@ const ferroStairs = (() => {
   };
   const eyeLength=rise=>{const t=wrapTreads(rise);return t?Math.max(EYE,Math.ceil(Math.max(t.a,t.b)*GOING*20-1e-9)/20):null;};
   // The part of a spec that makes its form: nothing for a straight stair.
-  const formOf=spec=>isL(spec)?{type:'L',turn:spec.turn}:isWrap(spec)?{type:'wrap',turn:spec.turn,core:coreOf(spec)}:{};
+  const formOf=spec=>isL(spec)?{type:'L',turn:spec.turn}:isTop(spec)?{type:'top'}:isWrap(spec)?{type:'wrap',turn:spec.turn,core:coreOf(spec)}:{};
   const size=(spec,rise)=>{
     const w=widthOf(spec);
     if(isWrap(spec)) {const A=eyeLength(rise);return A===null?null:{along:round(A+w),across:round(EYE+2*w)};}
+    if(isTop(spec)) return {along:round(run(rise,w)+landing(w)),across:w};
     if(!isL(spec)) return {along:run(rise,w),across:w};
     // Each flight needs a tread of its own: a rise this low has no L stair.
     const {a,b}=treads(rise);
@@ -106,6 +113,18 @@ const ferroStairs = (() => {
     const rect=localRects(s,ut,uv);
     const A=a*GOING, T=W+b*GOING, U=W+A, z=s.rise*(a+1)/n;
     return {parts:[{...rect(0,W,0,A),up:dirOf(uv),z0:0,z1:round(z),steps:a+1},{...rect(W,T,A,U),up:s.up,z0:round(z),z1:s.rise,steps:b+1}],corner:{...rect(0,W,A,U),z:round(z)}};
+  }
+  // The parts of a stair with a top landing in the part's metres, from its bounding box s {x, y, w, d, up, width, rise}:
+  // {parts: [flights], corners: [resting landings between the flights, then the top landing]}. The flights are those of a
+  // straight stair as long as the run (flights() on the flight part of the box), the top landing follows at the head end
+  // of the box, level with the platform (z = rise).
+  function topshape(s) {
+    const W=widthOf(s), R=run(s.rise,W), H=landing(W), ut=vec[s.up], rect=localRects(s,ut,[-ut[1],ut[0]]);
+    const {flights:fl,landings}=flights({up:s.up,w:R,d:R,rise:s.rise,width:W});
+    return {
+      parts:fl.map(f=>({...rect(f.t0,f.t1,0,W),up:s.up,z0:round(f.z0),z1:round(f.z1),steps:f.steps})),
+      corners:[...landings.map(l=>({...rect(l.t0,l.t1,0,W),z:round(l.z)})),{...rect(R,R+H,0,W),z:round(s.rise)}]
+    };
   }
   // The parts of a stair round a lift in the part's metres, from its bounding box s {x, y, w, d, up, width, turn, rise}:
   // {parts: [first flight, middle flight, last flight], corners: [two landings], eye}. In local (t along up, q across, q
@@ -241,9 +260,21 @@ const ferroStairs = (() => {
   // The ways a stair can stand at a platform, each a track along which it slides: {edge, inside, up, lo, hi} with the
   // offsets it may take. Square to an edge (climbing onto it), along an edge outside (climbing towards one end) and along
   // an edge inside, through an opening in the floor. A loft: through its floor under the ridge, or at a gable end.
-  // L: false (straight), true (an L stair) or 'wrap' (a stair round a lift: only inside a platform, never a loft).
+  // L: false (straight), true (an L stair), 'wrap' (a stair round a lift: only inside a platform, never a loft) or 'top' (a stair
+  // with a top landing: only along an edge outside, its flights may reach past the end of the edge but the landing may not).
   function tracks(model,r,length,width,L=false) {
     if(L && r.level==='loft') return [];
+    if(L==='top') {
+      const out=[], hold=landing(width), flight=length-hold;
+      for(const edge of edges) {
+        const len=edge[0]==='y'?r.w:r.d;
+        for(const up of edge[0]==='y'?['x+','x-']:['y+','y-']) {
+          const lo=up[1]==='+'?-flight:0, hi=up[1]==='+'?len-length:len-hold;
+          if(hi>=lo-EPS) out.push({edge,inside:false,up,lo:round(lo),hi:round(Math.max(lo,hi))});
+        }
+      }
+      return out;
+    }
     if(L==='wrap' && !(length>0 && width>0)) return [];
     const out=[], add=(edge,inside,up,lo,hi)=>{if(hi>=lo-EPS && (L!=='wrap' || inside)) out.push({edge,inside,up,lo:round(lo),hi:round(Math.max(lo,hi))});};
     if(r.level==='loft') {
@@ -266,7 +297,8 @@ const ferroStairs = (() => {
     if(spec.type!==undefined) {
       const turned=spec.edge!=='ridge' && (spec.turn==='left' || spec.turn==='right');
       // A stair round a lift stands inside, along an edge.
-      const ok=spec.type==='L'?turned:spec.type==='wrap'?turned && spec.inside===true && edges.includes(spec.edge) && spec.up[0]!==spec.edge[0] && (spec.core===undefined || spec.core==='lift' || spec.core==='open'):false;
+      const ok=spec.type==='L'?turned:spec.type==='wrap'?turned && spec.inside===true && edges.includes(spec.edge) && spec.up[0]!==spec.edge[0] && (spec.core===undefined || spec.core==='lift' || spec.core==='open'):
+        spec.type==='top'?!spec.inside && edges.includes(spec.edge) && spec.up[0]!==spec.edge[0]:false;
       if(!ok) return false;
     }
     if(spec.edge==='ridge') return true;
@@ -294,6 +326,7 @@ const ferroStairs = (() => {
     const out={x:round(s.x),y:round(s.y),w:round(s.w),d:round(s.d),up,edge:e,inside:e==='ridge' || !!spec.inside,from:from(r.level)};
     const rise=riseOf(model,r);
     if(isL(spec)) Object.assign(out,formOf(spec),lshape({...out,width:widthOf(spec),turn:spec.turn,rise}));
+    if(isTop(spec)) Object.assign(out,formOf(spec),topshape({...out,width:widthOf(spec),rise}));
     if(isWrap(spec)) Object.assign(out,formOf(spec),wrapshape({...out,width:widthOf(spec),turn:spec.turn,rise}));
     return out;
   }
@@ -307,6 +340,11 @@ const ferroStairs = (() => {
     if(others.some(q=>overlaps(q,s)) || doors.some(q=>overlaps(q,s))) return false;
     // An L stair beside the platform must arrive at it: with the wrong turn its last flight leads away.
     if(!s.inside && s.parts && !arrival(r,s)) return false;
+    // A stair with a top landing has the whole landing along the edge it stands at.
+    if(!s.inside && s.type==='top') {
+      const a=arrival(r,s), lo=a.axis==='x'?r.x:r.y, hi=a.axis==='x'?r.x+r.w:r.y+r.d;
+      if(a.lo<lo-EPS || a.hi>hi+EPS) return false;
+    }
     const level=rooms(model).filter(q=>q.level===r.level && q.id!==r.id);
     if(s.inside) {
       if(!(s.x>=r.x-EPS && s.y>=r.y-EPS && s.x+s.w<=r.x+r.w+EPS && s.y+s.d<=r.y+r.d+EPS)) return false;
@@ -331,7 +369,9 @@ const ferroStairs = (() => {
   // the line at, from lo to hi), or null for a stair that comes up through the floor.
   function arrival(r,s) {
     if(s.inside) return null;
-    if(s.parts) s=s.parts[s.parts.length-1];
+    // A stair with a top landing arrives at the landing, the last of its corners.
+    if(s.type==='top' && s.corners) s={...s.corners[s.corners.length-1],up:s.up};
+    else if(s.parts) s=s.parts[s.parts.length-1];
     const alongX=s.up[0]==='x', rising=s.up[1]==='+';
     const onY=Math.abs(s.y-(r.y+r.d))<EPS?r.y+r.d:Math.abs(s.y+s.d-r.y)<EPS?r.y:null;
     const onX=Math.abs(s.x-(r.x+r.w))<EPS?r.x+r.w:Math.abs(s.x+s.w-r.x)<EPS?r.x:null;
@@ -371,7 +411,7 @@ const ferroStairs = (() => {
   // Every place the stair could take, nearest to the point (its middle, in the part's metres) first among equals:
   // {any: the nearest place at all, ok: the nearest place where it fits}, each {spec, s, d}. only: limits the search to
   // one edge ({edge, inside}). A small detour keeps the stair on its own track and its own way up.
-  // type: 'L' | 'wrap' | 'straight' to change the form of the stair (it keeps its own otherwise), turn: the way an L or wrap stair
+  // type: 'L' | 'wrap' | 'top' | 'straight' to change the form of the stair (it keeps its own otherwise), turn: the way an L or wrap stair
   // turns, core: 'lift' | 'open' for a stair round a lift.
   function nearest(model,id,index,point,{only=null,width=null,type=null,turn=null,core=null}={}) {
     const c=context(model,id,index);
@@ -379,7 +419,7 @@ const ferroStairs = (() => {
     const cur=c.current && !c.current.missing?specOf(model,c.current):null, w=width ?? widthOf(cur || {width:c.current?.width});
     let any=null, ok=null;
     const form=type===null?cur?.type:type;
-    const kind=form==='L'?{type:'L',turn:turn || cur?.turn || 'left'}:form==='wrap'?{type:'wrap',turn:turn || cur?.turn || 'left',core:core || cur?.core || 'lift'}:{};
+    const kind=form==='L'?{type:'L',turn:turn || cur?.turn || 'left'}:form==='wrap'?{type:'wrap',turn:turn || cur?.turn || 'left',core:core || cur?.core || 'lift'}:form==='top'?{type:'top'}:{};
     const dims=size({width:w,...kind},c.rise);
     if(!dims) return {any:null,ok:null};
     // An L stair arrives only with the right turn at a place: the turn given (or its own) is kept where it works, else the other.
@@ -511,6 +551,8 @@ const ferroStairs = (() => {
       const turned=(raw.turn==='left' || raw.turn==='right') && spec.edge!=='ridge';
       if(raw.type==='L' && turned) Object.assign(spec,{type:'L',turn:raw.turn});
       if(raw.type==='wrap' && turned && spec.inside) Object.assign(spec,{type:'wrap',turn:raw.turn,core:coreOf(raw)});
+      // A top landing stands along an edge outside: a square or inside stair loses the type and stays a straight stair.
+      if(raw.type==='top' && sound({...spec,type:'top'})) spec.type='top';
       if(sound(spec)) out.push(spec);
     }
     return out;
@@ -523,7 +565,7 @@ const ferroStairs = (() => {
     if(s.missing) return 'Trapp til '+to+' · plassering avklares';
     const where=s.level==='loft' && s.inside?'inne i loftet under mønet':
       (s.inside?(s.level==='deck'?'inne i dekket ved ':'inne i etasjen ved '):'ved ')+wall(walls[s.edge]);
-    return 'Trapp til '+to+' · '+(s.type==='L'?'L-trapp (sving '+turnName(s)+')':s.type==='wrap'?(s.core==='open'?'U-trapp rundt åpent trapperom':'trapp rundt løfteplattform (sving '+turnName(s)+')'):'rett')+' · '+fmtW.format(s.width ?? WIDTH)+' m bred · '+risers(s.rise)+' trinn · '+(landed(s.rise) && !s.type?'med repos · ':'')+where+(s.invalid?' · får ikke plass der den står':'');
+    return 'Trapp til '+to+' · '+(s.type==='L'?'L-trapp (sving '+turnName(s)+')':s.type==='wrap'?(s.core==='open'?'U-trapp rundt åpent trapperom':'trapp rundt løfteplattform (sving '+turnName(s)+')'):s.type==='top'?'rett med topprepos':'rett')+' · '+fmtW.format(s.width ?? WIDTH)+' m bred · '+risers(s.rise)+' trinn · '+(landed(s.rise) && !s.type?'med repos · ':'')+where+(s.invalid?' · får ikke plass der den står':'');
   }
   return {WIDTH,MIN_WIDTH,MAX_WIDTH,MAX,RISE,GOING,risers,run,landed,landing,flights,size,form:formOf,LIFT_HEIGHT,EYE,LANDING_FROM,sides,walls,toward,square,from,place,candidates,tracks,shape,fits,sound,
     headPoint,find,riseOf,specOf,nearest,test,target,drag,step,ways,places,range,fresh,count,open,bare,clean,describe,widthOf,groups};
