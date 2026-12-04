@@ -38,7 +38,7 @@ const ferroRooms=(()=>{
   const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
   const area=r=>r.w*r.d;
   // Realistic Ferro roof pitches in degrees: what a roof gets when the customer gives none, and the range they may type.
-  const PITCH={gable:10,mono:6,min:6,max:15};
+  const PITCH={gable:10,mono:6,min:1,max:30};
   const validPitch=v=>Number.isFinite(v) && v>=PITCH.min && v<=PITCH.max;
   const tanDeg=d=>Math.tan(d*Math.PI/180);
   // Rise from eaves to ridge (gable) or to the high eaves (mono). A typed pitch wins, then a rise saved by an older link, then the default pitch.
