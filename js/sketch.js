@@ -2583,7 +2583,8 @@ ferroSketchLink.whenReady(linked => {
   // when the visitor picked another layout than the one applied last.
   let presetApplied='none';
   const presetBox=start.querySelector('[data-presets]');
-  const presetMeasures=()=>({length:start.elements.length.valueAsNumber,width:start.elements.width.valueAsNumber,height:start.elements.height.valueAsNumber,roof:start.elements.roof.value,openings:state.openings});
+  // elements.length is the number of controls, so the measures are read by name.
+  const presetMeasures=()=>({length:start.elements.namedItem('length').valueAsNumber,width:start.elements.namedItem('width').valueAsNumber,height:start.elements.namedItem('height').valueAsNumber,roof:start.elements.roof.value,openings:state.openings});
   const presetChoice=()=>start.querySelector('input[name=preset]:checked')?.value || 'none';
   function refreshPresets() {
     if(!presetBox || typeof ferroPresets==='undefined') return;
