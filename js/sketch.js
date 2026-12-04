@@ -2579,7 +2579,42 @@ ferroSketchLink.whenReady(linked => {
   const start=find('.sketch-start'), bench=find('.sketch-workbench'), review=find('[data-review]'), steps=find('.sketch-steps');
   const saved=linked || stored();
   state.purpose=[...start.elements.purpose.options].some(o=>o.value===saved?.purpose)?saved.purpose:'Lager';
+  // «Planløsning»: ready-made rooms and stairs for the measures entered (js/sketch-presets.js). They replace the rooms only
+  // when the visitor picked another layout than the one applied last.
+  let presetApplied='none';
+  const presetBox=start.querySelector('[data-presets]');
+  const presetMeasures=()=>({length:start.elements.length.valueAsNumber,width:start.elements.width.valueAsNumber,height:start.elements.height.valueAsNumber,roof:start.elements.roof.value,openings:state.openings});
+  const presetChoice=()=>start.querySelector('input[name=preset]:checked')?.value || 'none';
+  function refreshPresets() {
+    if(!presetBox || typeof ferroPresets==='undefined') return;
+    const m=presetMeasures();
+    for(const input of presetBox.querySelectorAll('input[name=preset]')) {
+      const why=ferroPresets.why(input.value,m);
+      input.disabled=!!why;input.parentElement.title=why;input.parentElement.classList.toggle('is-disabled',!!why);
+    }
+    if(start.querySelector('input[name=preset]:checked')?.disabled) start.querySelector('input[name=preset][value=none]').checked=true;
+  }
+  if(presetBox && typeof ferroPresets!=='undefined') {
+    for(const p of ferroPresets.list) {
+      const label=document.createElement('label'), input=document.createElement('input'), name=document.createElement('b'), text=document.createElement('small');
+      label.className='preset-card';input.type='radio';input.name='preset';input.value=p.id;input.checked=p.id==='none';
+      name.textContent=p.name;text.textContent=p.text;label.append(input,name,text);presetBox.append(label);
+    }
+    start.addEventListener('input',refreshPresets);
+  } else if(presetBox) presetBox.closest('fieldset').hidden=true;
+  function applyPreset() {
+    const id=presetChoice();
+    if(typeof ferroPresets==='undefined' || id===presetApplied) return;
+    if(id==='none') {presetApplied=id;return;}
+    const built=ferroPresets.build(id,{length:state.length,width:state.width,height:state.height,roof:state.roof,openings:state.openings});
+    if(!built) return;
+    if(state.rooms.length && !confirm('Erstatte rommene du har tegnet med planløsningen?')) return;
+    state.rooms=built.rooms;
+    if(Number.isFinite(built.floor2)) state.floor2=built.floor2; else delete state.floor2;
+    presetApplied=id;
+  }
   function fillStart() {
+    refreshPresets();
     start.elements.purpose.value=state.purpose;
     start.elements.roof.value=state.roof;
     start.elements.addition.checked=state.addition===true;
@@ -2595,6 +2630,7 @@ ferroSketchLink.whenReady(linked => {
     state.purpose=start.elements.purpose.value;
     state.addition=start.elements.addition.checked;
     if(start.elements.roof.value!==state.roof) state.roof=start.elements.roof.value;
+    applyPreset();
     fitOpenings(before);stash();settle();fitRooms();clearCovered();update();
   }
   function showStep(n,focus=true) {
