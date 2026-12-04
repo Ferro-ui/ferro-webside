@@ -900,16 +900,28 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
     // Climbing towards the camera: the lower steps are further away and are painted first; the risers face away then.
     const up=alongX?[rising?1:-1,0]:[0,rising?1:-1], toward=up[0]*Math.sin(angle)+up[1]*Math.cos(angle)>0;
     const d0=at(0,0,0), d1=at(0,across,0), nearU=d1[1]>d0[1]?across:0, farU=across-nearU;
-    const stringer=u=>quad([at(0,u,h(0)),at(run,u,h(s.rise)),at(run,u,h(s.rise-.3)),at(.4,u,h(0))],ink?'#e6eaee':'#7f97a9',.8);
+    // A steel stair that reads against the light floors: a faint footprint on the floor, mid-blue treads in two shades,
+    // dark risers, a solid stringer plate on each side and a handrail 0,9 m above the nosings on both sides.
+    const tread=ink?['#fff','#f1f4f7']:['#9db3c4','#b4c6d3'], riser=ink?'#dfe4e8':'#56718a', plate=ink?'#e6eaee':'#3f5b72';
+    const foot=quad([at(0,0,h(0)),at(run,0,h(0)),at(run,across,h(0)),at(0,across,h(0))],ink?'none':'#5d7f92',0);
+    if(!ink) foot.setAttribute('fill-opacity',.16);
+    const stringer=u=>quad([at(0,u,h(0)),at(run,u,h(s.rise)),at(run,u,h(s.rise-.3)),at(.4,u,h(0))],plate,.8);
+    const RAIL=.9, rail=u=>{
+      const a=at(0,u,h(RAIL)), b=at(run,u,h(s.rise+RAIL));
+      const n=line(a,b,ink?'#36586a':'#1f3a52',ink?1.1:1.8);n.setAttribute('pointer-events','none');n.dataset.handrail='';
+      for(const t of [0,run/2,run]) {const k=line(at(t,u,h(s.rise*t/run)),at(t,u,h(s.rise*t/run+RAIL)),ink?'#5d7f92':'#36586a',ink?.7:1);k.setAttribute('pointer-events','none');}
+    };
+    rail(farU);
     stringer(farU);
     const order=[...Array(steps).keys()];
     if(!toward) order.reverse();
     for(const j of order) {
       const t0=run*j/steps, t1=run*(j+1)/steps, h0=h(s.rise*j/steps), h1=h(s.rise*(j+1)/steps);
-      if(!toward) quad([at(t0,0,h0),at(t0,across,h0),at(t0,across,h1),at(t0,0,h1)],'#8ea5af');
-      quad([at(t0,0,h1),at(t1,0,h1),at(t1,across,h1),at(t0,across,h1)],fill);
+      if(!toward) quad([at(t0,0,h0),at(t0,across,h0),at(t0,across,h1),at(t0,0,h1)],riser);
+      quad([at(t0,0,h1),at(t1,0,h1),at(t1,across,h1),at(t0,across,h1)],tread[j%2]);
     }
     stringer(nearU);
+    rail(nearU);
     if(marks) stairMarks(s,base);
   }
   // beyond: the tag goes 22 units past this point (a wing or terrace in front of the wall), the leader still starts at origin.
