@@ -320,7 +320,29 @@ const ferroSheets=(()=>{
     rows.push(...useRows());
     return rows;
   }
-  return {SCALES,scaleFor,flow,wrap,spread,figures,stack,jointStep,skyline,chains,planAxes,bubbleRows,bubbleLayout,axisTier,groupOpenings,mergeNotes,sheetNotes,history,number,list,partsOf,levels,table};
+  // Section A–A on the plan (for the section sheet): cut across the building through the middle of a bay near the middle
+  // of its length (cuts: the frame axes, metres along x), at the first place clear(x) allows; marked outside both long
+  // walls of the parts it crosses (shown: their rectangles). Null when it crosses nothing.
+  function section(cuts,shown,clear=()=>true) {
+    const list=shown.filter(Boolean);
+    if(!list.length) return null;
+    const lo=Math.min(...list.map(r=>r.x0)), hi=Math.max(...list.map(r=>r.x1)), mid=(lo+hi)/2;
+    const bays=(cuts || []).slice(1).map((c,i)=>(c+cuts[i])/2).filter(v=>v>lo && v<hi);
+    const tries=[...bays,mid,lo+(hi-lo)*.3,lo+(hi-lo)*.7].sort((a,b)=>Math.abs(a-mid)-Math.abs(b-mid));
+    const at=tries.find(clear) ?? (bays.length?tries.find(v=>bays.includes(v)):mid);
+    const across=list.filter(r=>r.x0<=at+1e-6 && r.x1>=at-1e-6);
+    if(!across.length || !Number.isFinite(at)) return null;
+    const y0=Math.min(...across.map(r=>r.y0)), y1=Math.max(...across.map(r=>r.y1));
+    return {at,marks:[{side:'top',y:y0,dir:-1,letter:'A'},{side:'bottom',y:y1,dir:1,letter:'A'}]};
+  }
+  // Where the north arrow goes: the first corner of the field (top right, top left, bottom right, bottom left) where a
+  // circle of radius r with its «N» above stays clear of what the drawing takes; else top right.
+  function northSpot(field,taken,r) {
+    const spots=[[field.x1-r-2,field.y0+r+6],[field.x0+r+2,field.y0+r+6],[field.x1-r-2,field.y1-r-2],[field.x0+r+2,field.y1-r-2]];
+    const clear=([cx,cy])=>cx+r<taken.x0 || cx-r>taken.x1 || cy+r<taken.y0 || cy-r-5>taken.y1;
+    return spots.find(clear) || spots[0];
+  }
+  return {SCALES,scaleFor,flow,wrap,spread,figures,stack,jointStep,skyline,chains,planAxes,bubbleRows,bubbleLayout,axisTier,section,northSpot,groupOpenings,mergeNotes,sheetNotes,history,number,list,partsOf,levels,table};
 })();
 
 // A drawing made by js/sketch-drawing.js as a flat list of shapes and texts, in drawing units (the 720 × 440 sheet).
@@ -372,7 +394,7 @@ function ferroInkShapes(svg) {
     const fillAlpha=o*num(attr(n,'fill-opacity') ?? 1,1), strokeAlpha=o*num(attr(n,'stroke-opacity') ?? 1,1);
     const stroke=colour(attr(n,'stroke'),strokeAlpha), width=num(attr(n,'stroke-width') ?? 1,1);
     const dash=String(attr(n,'stroke-dasharray') || '').split(/[\s,]+/).map(Number).filter(v=>v>0);
-    const base={stroke:width>0?stroke:null,width,dash,cap:attr(n,'stroke-linecap') || ''};
+    const base={stroke:width>0?stroke:null,width,dash,cap:attr(n,'stroke-linecap') || '',...(attr(n,'data-pen')?{pen:attr(n,'data-pen')}:{})};
     if(tag==='text') {
       const value=String(n.textContent || '').trim();
       if(!value) return;
@@ -453,6 +475,9 @@ async function ferroSketchPdf(model,angle,brief,files,brand,review={rows:[],hint
   // Drawings ------------------------------------------------------------------------------------------------
   // Text and line weights on paper do not follow the drawing's scale: drawing units give points by fixed factors.
   const FONT=.7, LINE=.55, DASH=.8;
+  // Pens of the ISO 0,5 group, mm on paper, for lines the drawing names by role (data-pen): a cut wall, a visible edge,
+  // a hidden edge, thin lines (door swings, windows, hatching) and axes.
+  const PEN={frame:.7,cut:.5,visible:.35,hidden:.25,thin:.18,axis:.18};
   // A drawing for a sheet: bare, so it carries no dimensions, levels or names of its own. map: the drawing's own
   // placement (scale in units per metre, left and top, and global(x, y, z) from metres to units).
   function render(descriptor,view) {
@@ -539,7 +564,8 @@ async function ferroSketchPdf(model,angle,brief,files,brand,review={rows:[],hint
       if(it.fill) set('fill',it.fill,()=>lib.setFillingRgbColor(...it.fill));
       if(it.stroke) {
         set('stroke',it.stroke,()=>lib.setStrokingRgbColor(...it.stroke));
-        set('width',r(Math.max(.2,it.width*LINE)),()=>lib.setLineWidth(r(Math.max(.2,it.width*LINE))));
+        const weight=r(PEN[it.pen]?PEN[it.pen]*mm:Math.max(.2,it.width*LINE));
+        set('width',weight,()=>lib.setLineWidth(weight));
         set('dash',it.dash,()=>lib.setDashPattern(it.dash.map(v=>r(v*DASH)),0));
         set('cap',it.cap,()=>lib.setLineCap({round:1,square:2}[it.cap] || 0));
       }
@@ -568,10 +594,12 @@ async function ferroSketchPdf(model,angle,brief,files,brand,review={rows:[],hint
     glass:['Glassfelt',(x,y,p)=>p.box(x,y-1.6,11,3.2,rgb(.84,.92,.97),ink,.4)],
     door:['Dør',(x,y,p)=>p.box(x+3,y-2.6,5,5.2,rgb(.15,.24,.36))],
     gate:['Port',(x,y,p)=>{p.box(x,y-2.6,11,5.2,rgb(.89,.91,.92),ink,.4);for(let i=1;i<4;i++) p.line(x,y-2.6+i*1.3,x+11,y-2.6+i*1.3,.3);}],
-    pwindow:['Vindu',(x,y,p)=>{p.line(x,y,x+11,y,3.4,null,rgb(.84,.92,.97));p.line(x,y,x+11,y,.4);}],
-    pdoor:['Dør',(x,y,p)=>{p.line(x,y-1.4,x,y+1.4,.8);p.line(x+8,y-1.4,x+8,y+1.4,.8);p.line(x,y,x+3.4,y+2.6,.6);}],
-    pgate:['Port',(x,y,p)=>{p.line(x,y-1.4,x,y+1.4,.8);p.line(x+11,y-1.4,x+11,y+1.4,.8);p.line(x,y,x+11,y,.5,[2.5,1.5]);}],
-    axis:['Akse',(x,y,p)=>p.line(x,y,x+11,y,.2,[6,1.2,.6,1.2],AXIS)],
+    wall:['Yttervegg',(x,y,p)=>{p.box(x,y-.8,11,1.6,rgb(.894,.91,.925));p.line(x,y-.8,x+11,y-.8,PEN.cut*mm);p.line(x,y+.8,x+11,y+.8,PEN.visible*mm);}],
+    column:['Stålsøyle',(x,y,p)=>p.box(x+4.6,y-.9,1.8,1.8,ink)],
+    pwindow:['Vindu',(x,y,p)=>{for(const d of [-.8,0,.8]) p.line(x,y+d,x+11,y+d,PEN.thin*mm);for(const t of [x,x+11]) p.line(t,y-.8,t,y+.8,PEN.visible*mm);}],
+    pdoor:['Dør',(x,y,p)=>{p.line(x+2,y+2,x+2,y-2.6,PEN.visible*mm);const a=Array.from({length:9},(_,i)=>{const t=i/8*Math.PI/2;return [x+2+4.6*Math.sin(t),y+2-4.6*Math.cos(t)];});for(let i=1;i<a.length;i++) p.line(...a[i-1],...a[i],PEN.thin*mm);p.line(x,y+2,x+2,y+2,PEN.cut*mm);p.line(x+6.6,y+2,x+11,y+2,PEN.cut*mm);}],
+    pgate:['Port',(x,y,p)=>{p.line(x,y-1.4,x,y+1.4,PEN.visible*mm);p.line(x+11,y-1.4,x+11,y+1.4,PEN.visible*mm);p.line(x,y,x+11,y,PEN.thin*mm,[2.5,1.5]);}],
+    axis:['Akse',(x,y,p)=>p.line(x,y,x+11,y,PEN.axis*mm,[6,1.2,.6,1.2],AXIS)],
     dim:['Målelinje',(x,y,p)=>{p.line(x,y,x+11,y,DIM);for(const t of [x,x+11]) p.line(t-.9,y+.9,t+.9,y-.9,TICK);}],
     level:['Kotehøyde',(x,y,p)=>{p.line(x+2,y,x+11,y,DIM);p.tri(x+3.5,y);}],
   };
@@ -750,15 +778,17 @@ async function ferroSketchPdf(model,angle,brief,files,brand,review={rows:[],hint
     }
     const x0=field.x0+(fw-(w*s+m.l+m.r))/2+m.l, y0=field.y0+(fh-(h*s+m.t+m.b))/2+m.t;
     const X=xm=>x0+(xm-box.x0)*s, Y=ym=>y0+(ym-box.y0)*s;
-    const legend=[...drawing.legend,'dim',...(Object.keys(groups).length?['axis']:[])];
+    // Drawn again now that its scale on paper is known, so the columns keep at least 1 mm.
+    const drawn=render({view:'plan',level:sheet.level,inkPt:s*mm/sc},'plan');
+    const legend=[...drawn.legend,'dim',...(Object.keys(groups).length?['axis']:[])];
     const {page,p}=sheetPage(sheet,{scale:'1:'+n,legend});
-    let items=drawing.items;
+    let items=drawn.items;
     if(focus!==null) {
       // A plan of one part: the drawing cut a little outside its walls.
       const r=rects[focus], e=.6, u=x=>map.left+x*sc, v=y=>map.top+y*sc;
       items=[{type:'clip',pts:[[u(r.x0-e),v(r.y0-e)],[u(r.x1+e),v(r.y0-e)],[u(r.x1+e),v(r.y1+e)],[u(r.x0-e),v(r.y1+e)]],items}];
     }
-    paint(page,items,place(drawing,s,X(box.x0),Y(box.y0),box.x0,box.y0));
+    paint(page,items,place(drawn,s,X(box.x0),Y(box.y0),box.x0,box.y0));
     // Dimension chains, the axes with their bubbles and the names of the sides.
     const ends={};
     for(const side of ['top','bottom','left','right']) {
@@ -778,7 +808,7 @@ async function ferroSketchPdf(model,angle,brief,files,brand,review={rows:[],hint
         const sign=side==='top' || side==='left'?-1:1, pos=g.cuts.map(at), {r,rows}=ferroSheets.bubbleLayout(pos), pitch=2*r+.6;
         const centre=ends[side]+sign*(1+r), reach=i=>centre+sign*rows[i]*pitch;
         // The line breaks where the dimension chains run (their ticks mark the axes there), so no figure is crossed.
-        const run=(v,a,b)=>{if(sign*(b-a)>.3) horizontal?p.line(v,a,v,b,.18,[6,1.2,.6,1.2],AXIS):p.line(a,v,b,v,.18,[6,1.2,.6,1.2],AXIS);};
+        const run=(v,a,b)=>{if(sign*(b-a)>.3) horizontal?p.line(v,a,v,b,PEN.axis*mm,[6,1.2,.6,1.2],AXIS):p.line(a,v,b,v,PEN.axis*mm,[6,1.2,.6,1.2],AXIS);};
         const gap=c[side]?ends[side]-sign*.4:null;
         g.axes.forEach((a,i)=>{
           const far=(horizontal?Y(a.far):X(a.far))-sign*3, end=reach(i)-sign*r, v=pos[i];
@@ -820,7 +850,9 @@ async function ferroSketchPdf(model,angle,brief,files,brand,review={rows:[],hint
       }
       if(level!=='ground' || q.existing) return;
       // The hall's name and floor area, clear of the ridge line drawn along the middle of a saltak.
-      const hall=model.purpose || 'Lager', size=7.5, sub=num(ferroRooms.hall({...q,rooms:q.rooms || []},rooms))+' m²';
+      // With no rooms on the level the open hall is the whole floor inside the outer walls: its BRA (NS 3940, roughly).
+      const hallArea=num(ferroRooms.hall({...q,rooms:q.rooms || []},rooms))+' m²';
+      const hall=model.purpose || 'Lager', size=7.5, sub=rooms.length || own.length?hallArea:'BRA ca. '+hallArea;
       const bw=Math.max(wide(hall,size),wide(sub,6.5))+2, bh=tall(size)+tall(6.5)+2.4;
       if(fb.x1-fb.x0<bw+2 || fb.y1-fb.y0<bh+(several?9:2)) return;
       let cx=(fb.x0+fb.x1)/2, cy=(fb.y0+fb.y1)/2+(several?2.5:0);
@@ -834,6 +866,34 @@ async function ferroSketchPdf(model,angle,brief,files,brand,review={rows:[],hint
       p.centred(cx,cy+bh/2-1.2-tall(6.5)/2,sub,6.5,regular,muted,{mask:white});
     });
     if(focus!==null) keyPlan(p,{x0:FIELD.x1-KEY,y0:FIELD.y1-KEY*.8,x1:FIELD.x1,y1:FIELD.y1},focus);
+    // What the drawing takes on paper, with its dimensions and axes round it.
+    const taken={x0:x0-m.l,y0:y0-m.t,x1:X(box.x1)+m.r,y1:Y(box.y1)+m.b};
+    northArrow(page,p,field,taken);
+    if(level==='ground') {
+      // The names of the long sides sit in the middle of them: the section is cut through a bay clear of them.
+      const nameSpan=['top','bottom'].map(side=>{const w=wide(SIDE_NAME[side].toUpperCase(),LABEL,bold);return [(X(box.x0)+X(box.x1))/2-w/2-1,(X(box.x0)+X(box.x1))/2+w/2+1];});
+      const cut=ferroSheets.section(axes.numbers?.cuts || [],shown,v=>nameSpan.every(([a,b])=>X(v)+9<a || X(v)-3>b));
+      // Each mark stands outside everything on its side: the wall, and the dimension chains and bubbles where there are any.
+      if(cut) sectionMarks(page,p,X(cut.at),cut.marks.map(q=>({...q,y:q.dir<0?Math.min(Y(q.y)-.15*s-1,ends[q.side]):Math.max(Y(q.y)+.15*s+1,ends[q.side])})));
+    }
+  }
+  // A north arrow in a free corner of the drawing field, pointing up the sheet.
+  function northArrow(page,p,field,taken) {
+    const r=4.5, [cx,cy]=ferroSheets.northSpot(field,taken,r);
+    p.circle(cx,cy,r,white,ink,PEN.thin*mm);
+    page.drawSvgPath('M 0 -3.6 L 1.5 2.6 L 0 1.4 L -1.5 2.6 Z',{x:toX(cx),y:toY(cy),scale:mm,color:ink});
+    p.centred(cx,cy-r-2.2,'N',8,bold);
+  }
+  // Section A–A across the building through a bay near the middle of its length: a short heavy stroke outside each long
+  // wall, an arrow along the direction the section looks (towards Bakre gavl) and the letter.
+  function sectionMarks(page,p,x,marks) {
+    for(const {y,dir,letter} of marks) {
+      const a=y+dir*.5, b=y+dir*6;
+      p.line(x,a,x,b,PEN.frame*mm*1.6);
+      p.line(x,b,x+5,b,PEN.visible*mm);
+      page.drawSvgPath('M 0 0 L -2 -.8 L -2 .8 Z',{x:toX(x+5.6),y:toY(b),scale:mm,color:ink});
+      p.centred(x-2.6,b,letter,9,bold);
+    }
   }
   // A room's name and size in the middle of it: across the room when it fits, turned along a tall narrow room, smaller,
   // or on two lines; left out when nothing fits (the table lists every room).
