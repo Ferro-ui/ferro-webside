@@ -102,6 +102,24 @@ test('a stair with a top landing is drawn in plan and 3D at any angle: its fligh
   }
 })
 
+test('a U stair is drawn in plan and 3D at any angle, both turns: two flights and the half landing, no NaN', () => {
+  const deck = (stairs) => ({level: 'deck', rooms: [{id: 4, level: 'deck', x: 10, y: 0, w: 8, d: 5, name: '', use: 'Lager', height: 3, stairs}]})
+  const count = (view, angle, stairs) => {
+    const svg = new Node('svg')
+    svg.replaceChildren = (...nodes) => { svg.children = nodes }
+    ctx.draw(svg, {...model(deck(stairs)), elevationWall: 'sideA', scene: true, section: 'all', layer: 'open'}, view, angle)
+    const all = svg.all
+    for (const n of all) for (const v of Object.values(n.attrs)) assert.ok(!/NaN|undefined/.test(v), 'no NaN in ' + n.tag)
+    return all.filter(n => n.dataset && n.dataset.stair !== undefined).length
+  }
+  for (const turn of ['left', 'right']) for (const [view, angle] of [['plan', 0], ['volume', -.64], ['volume', 2.5], ['volume', 1]]) {
+    const u = count(view, angle, [{edge: 'y1', inside: false, up: 'y-', offset: 2, width: 1, type: 'U', turn}])
+    const straight = count(view, angle, [{edge: 'y1', inside: false, up: 'y-', offset: 2, width: 1}])
+    assert.ok(u > (view === 'plan' ? 2 : 10), view + ' ' + turn + ': drawn, ' + u)
+    if (view === 'plan') assert.notEqual(u, straight, turn + ': drawn as a U stair, not as a straight one')
+  }
+})
+
 test('a stair round a lift is drawn in plan and 3D at any angle, both turns and both cores: flights, landings, the eye, no NaN', () => {
   const deck = (stairs) => ({level: 'deck', rooms: [{id: 4, level: 'deck', x: 8, y: 0, w: 10, d: 9, name: '', use: 'Lager', height: 3.3, stairs}]})
   for (const turn of ['left', 'right']) for (const core of ['lift', 'open']) {

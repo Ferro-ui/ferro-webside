@@ -825,7 +825,7 @@ ferroSketchLink.whenReady(linked => {
     const s=selectedStair(), r=state.rooms.find(q=>q.id===sel?.room);if(!s || !r || type===(s.type || 'straight')) return;
     const from=s.missing?[r.x+r.w/2,r.y+r.d/2]:[s.x+s.w/2,s.y+s.d/2];
     const found=ferroStairs.nearest(state,sel.room,sel.index,from,{type,turn:s.turn,core:s.core,only:type==='wrap'?{inside:true}:null});
-    if(!found.ok) {addFlag(type==='wrap'?'Det er ikke plass til en trapp rundt heis her.':type==='top'?'Det er ikke plass til en trapp med topprepos her.':type==='L'?'Det er ikke plass til en L-trapp her.':'Det er ikke plass til en rett trapp her.');render();return;}
+    if(!found.ok) {addFlag(type==='wrap'?'Det er ikke plass til en trapp rundt heis her.':type==='top'?'Det er ikke plass til en trapp med topprepos her.':type==='U'?'Det er ikke plass til en U-trapp her.':type==='L'?'Det er ikke plass til en L-trapp her.':'Det er ikke plass til en rett trapp her.');render();return;}
     setStair(found.ok.spec);update();sayStair(selectedStair());
   }
   function stairTurn(turn) {
@@ -1525,13 +1525,13 @@ ferroSketchLink.whenReady(linked => {
     }
     list.sort((a,b)=>(a.value==='inside' || a.value==='ridge'?1:0)-(b.value==='inside' || b.value==='ridge'?1:0));
     buttons(find('[data-stair-edges]'),list);
-    const isL=s.type==='L', isWrap=s.type==='wrap', isTop=s.type==='top', bent=isL || isWrap;
+    const isL=s.type==='L', isWrap=s.type==='wrap', isTop=s.type==='top', isU=s.type==='U', bent=isL || isWrap || isU;
     // Round a lift needs a platform with an opening in its floor (not a loft) and a rise that gives the three flights treads.
     const wrapOff=r.level==='loft' || !ferroStairs.size({type:'wrap',turn:'left',width:s.width},s.rise);
     // An L stair needs a tread on each flight: not at a rise of about 0,5 m or less.
-    const lOff=!ferroStairs.size({type:'L',turn:'left',width:s.width},s.rise);
+    const lOff=!ferroStairs.size({type:'L',turn:'left',width:s.width},s.rise), uOff=!ferroStairs.size({type:'U',turn:'left',width:s.width},s.rise);
     // A top landing stands outside the platform along an edge: not on a loft.
-    buttons(find('[data-stair-types]'),[{label:'Rett',value:'straight',on:!bent && !isTop},{label:'Med topprepos',value:'top',on:isTop,off:r.level==='loft'},{label:'L-trapp',value:'L',on:isL,off:lOff},{label:'Rundt heis',value:'wrap',on:isWrap,off:wrapOff}]);
+    buttons(find('[data-stair-types]'),[{label:'Rett',value:'straight',on:!bent && !isTop},{label:'Med topprepos',value:'top',on:isTop,off:r.level==='loft'},{label:'L-trapp',value:'L',on:isL,off:lOff},{label:'U-trapp',value:'U',on:isU,off:r.level==='loft' || uOff},{label:'Rundt heis',value:'wrap',on:isWrap,off:wrapOff}]);
     find('[data-stair-turn]').hidden=!bent;
     buttons(find('[data-stair-turns]'),[{label:'Venstre',value:'left',on:bent && s.turn==='left'},{label:'Høyre',value:'right',on:bent && s.turn==='right'}]);
     find('[data-stair-core]').hidden=!isWrap;
@@ -1558,7 +1558,7 @@ ferroSketchLink.whenReady(linked => {
     const steps=ferroStairs.risers(s.rise), size=fmt.format(Math.round(s.rise/steps*1000)/10)+' cm';
     text(find('[data-stair-note]'),s.missing?'Det er ikke plass til trappen ved kanten. Plasseringen avklares i tilbudsfasen.':
       s.invalid?'Trappen får ikke plass der den står. Flytt den, eller velg Plasser automatisk.':
-      steps+' trinn på '+size+' · '+(isWrap?(s.core==='open'?'U-trapp rundt åpent trapperom':'Trapp rundt heis')+' · '+fmt.format(s.w)+' × '+fmt.format(s.d)+' m · to hjørnepodester':isTop?'Rett trapp med repos øverst · '+fmt.format(Math.max(s.w,s.d))+' m lang':isL?'L-trapp '+fmt.format(s.w)+' × '+fmt.format(s.d)+' m · hjørnepodest':fmt.format(Math.max(s.w,s.d))+' m lang'+(ferroStairs.landed(s.rise)?' · med repos':''))+'.'+(s.auto?' Plassert automatisk.':''));
+      steps+' trinn på '+size+' · '+(isWrap?(s.core==='open'?'Trapp rundt åpent trapperom':'Trapp rundt heis')+' · '+fmt.format(s.w)+' × '+fmt.format(s.d)+' m · to hjørnepodester':isTop?'Rett trapp med repos øverst · '+fmt.format(Math.max(s.w,s.d))+' m lang':isU?'U-trapp '+fmt.format(s.w)+' × '+fmt.format(s.d)+' m · mellomrepos':isL?'L-trapp '+fmt.format(s.w)+' × '+fmt.format(s.d)+' m · hjørnepodest':fmt.format(Math.max(s.w,s.d))+' m lang'+(ferroStairs.landed(s.rise)?' · med repos':''))+'.'+(s.auto?' Plassert automatisk.':''));
     find('[data-stair-auto]').disabled=!!s.auto;
     const deckLine=find('[data-stair-deck]');deckLine.hidden=r.level!=='deck';
     if(!deckLine.hidden) text(find('[data-stair-deck-value]'),ferroRooms.floorHeight(state,'deck',r).toFixed(1).replace('.',','));
