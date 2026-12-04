@@ -229,14 +229,16 @@ const ferroSheets=(()=>{
   const number=(kind,i)=>'F-'+SERIES[kind]+'.'+String(i).padStart(2,'0');
   // The sheets of a sketch in reading order, each {kind, title, no, sheet, of, …}.
   // levels: [{level, title, focus?}] for the plans (focus: the one part a level concerns, drawn enlarged with a key plan);
-  // facades: groups of [{wall, title}] that share a sheet; open: false when there are no rooms to show inside.
-  function list({summaryPages=1,levels=[{level:'ground',title:'1. etasje'}],facades=[],perspective=true,open=true,textPages=1}={}) {
+  // facades: groups of [{wall, title}] that share a sheet; open: false when there are no rooms to show inside;
+  // section: true for section A–A (the cross-section the ground plan marks), between the plans and the facades.
+  function list({summaryPages=1,levels=[{level:'ground',title:'1. etasje'}],section=false,facades=[],perspective=true,open=true,textPages=1}={}) {
     const out=[], add=(kind,title,extra={})=>{
       const i=out.filter(s=>s.kind===kind).length+1;
       out.push({kind,title,no:number(kind,i),...extra});
     };
     for(let i=0;i<summaryPages;i++) add('summary',i?'Oppsummering, fortsetter':'Oppsummering',{page:i});
     for(const l of levels) add('plan','Plan · '+l.title+(l.focusTitle?' · '+l.focusTitle:''),{level:l.level,...(Number.isInteger(l.focus)?{focus:l.focus}:{})});
+    if(section) add('section','Snitt A–A');
     for(const group of facades) add('facade',group.length>1?'Fasader · '+group.map(f=>f.title).join(' og '):'Fasade · '+group[0].title,{walls:group.map(f=>f.wall)});
     if(perspective) add('perspective','Perspektiv');
     if(open) add('open','Åpen modell');
@@ -477,7 +479,7 @@ async function ferroSketchPdf(model,angle,brief,files,brand,review={rows:[],hint
   const FONT=.7, LINE=.55, DASH=.8;
   // Pens of the ISO 0,5 group, mm on paper, for lines the drawing names by role (data-pen): a cut wall, a visible edge,
   // a hidden edge, thin lines (door swings, windows, hatching) and axes.
-  const PEN={frame:.7,cut:.5,visible:.35,hidden:.25,thin:.18,axis:.18};
+  const PEN={frame:.7,cut:.5,visible:.35,hidden:.25,thin:.18,axis:.18}, HATCH=.13;
   // A drawing for a sheet: bare, so it carries no dimensions, levels or names of its own. map: the drawing's own
   // placement (scale in units per metre, left and top, and global(x, y, z) from metres to units).
   function render(descriptor,view) {
@@ -602,15 +604,27 @@ async function ferroSketchPdf(model,angle,brief,files,brand,review={rows:[],hint
     axis:['Akse',(x,y,p)=>p.line(x,y,x+11,y,PEN.axis*mm,[6,1.2,.6,1.2],AXIS)],
     dim:['Målelinje',(x,y,p)=>{p.line(x,y,x+11,y,DIM);for(const t of [x,x+11]) p.line(t-.9,y+.9,t+.9,y-.9,TICK);}],
     level:['Kotehøyde',(x,y,p)=>{p.line(x+2,y,x+11,y,DIM);p.tri(x+3.5,y);}],
+    concrete:['Betong',(x,y,p)=>{p.box(x,y-2.2,11,4.4,white,ink,PEN.cut*mm);diagonals(p,x,y-2.2,11,4.4,1.4);}],
+    insulation:['Isolasjon / sandwich',(x,y,p)=>{p.box(x,y-1.6,11,3.2,white,ink,PEN.cut*mm);for(let i=0;i<7;i++) p.line(x+i*1.6,y+(i%2?1.4:-1.4),x+(i+1)*1.6>x+11?x+11:x+(i+1)*1.6,y+(i%2?-1.4:1.4),HATCH*mm,null,thin);},'Isolasjon'],
+    terrain:['Terreng',(x,y,p)=>{p.line(x,y,x+11,y,PEN.visible*mm);for(let i=0;i<6;i++) p.line(x+1+i*1.8,y,x+i*1.8,y+1,HATCH*mm,null,thin);}],
+    steel:['Stål (sett)',(x,y,p)=>{p.line(x,y-.7,x+11,y-.7,PEN.visible*mm);p.line(x,y+.7,x+11,y+.7,PEN.visible*mm);p.line(x+2,y+.7,x+5,y-.7,PEN.visible*mm);p.line(x+5,y-.7,x+8,y+.7,PEN.visible*mm);}],
   };
   const NOTES={
     summary:['Arealer er beregnet fra skissen.','Merknadene viser hva som må','avklares i tilbudsfasen.','Mål kontrolleres på stedet.'],
     plan:['Mål i meter. Arealer i m².','Rom og akser er veiledende;','endelig aksesystem fastsettes','i prosjektering.','Mål kontrolleres på stedet.'],
     facade:['Mål i meter. Koter i meter.','OK ferdig gulv = ±0,000.','Åpninger er vist omtrentlig.','Mål kontrolleres på stedet.'],
+    section:['Mål i meter. Koter i meter.','OK ferdig gulv = ±0,000.','Stålramme vist som prinsipp;','dimensjoner fastsettes ved','prosjektering.'],
     perspective:['Mål i meter. Koter i meter.','OK ferdig gulv = ±0,000.','Grunnlag: kundens byggskisse.','Mål kontrolleres på stedet.'],
     open:['Veggene mot betrakteren er','tatt bort, slik at rom og','dekker synes.','Mål kontrolleres på stedet.'],
     text:['Teksten er hentet fra skissen','og kommentaren i steg 3.','Åpningenes plass: se fasadene.','Mål kontrolleres på stedet.'],
   };
+  // 45° hatch lines inside a box (mm), gap apart along its width.
+  function diagonals(p,x,y0,w,h,gap) {
+    for(let c=-h+gap/2;c<w;c+=gap) {
+      const t0=Math.max(0,-c), t1=Math.min(h,w-c);
+      if(t1-t0>.05) p.line(x+c+t0,y0+h-t0,x+c+t1,y0+h-t1,HATCH*mm,null,thin);
+    }
+  }
   // Drawing helpers in mm on one page.
   function pen(page) {
     const text=(x,y,value,size=9,font=regular,color=ink)=>page.drawText(safe(font,value),{x:toX(x),y:toY(y),size,font,color});
@@ -749,6 +763,8 @@ async function ferroSketchPdf(model,angle,brief,files,brand,review={rows:[],hint
   // The axes follow the steel's structural lines (js/sketch-steel.js) when it is loaded, else the even frame grid.
   const grid=ferroBodies.grid(parts,rects,typeof ferroSteel!=='undefined'?{...ferroFrame,grid:ferroSteel.grid}:ferroFrame);
   const KEY=64;
+  // Where the ground plan cut section A–A (global metres along x), for the section sheet that follows the plans.
+  let sectionCut=null;
   function planSheet(sheet) {
     const focus=Number.isInteger(sheet.focus)?sheet.focus:null;
     const drawing=render({view:'plan',level:sheet.level},'plan');
@@ -874,6 +890,7 @@ async function ferroSketchPdf(model,angle,brief,files,brand,review={rows:[],hint
       const nameSpan=['top','bottom'].map(side=>{const w=wide(SIDE_NAME[side].toUpperCase(),LABEL,bold);return [(X(box.x0)+X(box.x1))/2-w/2-1,(X(box.x0)+X(box.x1))/2+w/2+1];});
       const cut=ferroSheets.section(axes.numbers?.cuts || [],shown,v=>nameSpan.every(([a,b])=>X(v)+9<a || X(v)-3>b));
       // Each mark stands outside everything on its side: the wall, and the dimension chains and bubbles where there are any.
+      if(cut) sectionCut=cut.at;
       if(cut) sectionMarks(page,p,X(cut.at),cut.marks.map(q=>({...q,y:q.dir<0?Math.min(Y(q.y)-.15*s-1,ends[q.side]):Math.max(Y(q.y)+.15*s+1,ends[q.side])})));
     }
   }
@@ -1040,6 +1057,141 @@ async function ferroSketchPdf(model,angle,brief,files,brand,review={rows:[],hint
     });
   }
 
+  // Section A–A --------------------------------------------------------------------------------------------------
+  // The cross-section of the main part (js/sketch-section.js) at the cut the ground plan marks, looking towards Bakre gavl:
+  // Langside A on the left. Cut concrete, walls and roof heavy and hatched, the steel of the frame seen beyond the cut.
+  const mainPart=parts[0];
+  const hasSection=typeof ferroSection!=='undefined' && mainPart && !mainPart.existing && mainPart.width>0 && mainPart.height>0;
+  // The cut in the main part's own metres: the plan's when it crosses the part along its length, else a bay near the middle.
+  function sectionX(q) {
+    const r=q.rect;
+    if(sectionCut!==null && r && !(q.turn % 2) && sectionCut>r.x0+1e-6 && sectionCut<r.x1-1e-6) return q.turn===2?r.x1-sectionCut:sectionCut-r.x0;
+    const frames=(typeof ferroSteel!=='undefined'?ferroSteel.grid(q):ferroFrame.grid(q)).frames;
+    return ferroSheets.section(frames,[{x0:0,y0:0,x1:q.length,y1:q.width}])?.at ?? q.length/2;
+  }
+  function sectionSheet(sheet) {
+    const q={...mainPart,rooms:mainPart.rooms || [],openings:mainPart.openings || [],parts:mainPart.parts || {}};
+    const W=q.width, H=q.height, rise=ferroOpenings.rise(q), at=sectionX(q);
+    const items=ferroSection.section(q,at), marks=ferroSection.levels(q);
+    const T=ferroSection.WALL+3, zlo=Math.min(...marks.map(m=>m.z),-ferroSection.SLAB), zhi=H+rise+ferroSection.ROOF*1.2;
+    // Seen from the cut towards Bakre gavl: u = width − y, so Langside A (y = width) is on the left.
+    const lo=-T, hi=W+T;
+    const gridQ=typeof ferroSteel!=='undefined'?ferroSteel.grid(q):ferroFrame.grid(q);
+    const letterCuts=gridQ.letters.map(l=>W-l.at).sort((a,b)=>a-b), cuts=letterCuts.length>1?letterCuts:[0,W];
+    const levelW=Math.max(...marks.map(m=>wide(m.caption,LABEL)))+10;
+    const margin={l:levelW+4,r:4,t:16,b:reachOf({inner:cuts.length>2,total:true})+axisReach({bubbles:true,stagger:true})+4};
+    const field={...FIELD,y0:FIELD.y0+6};
+    const fw=field.x1-field.x0, fh=field.y1-field.y0;
+    const n=ferroSheets.scaleFor([hi-lo,zhi-zlo],[fw,fh],margin), s=1000/n;
+    const x0=field.x0+(fw-((hi-lo)*s+margin.l+margin.r))/2+margin.l, y0=field.y0+(fh-((zhi-zlo)*s+margin.t+margin.b))/2+margin.t;
+    const U=u=>x0+(u-lo)*s, X=y=>U(W-y), Y=z=>y0+(zhi-z)*s;
+    const legend=['concrete','insulation','terrain','steel','dim','level','axis'];
+    const {page,p}=sheetPage(sheet,{scale:'1:'+n,legend});
+    p.text(field.x0,FIELD.y0+3,'Sett mot bakre gavl'+(several?' · snittet viser bare '+mainPart.name.toLowerCase():''),8,regular,muted);
+    paintSection(page,items,X,Y,s);
+    // Level marks on the left, their witness lines from the outer wall face.
+    levelColumn(p,marks.map(m=>({y:Y(m.z),caption:m.caption,from:X(W+ferroSection.WALL)})),U(lo)-2,-1);
+    // The chain under the section: the column lines across, then the whole width; the axes' bubbles under it.
+    const foot=Y(zlo);
+    const end=chainSide(p,'bottom',{cuts,inner:cuts.length>2,total:true},{at:U,edge:foot,from:()=>foot});
+    const letters=gridQ.letters.map(l=>({u:W-l.at,label:l.label})).sort((a,b)=>a.u-b.u);
+    const pos=letters.map(l=>U(l.u)), {r,rows}=ferroSheets.bubbleLayout(pos), pitch=2*r+.6;
+    letters.forEach((l,i)=>{
+      const cy=end+1+r+rows[i]*pitch;
+      p.line(pos[i],end-.6,pos[i],cy-r,PEN.axis*mm,[6,1.2,.6,1.2],AXIS);
+      p.circle(pos[i],cy,r,white,ink,.18);
+      p.centred(pos[i],cy,l.label,r<3?6:7.5,bold);
+    });
+    // The clear height under the roof steel near Langside A.
+    const clear=ferroSection.clearHeight(q);
+    if(clear>0) {
+      const ux=U(Math.min(1.6,W*.12)), a=Y(0), b=Y(clear);
+      p.line(ux,a,ux,b,DIM);
+      for(const t of [a,b]) p.line(ux-1,t+1,ux+1,t-1,TICK);
+      p.centred(ux+1.2+tall(DSIZE)/2,(a+b)/2,'Fri høyde ca. '+num(Math.round(clear*10)/10)+' m',DSIZE,regular,ink,{up:true});
+    }
+    // The roof pitch over each slope: the angle and a small triangle with its hypotenuse along the roof.
+    if(q.roof!=='flat' && rise>.01) {
+      const pitch='Takvinkel '+fmt.format(Math.round(ferroRooms.pitchOf(q)*10)/10)+'°';
+      const slopes=q.roof==='gable'?[[0,W/2],[W/2,W]]:[[0,W]];
+      for(const [ya,yb] of slopes) {
+        const ym=(ya+yb)/2, cx=X(ym), cy=Y(ferroSection.roofAt(q,ym)+ferroSection.ROOF)-5;
+        const k=(Y(ferroSection.roofAt(q,yb))-Y(ferroSection.roofAt(q,ya)))/(X(yb)-X(ya)), L=6;
+        // k: paper slope (mm down per mm right); the triangle's vertical leg stands at its high end.
+        const left=[cx-L,cy], right=[cx+L,cy];
+        const highRight=k<0, rise2=Math.abs(k)*2*L;
+        const apex=highRight?[right[0],cy-rise2]:[left[0],cy-rise2];
+        p.line(left[0],cy,right[0],cy,PEN.thin*mm);
+        p.line(apex[0],apex[1],apex[0],cy,PEN.thin*mm);
+        p.line(highRight?left[0]:right[0],cy,apex[0],apex[1],PEN.thin*mm);
+        p.centred(cx,cy-rise2-2.2,pitch,DSIZE);
+      }
+    }
+  }
+  // The primitives of a section on paper: X(y), Y(z) give mm. Cut parts are filled white and hatched, then outlined.
+  function paintSection(page,items,X,Y,s) {
+    const r=v=>Math.round(v*100)/100, PX=([y,z])=>[r(toX(X(y))),r(toY(Y(z)))];
+    const ops=[];
+    const trace=(pts,closed)=>{
+      const q=pts.map(PX);
+      ops.push(lib.moveTo(...q[0]));
+      for(const v of q.slice(1)) ops.push(lib.lineTo(...v));
+      if(closed) ops.push(lib.closePath());
+    };
+    const strokeOf=(pen,colour=[.11,.20,.32])=>[lib.setStrokingRgbColor(...colour),lib.setLineWidth(r(PEN[pen]*mm)),lib.setDashPattern(pen==='hidden'?[3*mm,1.5*mm]:[],0)];
+    const clipTo=(pts,draw)=>{ops.push(lib.pushGraphicsState());trace(pts,true);ops.push(lib.clip(),lib.endPath());draw();ops.push(lib.popGraphicsState());};
+    // Hatch lines in paper mm.
+    const seg=(a,b)=>{ops.push(lib.moveTo(r(toX(a[0])),r(toY(a[1]))),lib.lineTo(r(toX(b[0])),r(toY(b[1]))));};
+    const hatchLines=()=>ops.push(lib.setStrokingRgbColor(.42,.48,.56),lib.setLineWidth(r(HATCH*mm)),lib.setDashPattern([],0));
+    function hatch(it) {
+      const mmPts=it.points.map(([y,z])=>[X(y),Y(z)]);
+      const xs=mmPts.map(v=>v[0]), ys=mmPts.map(v=>v[1]);
+      const bx0=Math.min(...xs), bx1=Math.max(...xs), by0=Math.min(...ys), by1=Math.max(...ys);
+      if(it.hatch==='concrete') clipTo(it.points,()=>{
+        hatchLines();
+        const h=by1-by0;
+        for(let c=bx0-h;c<bx1;c+=1.3) seg([c,by1],[c+h,by0]);
+        ops.push(lib.stroke());
+      });
+      else if(it.hatch==='insulation' && it.axis) {
+        const t=it.thick*s;
+        if(t<.6) return;
+        const [a,b]=it.axis.map(([y,z])=>[X(y),Y(z)]), len=Math.hypot(b[0]-a[0],b[1]-a[1]);
+        if(len<.5) return;
+        const d=[(b[0]-a[0])/len,(b[1]-a[1])/len], nrm=[-d[1],d[0]], step=Math.max(.5,t*.55), amp=t*.42;
+        clipTo(it.points,()=>{
+          hatchLines();
+          let prev=null;
+          for(let k=0,l=-step;l<=len+step;k++,l+=step) {
+            const sgn=k%2?1:-1, pt=[a[0]+d[0]*l+nrm[0]*amp*sgn,a[1]+d[1]*l+nrm[1]*amp*sgn];
+            if(prev) seg(prev,pt);
+            prev=pt;
+          }
+          ops.push(lib.stroke());
+        });
+      }
+    }
+    ops.push(lib.pushGraphicsState(),lib.setLineJoin(1),lib.setLineCap(0));
+    const order=[...items.filter(it=>it.fill),...items.filter(it=>!it.fill && it.pen!=='cut'),...items.filter(it=>!it.fill && it.pen==='cut')];
+    for(const it of order) {
+      const closed=it.type==='poly';
+      if(it.fill) {ops.push(lib.setFillingRgbColor(1,1,1));trace(it.points,true);ops.push(lib.fill());}
+      if(it.hatch && it.hatch!=='earth') hatch(it);
+      ops.push(...strokeOf(it.pen));
+      trace(it.points,closed);
+      ops.push(lib.stroke());
+      if(it.hatch==='earth') {
+        // Short 45° tufts under the terrain line.
+        const [a,b]=it.points.map(([y,z])=>[X(y),Y(z)]), from=Math.min(a[0],b[0]), to=Math.max(a[0],b[0]);
+        hatchLines();
+        for(let x=from+.6;x<to-.6;x+=1.8) seg([x+.9,a[1]],[x,a[1]+.9]);
+        ops.push(lib.stroke());
+      }
+    }
+    ops.push(lib.popGraphicsState());
+    page.pushOperators(...ops);
+  }
+
   // 3D views ------------------------------------------------------------------------------------------------------
   // Drawn once to find its size on paper, then again so the panel joints are thinned to what reads at that size.
   function picture(descriptor,field) {
@@ -1157,7 +1309,7 @@ async function ferroSketchPdf(model,angle,brief,files,brand,review={rows:[],hint
     const next=textSlots[textSlots.indexOf(slot)+1];if(!next) break;slot[1]--;next[0]--;
   }
   const facadeSheets=facadeGroups.map(g=>g.walls);
-  const sheets=ferroSheets.list({summaryPages:1+Math.ceil(moreSlots.length/2),levels,facades:facadeSheets,open:hasRooms,textPages:Math.max(1,Math.ceil(textSlots.length/2))});
+  const sheets=ferroSheets.list({summaryPages:1+Math.ceil(moreSlots.length/2),levels,section:hasSection,facades:facadeSheets,open:hasRooms,textPages:Math.max(1,Math.ceil(textSlots.length/2))});
   const summaryField={x0:FIELD.x0,y0:FIELD.y0+2,x1:196,y1:140};
 
   for(const sheet of sheets) {
@@ -1205,6 +1357,7 @@ async function ferroSketchPdf(model,angle,brief,files,brand,review={rows:[],hint
         }
       });
     } else if(sheet.kind==='plan') planSheet(sheet);
+    else if(sheet.kind==='section') sectionSheet(sheet);
     else if(sheet.kind==='facade') facadeSheet(sheet,facadeGroups[sheets.filter(s=>s.kind==='facade').indexOf(sheet)]);
     else if(sheet.kind==='perspective') {
       const tableH=11.5+parts.filter(q=>q.rect).length*5;
