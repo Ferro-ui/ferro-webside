@@ -297,8 +297,7 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
       const band=face(pts,fill,'none');band.setAttribute('pointer-events','none');band.dataset.wall='inner';
     }
     for(const r of items) {
-      const d=ferroRooms.doorOf(levelModel,rooms,r);
-      if(!d) continue;
+      for(const d of ferroRooms.doorsOf(levelModel,rooms,r)) {
       const g=ferroRooms.doorLine(r,d), inward={x0:[1,0],x1:[-1,0],y0:[0,1],y1:[0,-1]}[d.side];
       const at=(t,k)=>g.axis==='x'?p(t+inward[0]*k,g.at+inward[1]*k):p(g.at+inward[0]*k,t+inward[1]*k);
       const hinge=at(g.start,0), shut=at(g.end,0), leaf=at(g.start,d.w), stroke=ink?'#20395d':'#36586a';
@@ -309,8 +308,9 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
       // Only the selected room's door, and only a strip along the wall, so the room itself is still dragged by its middle.
       if(interactive && chosenRoom===r) {
         const box=[at(g.start,-.25),at(g.end,-.25),at(g.end,.25),at(g.start,.25)];
-        const hit=element('polygon',{points:box.map(v=>v.join(',')).join(' '),fill:'transparent',class:'room-door','data-room-door':r.id,'aria-hidden':'true'});
+        const hit=element('polygon',{points:box.map(v=>v.join(',')).join(' '),fill:'transparent',class:'room-door','data-room-door':r.id,'data-door-index':d.index,'aria-hidden':'true'});
         hit.style.cursor='grab';
+      }
       }
     }
   }

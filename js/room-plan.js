@@ -312,6 +312,11 @@ const ferroRooms=(()=>{
       if(r.level==='loft') r.insulation=insulations.includes(raw.insulation)?raw.insulation:'Avklares';
       // A door the visitor placed. Without one (every older sketch) the room gets its door by itself (doorOf).
       if(raw.door && sideKeys.includes(raw.door.side) && Number.isFinite(raw.door.t)) r.door={side:raw.door.side,t:round(raw.door.t)};
+      // Extra doors (at most MAX_EXTRA_DOORS), placed the same way as the first.
+      if(Array.isArray(raw.doors)) {
+        const extra=raw.doors.filter(d=>d && sideKeys.includes(d.side) && Number.isFinite(d.t)).slice(0,MAX_EXTRA_DOORS).map(d=>({side:d.side,t:round(d.t)}));
+        if(extra.length) r.doors=extra;
+      }
       // Stairs the visitor placed or took away (js/sketch-stairs.js). Without a list (every older sketch) the platform
       // gets its stair by itself.
       if(r.level!=='ground' && Array.isArray(raw.stairs) && typeof ferroStairs!=='undefined') r.stairs=ferroStairs.clean(raw.stairs);
@@ -341,17 +346,17 @@ const ferroRooms=(()=>{
   // opposite one, 'y0' and 'y1' likewise), t metres from the wall's start (its lower x or y end). Never in an outer wall.
   // By itself the door goes in the wall with the longest stretch facing free floor, in the middle of that stretch; a room
   // with no such wall opens into a neighbouring room; a room whose every wall is an outer wall has no inner door.
-  const DOOR=.9, sideKeys=['x0','x1','y0','y1'];
+  const DOOR=.9, MAX_EXTRA_DOORS=4, sideKeys=['x0','x1','y0','y1'];
   const walled=r=>r.level==='ground' || storeys.includes(r.level);
   const sideLength=(r,side)=>side[0]==='x'?r.d:r.w;
   function onOuter(model,r,side) {
     return side==='x0'?r.x<=EPS:side==='x1'?r.x+r.w>=model.length-EPS:side==='y0'?r.y<=EPS:r.y+r.d>=model.width-EPS;
   }
   // Stretches of a room's wall (in its own t) that another room of the level lies against.
-  function neighbours(rooms,r,side) {
+  function neighbours(rooms,r,side,only=null) {
     const out=[], line=side==='x0'?r.x:side==='x1'?r.x+r.w:side==='y0'?r.y:r.y+r.d;
     for(const q of rooms) {
-      if(q.id===r.id || q.level!==r.level) continue;
+      if(q.id===r.id || q.level!==r.level || (only && !only(q))) continue;
       const touch=side[0]==='x'?Math.abs((side==='x0'?q.x+q.w:q.x)-line)<EPS:Math.abs((side==='y0'?q.y+q.d:q.y)-line)<EPS;
       if(!touch) continue;
       const [a,b]=side[0]==='x'?[Math.max(q.y,r.y)-r.y,Math.min(q.y+q.d,r.y+r.d)-r.y]:[Math.max(q.x,r.x)-r.x,Math.min(q.x+q.w,r.x+r.w)-r.x];
@@ -373,18 +378,28 @@ const ferroRooms=(()=>{
     const near=neighbours(rooms,r,side), free=minus(.1,len-.1,near).filter(([a,b])=>b-a>=w-EPS);
     return {len,w,free,near:near.map(([a,b])=>[Math.max(a,.1),Math.min(b,len-.1)]).filter(([a,b])=>b-a>=w-EPS)};
   }
-  function placeDoor(model,rooms,r) {
+  // Rank of a wall for the automatic door: 3 a wall against a Gang, Vindfang/Hall or Åpent areal, 2 a wall facing free
+  // floor, 1 a wall into another room. Within a rank the longest free stretch wins, as before.
+  const circulation=q=>q.use==='Gang' || q.use==='Vindfang/Hall' || q.use==='Åpent areal';
+  // taken: doors already standing in the room ({side,t,w}); their stretches are not used again.
+  function placeDoor(model,rooms,r,taken=[]) {
     let best=null;
     for(const side of sideKeys) {
       const at=doorPlaces(model,rooms,r,side);
       if(!at) continue;
-      const span=at.free.reduce((m,q)=>q[1]-q[0]>m[1]-m[0]?q:m,[0,0]), freeLen=span[1]-span[0];
-      const room=at.near[0], score=[freeLen>=at.w-EPS?1:0,freeLen,room?room[1]-room[0]:0,at.len];
+      const cuts=taken.filter(d=>d.side===side).map(d=>[d.t,d.t+d.w]).sort((a,b)=>a[0]-b[0]);
+      const keep=list=>list.flatMap(([a,b])=>minus(a,b,cuts)).filter(([a,b])=>b-a>=at.w-EPS);
+      const free=keep(at.free), near=keep(at.near);
+      const circ=keep(neighbours(rooms,r,side,circulation).map(([a,b])=>[Math.max(a,.1),Math.min(b,at.len-.1)]).filter(([a,b])=>b-a>=at.w-EPS));
+      const span=free.reduce((m,q)=>q[1]-q[0]>m[1]-m[0]?q:m,[0,0]), freeLen=span[1]-span[0];
+      const cspan=circ.reduce((m,q)=>q[1]-q[0]>m[1]-m[0]?q:m,[0,0]), circLen=cspan[1]-cspan[0];
+      const room=near[0], rank=circLen>=at.w-EPS?3:freeLen>=at.w-EPS?2:room?1:0;
+      if(!rank) continue;
+      const score=[rank,rank===3?circLen:0,freeLen,room?room[1]-room[0]:0,at.len];
       const better=!best || (()=>{for(let i=0;i<score.length;i++) {if(score[i]>best.score[i]+EPS) return true;if(score[i]<best.score[i]-EPS) return false;}return false;})();
       if(better) {
-        if(!score[0] && !room) continue;
-        const [a,b]=score[0]?span:room;
-        best={score,side,t:round(clamp(grid((a+b)/2-at.w/2),a,b-at.w)),w:at.w,into:score[0]?'free':'room'};
+        const [a,b]=rank===3?cspan:rank===2?span:room;
+        best={score,side,t:round(clamp(grid((a+b)/2-at.w/2),a,b-at.w)),w:at.w,into:rank===1?'room':'free'};
       }
     }
     return best && {side:best.side,t:best.t,w:best.w,into:best.into};
@@ -400,6 +415,28 @@ const ferroRooms=(()=>{
       }
     }
     return placeDoor(model,rooms,r);
+  }
+  // The extra door a room could get now: the best wall place not used yet, or null.
+  function addDoor(model,rooms,r) {
+    const d=placeDoor(model,rooms,r,doorsOf(model,rooms,r));
+    return d && {side:d.side,t:d.t};
+  }
+  const MAX_DOORS=MAX_EXTRA_DOORS+1;
+  // All placed doors of a room: the first (doorOf, may be automatic) and then each extra one (r.doors), clamped like a
+  // manual door. An extra door that would overlap another one is left out. Each carries index: 0 the first, k the k-th extra
+  // (its place in r.doors plus one).
+  function doorsOf(model,rooms,r) {
+    const first=doorOf(model,rooms,r);
+    if(!first) return [];
+    const out=[{...first,index:0}];
+    (r.doors || []).forEach((raw,i)=>{
+      const at=doorPlaces(model,rooms,r,raw.side);
+      if(!at) return;
+      const t=round(clamp(raw.t,.1,at.len-.1-at.w));
+      if(out.some(d=>d.side===raw.side && t<d.t+d.w-EPS && d.t<t+at.w-EPS)) return;
+      out.push({side:raw.side,t,w:at.w,into:at.free.some(([a,b])=>t>=a-EPS && t+at.w<=b+EPS)?'free':'room',index:i+1});
+    });
+    return out;
   }
   // A door dragged to the point (x, y) of the part: onto the nearest wall of the room that may take a door, snapped to 0.1 m.
   function dragDoor(model,rooms,r,x,y) {
@@ -421,7 +458,7 @@ const ferroRooms=(()=>{
   // Whether a room can be reached: through its inner door, or through an outer door or gate in an outer wall it stands against.
   // placed: the outer openings as laid out (js/openings.js).
   function reachable(model,rooms,r,placed=[]) {
-    if(!walled(r) || openUses.includes(r.use) || doorOf(model,rooms,r)) return true;
+    if(!walled(r) || openUses.includes(r.use) || doorsOf(model,rooms,r).length) return true;
     if(r.level!=='ground') return true;
     const walls={x0:['front',r.y,r.y+r.d],x1:['back',r.y,r.y+r.d],y0:['sideB',r.x,r.x+r.w],y1:['sideA',r.x,r.x+r.w]};
     return sideKeys.some(side=>onOuter(model,r,side) && placed.some(o=>o.type!=='window' && o.wall===walls[side][0] && Math.min(o.end,walls[side][2])-Math.max(o.start,walls[side][1])>.5-EPS));
@@ -441,7 +478,7 @@ const ferroRooms=(()=>{
       if(last && last.axis===q.axis && Math.abs(last.at-q.at)<EPS && q.start<=last.end+EPS) last.end=Math.max(last.end,q.end);
       else merged.push({...q});
     }
-    const gaps=items.map(r=>{const d=doorOf(model,items,r);return d && doorLine(r,d);}).filter(Boolean);
+    const gaps=items.map(r=>{return doorsOf(model,items,r).map(d=>doorLine(r,d));}).flat();
     return merged.flatMap(q=>minus(q.start,q.end,gaps.filter(g=>g.axis===q.axis && Math.abs(g.at-q.at)<EPS).map(g=>[g.start,g.end]))
       .map(([start,end])=>({axis:q.axis,at:q.at,start:round(start),end:round(end)})));
   }
@@ -475,6 +512,6 @@ const ferroRooms=(()=>{
     if(max>=3 && h>=size*lineH) return {size,lines:[name.slice(0,max-1)+'…']};
     return {size,lines:[]};
   }
-  return {BUILDUP,CLEAR,LOFT_HEAD,floorAbove,heightLimit,clash,misfits,storeyFloorOk,roofAt,loftBand,loftUseful,loftArea,titles,order,smallUses,openUses,useFor,DOOR,doorOf,placeDoor,dragDoor,doorLine,reachable,wallRuns,onOuter,labelLines,storeys,uses,insulations,STOREY,MIN,STEP,SNAP,MAX,ridgeRise,color,label,names,allowed,storeyNeed,deckDefault,floorHeight,floorRange,roomHeight,
+  return {BUILDUP,CLEAR,LOFT_HEAD,floorAbove,heightLimit,clash,misfits,storeyFloorOk,roofAt,loftBand,loftUseful,loftArea,titles,order,smallUses,openUses,useFor,DOOR,MAX_DOORS,doorOf,doorsOf,addDoor,placeDoor,dragDoor,doorLine,reachable,wallRuns,onOuter,labelLines,storeys,uses,insulations,STOREY,MIN,STEP,SNAP,MAX,ridgeRise,color,label,names,allowed,storeyNeed,deckDefault,floorHeight,floorRange,roomHeight,
     inside,overlaps,fits,targets,snapPosition,snapEdge,reach,move,resize,freeSpot,largestFree,hall,levels,below,nextId,restore,fitInside,area};
 })();

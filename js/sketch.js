@@ -674,6 +674,23 @@ ferroSketchLink.whenReady(linked => {
     state.rooms.push(copy);selectRoom(copy.id,false);
   }
   find('[data-room-duplicate]').onclick=duplicateRoom;
+  // Extra doors: «Legg til dør» puts one at the best free place in a wall, «Fjern siste dør» takes the last one away.
+  find('[data-room-door-add]').onclick=()=>{
+    const r=selectedRoom();if(!r) return;
+    const d=ferroRooms.doorsOf(state,state.rooms,r).length>=ferroRooms.MAX_DOORS?null:ferroRooms.addDoor(state,state.rooms,r);
+    if(!d) {addFlag('Det er ikke plass til flere dører i dette rommet.');return;}
+    const snap=remember();
+    r.doors=[...(r.doors||[]),d];
+    liveValue.textContent='Ny dør i '+ferroRooms.names(state.rooms)(r)+'.';
+    update();offerUndo('Ny dør i '+ferroRooms.names(state.rooms)(r)+'.',snap);
+  };
+  find('[data-room-door-remove]').onclick=()=>{
+    const r=selectedRoom();if(!r?.doors?.length) return;
+    const snap=remember();
+    r.doors=r.doors.slice(0,-1);if(!r.doors.length) delete r.doors;
+    liveValue.textContent='Siste dør er fjernet fra '+ferroRooms.names(state.rooms)(r)+'.';
+    update();offerUndo('Siste dør er fjernet.',snap);
+  };
   function deleteRoom() {
     const r=selectedRoom();if(!r) return;
     const snap=remember(), name=ferroRooms.names(state.rooms)(r);
@@ -1388,6 +1405,9 @@ ferroSketchLink.whenReady(linked => {
         b.setAttribute('aria-label',(toward?'Flytt 0,1 m mot ':'Flytt 0,1 m bort fra ')+wall);
       }
       text(find('[data-room-note]'),'Areal '+fmt.format(Math.round(r.w*r.d*10)/10)+' m².');
+      const doorable=ferroRooms.doorsOf(state,state.rooms,r).length>0, addDoor=find('[data-room-door-add]');
+      addDoor.hidden=!doorable;addDoor.disabled=ferroRooms.doorsOf(state,state.rooms,r).length>=ferroRooms.MAX_DOORS || !ferroRooms.addDoor(state,state.rooms,r);
+      find('[data-room-door-remove]').hidden=!r.doors?.length;
       text(find('[data-room-delete]'),{deck:'Slett mesaninen',loft:'Slett loftet'}[r.level] || 'Slett rommet');
     } else if(kind==='stair') fillStair(title);
     else if(kind==='roof') text(title,'Tak');
@@ -2226,7 +2246,7 @@ ferroSketchLink.whenReady(linked => {
       const r=state.rooms.find(q=>q.id===Number(doorEl.dataset.roomDoor));
       if(r) {
         if(sel?.kind!=='room' || sel.id!==r.id) {if(sel?.kind!=='room') popReturn=drawing;sel={kind:'room',id:r.id};pop=null;}
-        drag={id:e.pointerId,kind:'roomDoor',room:r.id,x:e.clientX,y:e.clientY,moved:false,snap:remember(),sel:{...sel},frame:{scale:projection.scale,ox:projection.left,oy:projection.top}};
+        drag={id:e.pointerId,kind:'roomDoor',room:r.id,index:Number(doorEl.dataset.doorIndex)||0,x:e.clientX,y:e.clientY,moved:false,snap:remember(),sel:{...sel},frame:{scale:projection.scale,ox:projection.left,oy:projection.top}};
         e.preventDefault();drawing.setPointerCapture(e.pointerId);drawing.classList.add('dragging');
         return;
       }
@@ -2324,7 +2344,8 @@ ferroSketchLink.whenReady(linked => {
       const r=state.rooms.find(q=>q.id===drag.room), pt=sheetPoint(e), at=projection.local(pt.x,pt.y,0);
       if(!r || !at) return;
       const d=ferroRooms.dragDoor(state,state.rooms,r,at[0],at[1]);
-      if(d && (r.door?.side!==d.side || r.door?.t!==d.t)) {r.door=d;render();}
+      const was=drag.index>0?r.doors?.[drag.index-1]:r.door;
+      if(d && was?.side!==d.side || d && was?.t!==d.t) {if(drag.index>0 && r.doors?.[drag.index-1]) r.doors[drag.index-1]=d;else if(drag.index===0) r.door=d;render();}
       return;
     }
     if(drag.kind==='roomMove' || drag.kind==='roomSize') {
