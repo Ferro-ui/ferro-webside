@@ -4,7 +4,7 @@ import vm from 'node:vm'
 import {read} from './helpers.mjs'
 
 // The 3D scene: solids as plain data, built only from the answers of the existing pure helpers.
-const files = ['js/openings.js', 'js/room-plan.js', 'js/sketch-massing.js', 'js/sketch-stairs.js', 'js/sketch-colors.js', 'js/sketch-bodies.js', 'js/sketch-geometry.js']
+const files = ['js/openings.js', 'js/room-plan.js', 'js/sketch-massing.js', 'js/sketch-stairs.js', 'js/sketch-colors.js', 'js/sketch-bodies.js', 'js/sketch-frame.js', 'js/sketch-steel.js', 'js/sketch-geometry.js']
 const ctx = {}
 vm.runInNewContext(files.map(read).join('\n;\n') + ';this.G=ferroGeometry;this.B=ferroBodies;this.R=ferroRooms;this.O=ferroOpenings;this.S=ferroStairs', ctx)
 const {G, B, R, O, S} = ctx
@@ -163,4 +163,11 @@ test('an existing part is a bare box without openings or rooms', () => {
   assert.equal(s.existing, true)
   assert.equal(s.solids.length, 1)
   assert.deepEqual(plain([s.solids[0].kind, s.solids[0].role, s.solids[0].min, s.solids[0].max]), ['box', 'ground', [0, 0, 0], [20, 12, 5]])
+})
+
+test('every new body carries its steel next to the solids, an existing one none', () => {
+  const [fresh] = G.scene([hall()]).bodies, [old] = G.scene([hall({existing: true})]).bodies
+  assert.ok(fresh.steel.length > 0)
+  assert.ok(fresh.steel.every(m => !('kind' in m) || typeof m.kind === 'string') && !fresh.solids.some(s => s.kind === 'column'))
+  assert.deepEqual(plain(old.steel), [])
 })

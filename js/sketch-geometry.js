@@ -170,7 +170,7 @@ const ferroGeometry=(()=>{
         const [gx,gy]=ferroBodies.toGlobal(r,turn,[x,y]);
         x0=Math.min(x0,gx);x1=Math.max(x1,gx);y0=Math.min(y0,gy);y1=Math.max(y1,gy);z1=Math.max(z1,z);
       }
-      out.push({id:b.id,existing:b.existing===true,origin:ferroBodies.origin(r,turn).map(round),turn,solids});
+      out.push({id:b.id,existing:b.existing===true,origin:ferroBodies.origin(r,turn).map(round),turn,solids,steel:ferroSteel.members(modelOf(b))});
     });
     if(!out.length) x0=y0=x1=y1=0;
     return {units:'m',bounds:{x0:round(x0),y0:round(y0),x1:round(x1),y1:round(y1),z1:round(z1)},bodies:out};
