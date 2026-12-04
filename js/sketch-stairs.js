@@ -74,7 +74,13 @@ const ferroStairs = (() => {
   // width × landing(width) at the head end, level with the platform. Its flights are the stair's own (resting landings above
   // 3,3 m); only the top landing has to lie along the edge, the flights may reach past the end of the edge.
   const isTop=spec=>spec?.type==='top';
-  const bent=spec=>isWrap(spec)?'wrap':isTop(spec)?'top':isL(spec);
+  // A U stair (type 'U'): two flights side by side, each width W, and one half landing W × 2W across their foot end. The
+  // climber turns 180°; turn says which way (as seen walking up the first flight). The landing counts as one tread, so the
+  // n − 2 treads are shared: a on the first flight, b on the last (the one that arrives at the platform). Bounding box:
+  // along its up W + b treads, across 2 W. null: a rise too low for a tread on each flight.
+  const isU=spec=>spec?.type==='U';
+  const uTreads=rise=>{const t=Math.max(0,risers(rise)-2);return {a:Math.floor(t/2),b:Math.ceil(t/2)};};
+  const bent=spec=>isWrap(spec)?'wrap':isTop(spec)?'top':isU(spec)?'U':isL(spec);
   const coreOf=spec=>spec?.core==='open'?'open':'lift';
   const wrapTreads=rise=>{
     const rest=risers(rise)-3-EYE_TREADS;
@@ -82,11 +88,12 @@ const ferroStairs = (() => {
   };
   const eyeLength=rise=>{const t=wrapTreads(rise);return t?Math.max(EYE,Math.ceil(Math.max(t.a,t.b)*GOING*20-1e-9)/20):null;};
   // The part of a spec that makes its form: nothing for a straight stair.
-  const formOf=spec=>isL(spec)?{type:'L',turn:spec.turn}:isTop(spec)?{type:'top'}:isWrap(spec)?{type:'wrap',turn:spec.turn,core:coreOf(spec)}:{};
+  const formOf=spec=>isL(spec)?{type:'L',turn:spec.turn}:isU(spec)?{type:'U',turn:spec.turn}:isTop(spec)?{type:'top'}:isWrap(spec)?{type:'wrap',turn:spec.turn,core:coreOf(spec)}:{};
   const size=(spec,rise)=>{
     const w=widthOf(spec);
     if(isWrap(spec)) {const A=eyeLength(rise);return A===null?null:{along:round(A+w),across:round(EYE+2*w)};}
     if(isTop(spec)) return {along:round(run(rise,w)+landing(w)),across:w};
+    if(isU(spec)) {const {a,b}=uTreads(rise);return a<1?null:{along:round(w+b*GOING),across:round(2*w)};}
     if(!isL(spec)) return {along:run(rise,w),across:w};
     // Each flight needs a tread of its own: a rise this low has no L stair.
     const {a,b}=treads(rise);
@@ -113,6 +120,15 @@ const ferroStairs = (() => {
     const rect=localRects(s,ut,uv);
     const A=a*GOING, T=W+b*GOING, U=W+A, z=s.rise*(a+1)/n;
     return {parts:[{...rect(0,W,0,A),up:dirOf(uv),z0:0,z1:round(z),steps:a+1},{...rect(W,T,A,U),up:s.up,z0:round(z),z1:s.rise,steps:b+1}],corner:{...rect(0,W,A,U),z:round(z)}};
+  }
+  // The parts of a U stair in the part's metres, from its bounding box s {x, y, w, d, up, width, turn, rise}:
+  // {parts: [first flight, last flight], corner}. Local frame as for wrapshape with no eye (t along up, head end t = T flush
+  // with the box, q running the way the half landing runs from the first flight to the last): the first flight climbs
+  // against up at q 0..W, t W..W+a treads; the last climbs along up at q W..2W, t W..T; the half landing is t 0..W, q 0..2W.
+  function ushape(s) {
+    const W=widthOf(s), n=risers(s.rise), {a,b}=uTreads(s.rise), ut=vec[s.up], against=[-ut[0],-ut[1]];
+    const uq=s.turn==='right'?[-against[1],against[0]]:[against[1],-against[0]], rect=localRects(s,ut,uq), T=W+b*GOING, z=s.rise*(a+1)/n;
+    return {parts:[{...rect(W,W+a*GOING,0,W),up:dirOf(against),z0:0,z1:round(z),steps:a+1},{...rect(W,T,W,2*W),up:s.up,z0:round(z),z1:s.rise,steps:b+1}],corner:{...rect(0,W,0,2*W),z:round(z)}};
   }
   // The parts of a stair with a top landing in the part's metres, from its bounding box s {x, y, w, d, up, width, rise}:
   // {parts: [flights], corners: [resting landings between the flights, then the top landing]}. The flights are those of a
@@ -260,7 +276,7 @@ const ferroStairs = (() => {
   // The ways a stair can stand at a platform, each a track along which it slides: {edge, inside, up, lo, hi} with the
   // offsets it may take. Square to an edge (climbing onto it), along an edge outside (climbing towards one end) and along
   // an edge inside, through an opening in the floor. A loft: through its floor under the ridge, or at a gable end.
-  // L: false (straight), true (an L stair), 'wrap' (a stair round a lift: only inside a platform, never a loft) or 'top' (a stair
+  // L: false (straight), true (an L stair), 'U' (a U stair: square to an edge outside, or along an edge inside), 'wrap' (a stair round a lift: only inside a platform, never a loft) or 'top' (a stair
   // with a top landing: only along an edge outside, its flights may reach past the end of the edge but the landing may not).
   function tracks(model,r,length,width,L=false) {
     if(L && r.level==='loft') return [];
@@ -276,7 +292,7 @@ const ferroStairs = (() => {
       return out;
     }
     if(L==='wrap' && !(length>0 && width>0)) return [];
-    const out=[], add=(edge,inside,up,lo,hi)=>{if(hi>=lo-EPS && (L!=='wrap' || inside)) out.push({edge,inside,up,lo:round(lo),hi:round(Math.max(lo,hi))});};
+    const out=[], add=(edge,inside,up,lo,hi)=>{if(hi>=lo-EPS && (L!=='wrap' || inside) && (L!=='U' || (inside?up[0]!==edge[0]:up===square[edge]))) out.push({edge,inside,up,lo:round(lo),hi:round(Math.max(lo,hi))});};
     if(r.level==='loft') {
       for(const up of ['x-','x+']) add('ridge',true,up,.1,r.w-length-.1);
       for(const up of ['y+','y-']) add('ridge',true,up,.1,r.w-width-.1);
@@ -298,7 +314,8 @@ const ferroStairs = (() => {
       const turned=spec.edge!=='ridge' && (spec.turn==='left' || spec.turn==='right');
       // A stair round a lift stands inside, along an edge.
       const ok=spec.type==='L'?turned:spec.type==='wrap'?turned && spec.inside===true && edges.includes(spec.edge) && spec.up[0]!==spec.edge[0] && (spec.core===undefined || spec.core==='lift' || spec.core==='open'):
-        spec.type==='top'?!spec.inside && edges.includes(spec.edge) && spec.up[0]!==spec.edge[0]:false;
+        spec.type==='top'?!spec.inside && edges.includes(spec.edge) && spec.up[0]!==spec.edge[0]:
+        spec.type==='U'?turned && edges.includes(spec.edge) && (spec.inside?spec.up[0]!==spec.edge[0]:spec.up===square[spec.edge]):false;
       if(!ok) return false;
     }
     if(spec.edge==='ridge') return true;
@@ -326,6 +343,7 @@ const ferroStairs = (() => {
     const out={x:round(s.x),y:round(s.y),w:round(s.w),d:round(s.d),up,edge:e,inside:e==='ridge' || !!spec.inside,from:from(r.level)};
     const rise=riseOf(model,r);
     if(isL(spec)) Object.assign(out,formOf(spec),lshape({...out,width:widthOf(spec),turn:spec.turn,rise}));
+    if(isU(spec)) Object.assign(out,formOf(spec),ushape({...out,width:widthOf(spec),turn:spec.turn,rise}));
     if(isTop(spec)) Object.assign(out,formOf(spec),topshape({...out,width:widthOf(spec),rise}));
     if(isWrap(spec)) Object.assign(out,formOf(spec),wrapshape({...out,width:widthOf(spec),turn:spec.turn,rise}));
     return out;
@@ -419,7 +437,7 @@ const ferroStairs = (() => {
     const cur=c.current && !c.current.missing?specOf(model,c.current):null, w=width ?? widthOf(cur || {width:c.current?.width});
     let any=null, ok=null;
     const form=type===null?cur?.type:type;
-    const kind=form==='L'?{type:'L',turn:turn || cur?.turn || 'left'}:form==='wrap'?{type:'wrap',turn:turn || cur?.turn || 'left',core:core || cur?.core || 'lift'}:form==='top'?{type:'top'}:{};
+    const kind=form==='L'?{type:'L',turn:turn || cur?.turn || 'left'}:form==='wrap'?{type:'wrap',turn:turn || cur?.turn || 'left',core:core || cur?.core || 'lift'}:form==='top'?{type:'top'}:form==='U'?{type:'U',turn:turn || cur?.turn || 'left'}:{};
     const dims=size({width:w,...kind},c.rise);
     if(!dims) return {any:null,ok:null};
     // An L stair arrives only with the right turn at a place: the turn given (or its own) is kept where it works, else the other.
@@ -552,6 +570,7 @@ const ferroStairs = (() => {
       if(raw.type==='L' && turned) Object.assign(spec,{type:'L',turn:raw.turn});
       if(raw.type==='wrap' && turned && spec.inside) Object.assign(spec,{type:'wrap',turn:raw.turn,core:coreOf(raw)});
       // A top landing stands along an edge outside: a square or inside stair loses the type and stays a straight stair.
+      if(raw.type==='U' && turned && sound({...spec,type:'U',turn:raw.turn})) Object.assign(spec,{type:'U',turn:raw.turn});
       if(raw.type==='top' && sound({...spec,type:'top'})) spec.type='top';
       if(sound(spec)) out.push(spec);
     }
@@ -565,7 +584,7 @@ const ferroStairs = (() => {
     if(s.missing) return 'Trapp til '+to+' · plassering avklares';
     const where=s.level==='loft' && s.inside?'inne i loftet under mønet':
       (s.inside?(s.level==='deck'?'inne i dekket ved ':'inne i etasjen ved '):'ved ')+wall(walls[s.edge]);
-    return 'Trapp til '+to+' · '+(s.type==='L'?'L-trapp (sving '+turnName(s)+')':s.type==='wrap'?(s.core==='open'?'U-trapp rundt åpent trapperom':'trapp rundt løfteplattform (sving '+turnName(s)+')'):s.type==='top'?'rett med topprepos':'rett')+' · '+fmtW.format(s.width ?? WIDTH)+' m bred · '+risers(s.rise)+' trinn · '+(landed(s.rise) && !s.type?'med repos · ':'')+where+(s.invalid?' · får ikke plass der den står':'');
+    return 'Trapp til '+to+' · '+(s.type==='L'?'L-trapp (sving '+turnName(s)+')':s.type==='U'?'U-trapp (sving '+turnName(s)+')':s.type==='wrap'?(s.core==='open'?'trapp rundt åpent trapperom':'trapp rundt løfteplattform (sving '+turnName(s)+')'):s.type==='top'?'rett med topprepos':'rett')+' · '+fmtW.format(s.width ?? WIDTH)+' m bred · '+risers(s.rise)+' trinn · '+(landed(s.rise) && !s.type?'med repos · ':'')+where+(s.invalid?' · får ikke plass der den står':'');
   }
   return {WIDTH,MIN_WIDTH,MAX_WIDTH,MAX,RISE,GOING,risers,run,landed,landing,flights,size,form:formOf,LIFT_HEIGHT,EYE,LANDING_FROM,sides,walls,toward,square,from,place,candidates,tracks,shape,fits,sound,
     headPoint,find,riseOf,specOf,nearest,test,target,drag,step,ways,places,range,fresh,count,open,bare,clean,describe,widthOf,groups};

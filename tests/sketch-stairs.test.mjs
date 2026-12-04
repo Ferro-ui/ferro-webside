@@ -369,6 +369,6 @@ test('the summary names a stair round a lift', () => {
   const [r] = stairs.place(wdeck([wspec('y1', 'x+', 1, 'right', 'lift')]))
   assert.match(stairs.describe(r, 'mesanin'), /· trapp rundt løfteplattform \(sving høyre\) ·/)
   const [o] = stairs.place(wdeck([wspec('y1', 'x+', 1, 'left', 'open')]))
-  assert.match(stairs.describe(o, 'mesanin'), /· U-trapp rundt åpent trapperom ·/)
+  assert.match(stairs.describe(o, 'mesanin'), /· trapp rundt åpent trapperom ·/)
   assert.ok(!stairs.describe(s, 'mesanin').includes('repos'))
 })

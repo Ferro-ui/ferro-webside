@@ -899,7 +899,7 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
     // round a lift: three flights, two corner landings (s.corners) and the eye between the flights (s.eye).
     // A stair with a top landing: its flights (s.parts) and its landings (s.corners), the last at the head.
     const landings=s.corners || (s.corner?[s.corner]:[]), bentStair=!!s.parts && landings.length>0 && s.type!==undefined;
-    const L=bentStair && s.type==='L' && landings.length===1, corner=L?{...landings[0],up:s.up}:null;
+    const L=bentStair && (s.type==='L' || s.type==='U') && landings.length===1, corner=L?{...landings[0],up:s.up}:null;
     const wrap=bentStair && s.type==='wrap' && !!s.eye && landings.length===2, corners=wrap?landings.map(c=>({...c,up:s.up})):null;
     const top=bentStair && s.type==='top', topLandings=top?landings.map(c=>({...c,up:s.up})):null;
     const edge='#36586a', fill=ink?'#fff':'#d9edf4', F=stairFrame(s), {run,across,at}=F;
@@ -1048,7 +1048,7 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
       const [a,b]=s.parts, cuts=q=>({flights:[{t0:0,t1:q.up[0]==='x'?q.w:q.d,z0:q.z0,z1:q.z1,steps:q.steps}],landings:[]});
       const lf=stairFrame(corner), flat={flights:[],landings:[{t0:0,t1:lf.run,z:s.corner.z}]};
       // The side of the landing where the first flight joins is left without plate and rail.
-      const open=a.up[1]==='+'?0:lf.across;
+      const open=s.type==='U'?null:a.up[1]==='+'?0:lf.across;
       const depth=q=>(q.x+q.w/2)*Math.sin(angle)+(q.y+q.d/2)*Math.cos(angle);
       const list=[{q:a,draw:()=>piece(a,cuts(a))},{q:corner,draw:()=>piece(corner,flat,open,true)},{q:b,draw:()=>piece(b,cuts(b))}];
       list.sort((u,w)=>depth(u.q)-depth(w.q));
