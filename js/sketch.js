@@ -21,7 +21,7 @@ ferroSketchLink.whenReady(linked => {
   // A building is one or more parts (js/sketch-bodies.js). The part being edited, active, keeps its fields on state itself,
   // so every popover and drag works on it unchanged; the others wait in bodies until they are selected.
   // bodies[0] is the main building from step 1. Links and the summary read a canonical copy (exportState).
-  const BODY_KEYS=['length','width','height','roof','ridgeRise','floor2','floor3','cover','wallColor','base','openings','rooms','parts','bays'];
+  const BODY_KEYS=['length','width','height','roof','ridgeRise','pitch','floor2','floor3','cover','wallColor','base','openings','rooms','parts','bays'];
   const bodies=[{id:1,turn:0,existing:false,attach:null}];
   let active=0;
   const choices = {roof:['gable','mono','flat']};
@@ -38,6 +38,7 @@ ferroSketchLink.whenReady(linked => {
     if (saved) {
       state.parts=ferroMassing.restore(saved.parts);
       if(Number.isFinite(saved.ridgeRise) && saved.ridgeRise>=.1 && saved.ridgeRise<=30) state.ridgeRise=saved.ridgeRise;
+      if(ferroRooms.validPitch(saved.pitch)) state.pitch=saved.pitch;
       for(const k of ['floor2','floor3']) if(floorOk(saved[k])) state[k]=saved[k];
       for (const [prop,name] of dimensions) {
         const input = field(name);
@@ -72,6 +73,7 @@ ferroSketchLink.whenReady(linked => {
     const b={id:raw.id,turn:raw.turn,existing:raw.existing===true,attach:{...raw.attach},
       length:raw.length,width:raw.width,height:raw.height,roof:choices.roof.includes(raw.roof)?raw.roof:'flat',
       ridgeRise:Number.isFinite(raw.ridgeRise) && raw.ridgeRise>=.1 && raw.ridgeRise<=30?raw.ridgeRise:null,
+      pitch:ferroRooms.validPitch(raw.pitch)?raw.pitch:null,
       cover:ferroSketchState.cover(raw),wallColor:ferroColors.valid('wall',raw.wallColor)?raw.wallColor:state.wallColor,
       base:raw.base!==false,parts:ferroMassing.restore(raw.parts)};
     b.bays=raw.existing===true?null:ferroFrame.custom({length:b.length,bays:raw.bays});
@@ -87,7 +89,7 @@ ferroSketchLink.whenReady(linked => {
   let pull=null, swallow=false;
   let section='all';
   for (const [prop,name] of dimensions) field(name).value=state[prop];
-  field('ridgeRise').value=state.ridgeRise ?? '';
+  field('pitch').value=state.pitch ?? '';
   for(const [v,label] of Object.entries(ferroOpenings.walls)) field('elevation').add(new Option(label,v));
   field('elevation').onchange=()=>render();
   let openingLayout, drawingModel, drawnInset=0, drawnWidth=0;
@@ -144,7 +146,7 @@ ferroSketchLink.whenReady(linked => {
     const lines=several?[name+' · '+[b.length,b.width,b.height].map(n=>fmt.format(n)).join(' × ')+' m · '+roofNames[b.roof]+' · '+fmt.format(b.length*b.width)+' m²',
       ...(i?[name+' '+standsAgainst(list,i)]:[])]:
       [name+' · '+b.length+' × '+b.width+' m · '+fmt.format(b.length*b.width)+' m²','Vegghøyde '+fmt.format(b.height)+' m · '+roofNames[b.roof]];
-    if(b.roof==='gable') lines.push('Fra raft til møne · '+fmt.format(ferroRooms.ridgeRise(m))+' m');
+    if(b.roof==='gable' || b.roof==='mono') lines.push('Takvinkel '+fmt.format(Math.round(ferroRooms.pitchOf(m)*10)/10)+'° · fra raft til '+(b.roof==='gable'?'møne ':'høy raft ')+fmt.format(ferroRooms.roofRise(m))+' m');
     if(!several || i===0) lines.push('Forespørsel: '+(state.scope.join(', ') || 'Avklares'));
     lines.push('Vegger · Sandwichpanel (SW)','Tak · '+ferroSketchState.covers[b.cover]);
     // A colour is mentioned only when the visitor picked one; the default is just how the sketch is painted.
@@ -211,7 +213,7 @@ ferroSketchLink.whenReady(linked => {
   function loadActive() {
     for(const k of BODY_KEYS) state[k]=bodies[active][k];
     for(const [prop,name] of dimensions) field(name).value=state[prop];
-    field('ridgeRise').value=state.ridgeRise ?? '';
+    field('pitch').value=state.pitch ?? '';
     field('bays').value=state.bays?ferroFrame.format(state.bays):'';field('bays').setCustomValidity('');
     for(const input of root.querySelectorAll('[name=wallColor]')) input.checked=input.value===state.wallColor;
     field('baseWall').checked=state.base!==false;
@@ -380,7 +382,7 @@ ferroSketchLink.whenReady(linked => {
     const turn=ferroBodies.turnFor(roof==='flat'?'gable':roof,side,roof==='mono'?'toward':roof==='flat' || existing?'along':'out');
     const [ex,ey]=side==='sideA' || side==='sideB'?[along,out]:[out,along];
     const [length,width]=turn%2?[ey,ex]:[ex,ey];
-    const body={id:Math.max(...list.map(b=>b.id))+1,turn,existing,attach:{to:parent.id,side,offset:0},length,width,height:parent.height,roof,ridgeRise:null,
+    const body={id:Math.max(...list.map(b=>b.id))+1,turn,existing,attach:{to:parent.id,side,offset:0},length,width,height:parent.height,roof,ridgeRise:null,pitch:null,
       cover:parent.cover,wallColor:parent.wallColor,base:!existing,openings:[],rooms:[],parts:{},bays:null};
     const [lo,hi]=ferroBodies.range(r,side,along);
     const tries=[ferroBodies.snap(r,side,along,at-along/2),lo,hi,(lo+hi)/2];
@@ -993,7 +995,7 @@ ferroSketchLink.whenReady(linked => {
     find('[data-elevation]').hidden=view!=='facade';
     for(const n of root.querySelectorAll('[data-bays],[data-bays-actions]')) n.hidden=!!bodies[active].existing;
     field('bays').placeholder=ferroFrame.format(ferroFrame.spacing(state))+' (jevnt)';
-    find('[data-rise]').hidden=state.roof!=='gable';field('ridgeRise').placeholder=fmt.format(ferroRooms.ridgeRise(state))+' (skisse)';
+    find('[data-rise]').hidden=state.roof!=='gable' && state.roof!=='mono';field('pitch').placeholder=fmt.format(ferroRooms.PITCH[state.roof] ?? ferroRooms.PITCH.gable)+' (automatisk)';
     root.querySelectorAll('[data-roof]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.roof===state.roof));
     root.querySelectorAll('[data-cover]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.cover===state.cover));
     renderLevelBar();
@@ -2171,14 +2173,14 @@ ferroSketchLink.whenReady(linked => {
   function validDimensions() {
     // Only the fields that shape the building count. Hidden inspector fields (an unselected opening or room) are empty on purpose.
     const part=state.parts[field('partSide').value];
-    const shaping=[...dimensions.map(([,name])=>field(name)),...(part?[field('partDepth')]:[]),...(part && part.type!=='terrace'?[field('partHeight')]:[]),...(state.roof==='gable'?[field('ridgeRise')]:[])];
+    const shaping=[...dimensions.map(([,name])=>field(name)),...(part?[field('partDepth')]:[]),...(part && part.type!=='terrace'?[field('partHeight')]:[]),...(state.roof==='gable' || state.roof==='mono'?[field('pitch')]:[])];
     if(step!==2 && shaping.some(el=>!el.validity.valid)) showStep(2,false);
     for (const [,name] of dimensions) {
       if (!field(name).validity.valid) {view='volume';steel=false;closePop(false);render();startDimension(dimensions.find(d=>d[1]===name)[0]);field(name).reportValidity();return false;}
     }
     const extra=[...(part?[field('partDepth')]:[]),...(part && part.type!=='terrace'?[field('partHeight')]:[])].find(el=>!el.validity.valid);
     if(extra){openPop('part',{side:field('partSide').value},false);extra.reportValidity();return false;}
-    if(state.roof==='gable' && !field('ridgeRise').validity.valid) {view='volume';openPop('roof',{},false);field('ridgeRise').reportValidity();return false;}
+    if((state.roof==='gable' || state.roof==='mono') && !field('pitch').validity.valid) {view='volume';openPop('roof',{},false);field('pitch').reportValidity();return false;}
     return true;
   }
   root.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{
@@ -2198,7 +2200,7 @@ ferroSketchLink.whenReady(linked => {
     state.bays=list.length?list:null;update();
   };
   find('[data-bays-reset]').onclick=()=>{state.bays=null;field('bays').value='';field('bays').setCustomValidity('');update();};
-  field('ridgeRise').oninput=e=>{if(e.target.validity.valid){state.ridgeRise=e.target.value?e.target.valueAsNumber:null;update();}};
+  field('pitch').oninput=e=>{if(e.target.validity.valid){state.pitch=e.target.value?e.target.valueAsNumber:null;state.ridgeRise=null;update();}};
   // What a tap on the drawing means when it hits no opening or room: a wing or terrace, the roof, or a wall.
   // With several parts, the nearest part under the tap: a tap on another part makes it the active one.
   function surfaceAt(e,pt) {

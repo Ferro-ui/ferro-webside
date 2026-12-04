@@ -58,20 +58,20 @@ test('opening taller than the wall is important', () => {
   assert.equal(h.target.prop, 'height')
 })
 
-// 8 m gable, 4 m eaves, default ridge rise 1.12 m: the wall is 4 + 1.12 × (1 − |x − 4| / 4) high at x.
-const gate = (width, wall = 'front') => ({type: 'gate', count: 1, width, height: 5, wall})
+// 8 m gable, 4 m eaves, default 10° pitch, ridge rise 0.705 m: the wall is 4 + 0.705 × (1 − |x − 4| / 4) high at x.
+const gate = (width, wall = 'front') => ({type: 'gate', count: 1, width, height: 4.6, wall})
 const withGate = (width, wall, extra = {}) => sketch({openings: [sketch().openings[0], gate(width, wall)], ...extra})
 
-test('a centred 5 m gate on the gable is fine while both edges clear the slope', () => {
-  // 0.8 m wide: edges at 3.6 and 4.4 m, where the wall is 5.008 m high.
+test('a centred 4.6 m gate on the gable is fine while both edges clear the slope', () => {
+  // 0.8 m wide: edges at 3.6 and 4.4 m, where the wall is 4.635 m high.
   assert.ok(!ids(withGate(.8, 'front')).includes('tall-1'))
 })
 
-test('a 5 m gate on the gable is important when an edge pokes through the slope', () => {
-  // 2 m wide: edges at 3 and 5 m, where the wall is only 4.84 m high.
+test('a 4.6 m gate on the gable is important when an edge pokes through the slope', () => {
+  // 2 m wide: edges at 3 and 5 m, where the wall is only 4.53 m high.
   const h = hint(withGate(2, 'front'), 'tall-1')
   assert.equal(h.level, 'viktig')
-  assert.match(h.text, /4,84 m/)
+  assert.match(h.text, /4,53 m/)
 })
 
 test('the same gate on a long wall is checked against the eaves', () => {

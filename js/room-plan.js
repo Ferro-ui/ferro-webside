@@ -37,7 +37,21 @@ const ferroRooms=(()=>{
   const grid=n=>Math.round(n/STEP)*STEP;
   const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
   const area=r=>r.w*r.d;
-  const ridgeRise=model=>model.ridgeRise ?? Math.min(model.width*.14,model.height*.55);
+  // Realistic Ferro roof pitches in degrees: what a roof gets when the customer gives none, and the range they may type.
+  const PITCH={gable:10,mono:6,min:6,max:15};
+  const validPitch=v=>Number.isFinite(v) && v>=PITCH.min && v<=PITCH.max;
+  const tanDeg=d=>Math.tan(d*Math.PI/180);
+  // Rise from eaves to ridge (gable) or to the high eaves (mono). A typed pitch wins, then a rise saved by an older link, then the default pitch.
+  function roofRise(model) {
+    if(model.roof!=='gable' && model.roof!=='mono') return 0;
+    const run=model.roof==='gable'?model.width/2:model.width;
+    if(validPitch(model.pitch)) return run*tanDeg(model.pitch);
+    if(model.roof==='gable' && Number.isFinite(model.ridgeRise)) return model.ridgeRise;
+    return Math.min(run*tanDeg(PITCH[model.roof]),model.height*.55);
+  }
+  const ridgeRise=model=>roofRise({...model,roof:'gable'});
+  // The pitch in degrees the drawn rise corresponds to.
+  const pitchOf=model=>Math.atan(roofRise(model)/(model.roof==='mono'?model.width:model.width/2))*180/Math.PI;
   const color=item=>upperColors[item.level] || palette[item.use] || palette.Annet;
   // The name a room goes by: its own name, else what it is used for. A mezzanine and a loft are called that.
   const label=item=>item.name?.trim() || (item.level==='deck'?'Mesanin':item.level==='loft'?'Loft':item.use);
@@ -520,6 +534,6 @@ const ferroRooms=(()=>{
     if(max>=3 && h>=size*lineH) return {size,lines:[name.slice(0,max-1)+'…']};
     return {size,lines:[]};
   }
-  return {BUILDUP,CLEAR,LOFT_HEAD,floorAbove,heightLimit,clash,misfits,storeyFloorOk,roofAt,loftBand,loftUseful,loftArea,titles,order,smallUses,openUses,useFor,DOOR,MAX_DOORS,doorOf,doorsOf,addDoor,placeDoor,dragDoor,doorLine,reachable,wallRuns,onOuter,labelLines,storeys,uses,insulations,STOREY,MIN,STEP,SNAP,MAX,ridgeRise,color,label,names,allowed,storeyNeed,deckDefault,deckRange,deckChips,floorHeight,floorRange,roomHeight,
+  return {BUILDUP,CLEAR,LOFT_HEAD,floorAbove,heightLimit,clash,misfits,storeyFloorOk,roofAt,loftBand,loftUseful,loftArea,titles,order,smallUses,openUses,useFor,DOOR,MAX_DOORS,doorOf,doorsOf,addDoor,placeDoor,dragDoor,doorLine,reachable,wallRuns,onOuter,labelLines,storeys,uses,insulations,STOREY,MIN,STEP,SNAP,MAX,ridgeRise,roofRise,pitchOf,PITCH,validPitch,color,label,names,allowed,storeyNeed,deckDefault,deckRange,deckChips,floorHeight,floorRange,roomHeight,
     inside,overlaps,fits,targets,snapPosition,snapEdge,reach,move,resize,freeSpot,largestFree,hall,levels,below,nextId,restore,fitInside,area};
 })();
