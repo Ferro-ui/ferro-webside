@@ -183,6 +183,9 @@ ferroSketchLink.whenReady(linked => {
         lines.push('  '+shown(r)+use+' · '+fmt.format(r.w)+' × '+fmt.format(r.d)+' m · '+fmt.format(r.w*r.d)+' m² · '+from(r)+extra+(stuck.has(r.id)?' · får ikke plass, ikke regnet med':''));
       }
     }
+    const by=new Map();
+    for(const r of counted) {const g=by.get(r.use) || {n:0,a:0};g.n++;g.a+=r.level==='loft'?ferroRooms.loftArea(m,r):r.w*r.d;by.set(r.use,g);}
+    if(by.size) lines.push('Areal etter bruk: '+[...by].sort((a,b)=>b[1].a-a[1].a).map(([u,g])=>u+' ('+g.n+') '+fmt.format(Math.round(g.a*100)/100)+' m²').join(' · '));
     for(const s of ferroStairs.place(m)) lines.push(ferroStairs.describe(s,ferroStairs.target(m,s.to),k=>lower(side(k))));
     return lines;
   }

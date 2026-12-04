@@ -164,3 +164,18 @@ test('the hall label keeps clear of stairs too, and prefers a roomy spot to a lo
   const stair = {x: 0, y: 4, w: 8, d: 1, level: 'ground'}
   assert.deepEqual(plain(rooms.largestFree(m, [...m.rooms, stair])), {x: 0, y: 5, w: 20, d: 5})
 })
+
+test('Gang, Vindfang/Hall and Åpent areal are uses that survive a link, have no door of their own and are never unreachable', () => {
+  const m = hall({length: 20, width: 12, openings: [], parts: {}, rooms: [room(1, 4, 4, 12, 2, {use: 'Gang'}), room(2, 4, 0, 3, 4), room(3, 7, 0, 3, 4), room(4, 10, 0, 3, 4), room(5, 13, 0, 3, 4),
+    room(6, 0, 8, 4, 4, {use: 'Åpent areal'}), room(7, 16, 8, 4, 4, {use: 'Vindfang/Hall'})]})
+  const kept = plain(rooms.restore(m.rooms, m))
+  assert.deepEqual(kept.map(r => r.use), ['Gang', 'Kontor', 'Kontor', 'Kontor', 'Kontor', 'Åpent areal', 'Vindfang/Hall'])
+  assert.equal(rooms.doorOf(m, m.rooms, m.rooms[0]), null, 'no automatic door in a corridor')
+  assert.equal(rooms.doorOf(m, m.rooms, m.rooms[5]), null, 'nor in an open area')
+  for (const r of m.rooms.slice(1, 5)) assert.ok(rooms.doorOf(m, m.rooms, r), 'each office opens onto the corridor')
+  assert.ok(m.rooms.every(r => rooms.reachable(m, m.rooms, r, [])))
+  assert.ok(!checks.run(m).some(h => h.id.startsWith('access-')), 'no «ingen vei inn» hint')
+  assert.equal(rooms.useFor('Korridor 2'), 'Gang')
+  assert.notEqual(rooms.color(m.rooms[0]), rooms.color(m.rooms[1]))
+  assert.ok(!rooms.wallRuns(m, m.rooms, 'ground').some(w => w.axis === 'y' && w.at === 4 && w.start >= 8), 'an open area has no walls of its own')
+})

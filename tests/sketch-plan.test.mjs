@@ -81,8 +81,8 @@ test('a room label: name, size and area as large as fits, lines dropped from the
   assert.deepEqual(plain(rooms.labelLines('WC', extra, 4, 4)).lines, [])
 })
 
-test('uses: ten of them, chosen from the name, each with its own colour; WC, Bod, Teknisk rom and Garderobe may be small', () => {
-  assert.deepEqual(plain(rooms.uses), ['Kontor', 'Møterom', 'Spiserom', 'Garderobe', 'WC', 'Teknisk rom', 'Bod', 'Lager', 'Verksted', 'Annet'])
+test('uses: thirteen of them, chosen from the name, each with its own colour; WC, Bod, Teknisk rom and Garderobe may be small', () => {
+  assert.deepEqual(plain(rooms.uses), ['Kontor', 'Møterom', 'Spiserom', 'Garderobe', 'WC', 'Teknisk rom', 'Bod', 'Lager', 'Verksted', 'Gang', 'Vindfang/Hall', 'Åpent areal', 'Annet'])
   assert.equal(rooms.useFor('Kontor 2'), 'Kontor')
   assert.equal(rooms.useFor('Toalett'), 'WC')
   assert.equal(rooms.useFor('teknisk'), 'Teknisk rom')

@@ -8,18 +8,21 @@ const ferroRooms=(()=>{
   const order=Object.keys(titles);
   const storeys=['ground','second','third'];
   // What a room is used for, offered in this order. Older sketches may still carry Produksjon or Butikk; they keep them.
-  const uses=['Kontor','Møterom','Spiserom','Garderobe','WC','Teknisk rom','Bod','Lager','Verksted','Annet'];
+  const uses=['Kontor','Møterom','Spiserom','Garderobe','WC','Teknisk rom','Bod','Lager','Verksted','Gang','Vindfang/Hall','Åpent areal','Annet'];
   const older=['Produksjon','Butikk'];
   // Rooms where a small floor is normal: no tip about rooms under 6 m².
-  const smallUses=['WC','Bod','Teknisk rom','Garderobe'];
+  const smallUses=['WC','Bod','Teknisk rom','Garderobe','Vindfang/Hall'];
+  // Circulation: a corridor or an open area has no door of its own (people walk through it), is always reachable, and an open area
+  // has no walls of its own either. The rooms that open onto it get their door in the shared wall as for any neighbouring room.
+  const openUses=['Gang','Åpent areal'];
   const insulations=['Avklares','Isolert','Uisolert'];
   const palette={Kontor:'#dfbd8c','Møterom':'#e3a98f',Spiserom:'#ead27f',Garderobe:'#a8d5b8',WC:'#9fd0d6','Teknisk rom':'#c2b0d8',
-    Bod:'#d3c6b1',Lager:'#c4cd9b',Verksted:'#7ab0cb',Annet:'#c9cfd4',Produksjon:'#c4add1',Butikk:'#d8a6a0'};
+    Bod:'#d3c6b1',Lager:'#c4cd9b',Verksted:'#7ab0cb',Gang:'#eceae4','Vindfang/Hall':'#e0e3dc','Åpent areal':'#f3f2ee',Annet:'#c9cfd4',Produksjon:'#c4add1',Butikk:'#d8a6a0'};
   // A mezzanine is a steel platform, not a room: its own cool grey-blue, unlike any use.
   const upperColors={deck:'#a9bccf',loft:'#b6ced9'};
   // The use a typed name points to: «Kontor 2» is an office, «Toalett» a WC. '' when the name says nothing.
   const synonyms={toalett:'WC',wc:'WC',dusj:'Garderobe',omkledning:'Garderobe',pauserom:'Spiserom',pauseplass:'Spiserom',kantine:'Spiserom',lunsjrom:'Spiserom',
-    teknisk:'Teknisk rom',tavlerom:'Teknisk rom',bøttekott:'Bod',vaskerom:'Bod',lagerrom:'Lager',møte:'Møterom',verksted:'Verksted',kontor:'Kontor'};
+    teknisk:'Teknisk rom',tavlerom:'Teknisk rom',bøttekott:'Bod',vaskerom:'Bod',lagerrom:'Lager',møte:'Møterom',verksted:'Verksted',kontor:'Kontor',korridor:'Gang',gang:'Gang',vindfang:'Vindfang/Hall',entré:'Vindfang/Hall',åpent:'Åpent areal'};
   function useFor(name) {
     const n=(name || '').trim().toLowerCase();
     if(!n) return '';
@@ -388,7 +391,7 @@ const ferroRooms=(()=>{
   }
   // The door of a room: the one the visitor placed while its wall still allows it, else the automatic one; null when none.
   function doorOf(model,rooms,r) {
-    if(!walled(r)) return null;
+    if(!walled(r) || openUses.includes(r.use)) return null;
     if(r.door) {
       const at=doorPlaces(model,rooms,r,r.door.side);
       if(at) {
@@ -418,7 +421,7 @@ const ferroRooms=(()=>{
   // Whether a room can be reached: through its inner door, or through an outer door or gate in an outer wall it stands against.
   // placed: the outer openings as laid out (js/openings.js).
   function reachable(model,rooms,r,placed=[]) {
-    if(!walled(r) || doorOf(model,rooms,r)) return true;
+    if(!walled(r) || openUses.includes(r.use) || doorOf(model,rooms,r)) return true;
     if(r.level!=='ground') return true;
     const walls={x0:['front',r.y,r.y+r.d],x1:['back',r.y,r.y+r.d],y0:['sideB',r.x,r.x+r.w],y1:['sideA',r.x,r.x+r.w]};
     return sideKeys.some(side=>onOuter(model,r,side) && placed.some(o=>o.type!=='window' && o.wall===walls[side][0] && Math.min(o.end,walls[side][2])-Math.max(o.start,walls[side][1])>.5-EPS));
@@ -426,7 +429,7 @@ const ferroRooms=(()=>{
   // The inner walls of a level as runs along the part: every room edge that is not an outer wall, each line drawn once,
   // with a gap where a door stands. {axis:'x' (a run along x at y = at) | 'y', at, start, end}.
   function wallRuns(model,rooms,level) {
-    const items=rooms.filter(r=>r.level===level && walled(r)), runs=[];
+    const items=rooms.filter(r=>r.level===level && walled(r) && r.use!=='Åpent areal'), runs=[];
     for(const r of items) for(const side of sideKeys) {
       if(onOuter(model,r,side)) continue;
       const x=side[0]==='x', at=side==='x0'?r.x:side==='x1'?r.x+r.w:side==='y0'?r.y:r.y+r.d;
@@ -472,6 +475,6 @@ const ferroRooms=(()=>{
     if(max>=3 && h>=size*lineH) return {size,lines:[name.slice(0,max-1)+'…']};
     return {size,lines:[]};
   }
-  return {BUILDUP,CLEAR,LOFT_HEAD,floorAbove,heightLimit,clash,misfits,storeyFloorOk,roofAt,loftBand,loftUseful,loftArea,titles,order,smallUses,useFor,DOOR,doorOf,placeDoor,dragDoor,doorLine,reachable,wallRuns,onOuter,labelLines,storeys,uses,insulations,STOREY,MIN,STEP,SNAP,MAX,ridgeRise,color,label,names,allowed,storeyNeed,deckDefault,floorHeight,floorRange,roomHeight,
+  return {BUILDUP,CLEAR,LOFT_HEAD,floorAbove,heightLimit,clash,misfits,storeyFloorOk,roofAt,loftBand,loftUseful,loftArea,titles,order,smallUses,openUses,useFor,DOOR,doorOf,placeDoor,dragDoor,doorLine,reachable,wallRuns,onOuter,labelLines,storeys,uses,insulations,STOREY,MIN,STEP,SNAP,MAX,ridgeRise,color,label,names,allowed,storeyNeed,deckDefault,floorHeight,floorRange,roomHeight,
     inside,overlaps,fits,targets,snapPosition,snapEdge,reach,move,resize,freeSpot,largestFree,hall,levels,below,nextId,restore,fitInside,area};
 })();

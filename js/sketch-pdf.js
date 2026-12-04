@@ -243,6 +243,20 @@ const ferroSheets=(()=>{
     const sum=f=>views.reduce((n,v)=>n+f(v.o),0);
     const counts={window:sum(o=>o.counts.window),door:sum(o=>o.counts.door),gate:sum(o=>o.counts.gate)};
     const rows=[];
+    // Areas of the rooms by use over all new parts, biggest first, then the room area per level (BRA for the storeys; a
+    // mezzanine and a loft are listed apart). Nothing when there are no rooms.
+    const useRows=()=>{
+      const by=new Map(), per=new Map();
+      for(const {o} of views) for(const l of o.levels) for(const r of l.rooms) {
+        const g=by.get(r.use) || {n:0,a:0};g.n++;g.a+=r.area;by.set(r.use,g);
+        per.set(l.level,(per.get(l.level) || 0)+r.area);
+      }
+      if(!by.size) return [];
+      const out=[{label:'Areal etter bruk',value:'',depth:0,head:true}];
+      for(const [use,g] of [...by].sort((a,b)=>b[1].a-a[1].a || a[0].localeCompare(b[0],'nb'))) out.push({label:use+' ('+g.n+')',value:m2(g.a),depth:1});
+      for(const level of ferroRooms.order) if(per.has(level)) out.push({label:(ferroRooms.storeys.includes(level)?'BRA ':'Rom på ')+ferroRooms.titles[level].toLowerCase(),value:m2(per.get(level)),depth:1});
+      return out;
+    };
     if(several) rows.push({label:'Grunnflate, nye deler',value:m2(sum(o=>o.enclosed)),depth:0,head:true});
     else rows.push({label:'Mål (L × B × H)',value:[model.length,model.width,model.height].map(n=>fmt.format(n)).join(' × ')+' m',depth:0},
       {label:'Grunnflate',value:m2(sum(o=>o.enclosed)),depth:0,head:true});
@@ -261,7 +275,7 @@ const ferroSheets=(()=>{
       for(const p of o.parts) out.push({label:p.label+' · '+p.wall,value:m2(p.area),depth});
       return out;
     };
-    if(!several) {rows.push(...levelRows(views[0].o,0));return rows;}
+    if(!several) {rows.push(...levelRows(views[0].o,0),...useRows());return rows;}
     parts.forEach(p=>{
       const size=[p.length,p.width,p.height].map(n=>fmt.format(n)).join(' × ')+' m';
       if(p.existing) {rows.push({label:p.name+' · '+size,value:roofs[p.roof] || '',depth:0,part:true});return;}
@@ -271,6 +285,7 @@ const ferroSheets=(()=>{
       rows.push(...levelRows(o,1));
       if(o.counts.window+o.counts.door+o.counts.gate) rows.push({label:'Åpninger',value:openings(o.counts),depth:1});
     });
+    rows.push(...useRows());
     return rows;
   }
   return {SCALES,scaleFor,flow,wrap,spread,figures,stack,jointStep,skyline,chains,groupOpenings,mergeNotes,sheetNotes,history,number,list,partsOf,levels,table};
