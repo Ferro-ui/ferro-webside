@@ -18,7 +18,7 @@ const document = {createElementNS: (ns, tag) => new Node(tag), createDocumentFra
 const files = ['js/openings.js', 'js/zone-plan.js', 'js/room-plan.js', 'js/sketch-massing.js', 'js/sketch-frame.js', 'js/sketch-steel.js', 'js/sketch-colors.js',
   'js/sketch-stairs.js', 'js/sketch-bodies.js', 'js/sketch-checks.js', 'js/sketch-drawing.js', 'js/sketch-pdf.js']
 const ctx = {document}
-vm.runInNewContext(files.map(read).join('\n;\n') + ';this.sheets=ferroSheets;this.shapes=ferroInkShapes;this.draw=drawFerroSketch;this.openings=ferroOpenings;this.bodies=ferroBodies;this.frame=ferroFrame', ctx)
+vm.runInNewContext(files.map(read).join('\n;\n') + ';this.sheets=ferroSheets;this.shapes=ferroInkShapes;this.draw=drawFerroSketch;this.openings=ferroOpenings;this.bodies=ferroBodies;this.frame=ferroFrame;this.steel=ferroSteel', ctx)
 const {sheets} = ctx
 const plain = v => JSON.parse(JSON.stringify(v))
 
@@ -245,8 +245,9 @@ test('the table gives the totals first, then one block per part, without rows of
 })
 
 test('a bare drawing for a sheet carries no dimensions, levels or names of its own', () => {
+  // The one text a bare plan writes is the size of a door or gate, beside it in the wall.
   for (const [view, extra] of [['plan', {}], ['facade', {}], ['volume', {layer: 'drawing'}], ['volume', {layer: 'open'}]]) {
-    const texts = flat(print(view, {...extra, bare: true}).items).filter(i => i.type === 'text').map(i => i.value)
+    const texts = flat(print(view, {...extra, bare: true}).items).filter(i => i.type === 'text' && !/^(DØR|PORT) \d/.test(i.value)).map(i => i.value)
     assert.deepEqual(plain(texts), [], view + ' ' + (extra.layer || ''))
   }
   const open = print('volume', {layer: 'open', bare: true})
@@ -345,4 +346,79 @@ test('the printed plan drawing itself carries no axis tags: the sheet draws the 
   ctx.draw(svg, {...model({showAxes: false}), elevationWall: 'sideA', ink: true, legend: new Set()}, 'plan', -.64)
   const dump = n => n.tag + JSON.stringify(n.attrs) + n.children.map(dump).join('')
   assert.ok(!dump(svg).includes('data-axis-tag'))
+})
+
+// The printed plan as a building plan ---------------------------------------------------------------------------
+const hall50 = (extra = {}) => ({length: 50, width: 30, height: 8, roof: 'gable', rooms: [],
+  openings: [{type: 'door', count: 1, width: 1, height: 2.1, wall: 'front', x: 4}, {type: 'gate', count: 1, width: 5, height: 5, wall: 'front', x: 12}], ...extra})
+function sheetPlan(extra = {}) {
+  const svg = new Node('svg')
+  svg.replaceChildren = (...nodes) => { svg.children = nodes.flatMap(n => n.tag === '#fragment' ? n.children : [n]) }
+  ctx.draw(svg, {...model(hall50(extra)), elevationWall: 'sideA', ink: true, bare: true, legend: new Set(), showAxes: false}, 'plan', -.64)
+  const nodes = []
+  const walk = n => { nodes.push(n); n.children.forEach(walk) }
+  walk(svg)
+  return {svg, nodes, items: flat(ctx.shapes(svg))}
+}
+
+test('the printed plan shows every steel column standing on the level as a filled square', () => {
+  const {nodes, items} = sheetPlan()
+  const columns = nodes.filter(n => n.dataset.column)
+  const standing = ctx.steel.members(hall50()).filter(m => /column/i.test(m.kind) && m.a[2] <= 1e-6 && m.b[2] > .5)
+  assert.ok(standing.length > 0)
+  assert.equal(columns.length, standing.length, 'one square per column')
+  assert.ok(columns.every(n => n.tag === 'rect' && n.attrs.width === n.attrs.height && Number(n.attrs.width) > 0))
+  // At least 1 mm on paper when the sheet gives its scale (points per drawing unit).
+  const sized = sheetPlan({inkPt: .5}).nodes.filter(n => n.dataset.column)
+  assert.ok(sized.every(n => Number(n.attrs.width) * .5 >= 72 / 25.4 - 1e-9))
+  assert.ok(items.every(i => i.type !== 'path' || i.pts.every(q => q.every(Number.isFinite))), 'no NaN')
+  // A mezzanine's own columns end under its floor: they are not cut on the mezzanine plan.
+  const deck = {rooms: [{id: 1, level: 'deck', x: 10, y: 0, w: 12, d: 10, name: '', use: 'Lager', height: 3}]}
+  const kinds = sheetPlan({...deck, level: 'deck'}).nodes.filter(n => n.dataset.column).map(n => n.dataset.column)
+  assert.ok(kinds.length && !kinds.includes('deckColumn'))
+  assert.ok(sheetPlan(deck).nodes.some(n => n.dataset.column === 'deckColumn'), 'they stand on 1. etasje')
+})
+
+test('the printed plan draws sandwich walls outside the axes, broken at the openings, with door swings and sizes', () => {
+  const {svg, nodes, items} = sheetPlan()
+  assert.ok(!JSON.stringify(svg.children.map(n => n.attrs)).includes('NaN'))
+  const pens = new Set(items.filter(i => i.pen).map(i => i.pen))
+  for (const pen of ['cut', 'visible', 'thin']) assert.ok(pens.has(pen), pen)
+  // The outer line of the wall lies 0,15 m outside the axis rectangle; the inner line on it.
+  const lines = nodes.filter(n => n.attrs['data-pen'] === 'cut')
+  const xs = lines.flatMap(n => [Number(n.attrs.x1), Number(n.attrs.x2)]), inner = nodes.filter(n => n.dataset.hall !== undefined)
+  assert.ok(lines.length >= 4 && inner.length === 1)
+  const hallX = inner[0].attrs.points.split(' ').map(v => Number(v.split(',')[0]))
+  assert.ok(Math.min(...xs) < Math.min(...hallX) - 1e-6, 'outside the axes')
+  // The front gable is broken twice (a door and a gate): three pieces, each with its outer line.
+  const front = lines.filter(n => n.attrs.x1 === n.attrs.x2 && Math.abs(Number(n.attrs.x1) - Math.min(...xs)) < 1e-6)
+  assert.equal(front.length, 3)
+  const swing = nodes.filter(n => n.dataset.doorSwing !== undefined)
+  assert.equal(swing.length, 1, 'one door, one quarter arc')
+  assert.equal(swing[0].tag, 'polyline'); assert.equal(swing[0].attrs.points.split(' ').length, 9)
+  assert.equal(swing[0].attrs['data-pen'], 'thin')
+  assert.equal(nodes.filter(n => n.dataset.doorLeaf !== undefined).length, 1)
+  const gate = nodes.filter(n => n.dataset.gateLine !== undefined)
+  assert.equal(gate.length, 1); assert.ok(gate[0].attrs['stroke-dasharray'])
+  const texts = items.filter(i => i.type === 'text').map(i => i.value)
+  assert.deepEqual(plain(texts.sort()), ['DØR 1,0', 'PORT 5,0×5,0'])
+  // Windows: three thin lines through the wall each.
+  const windows = sheetPlan({openings: [{type: 'window', count: 2, width: 1.2, height: 1.2, wall: 'sideB', sill: 1.2}]}).nodes.filter(n => n.dataset.window !== undefined)
+  assert.equal(windows.length, 6)
+  assert.ok(windows.every(n => n.attrs['data-pen'] === 'thin'))
+})
+
+test('section A–A is cut through a bay near the middle and marked outside both long walls; the north arrow finds a free corner', () => {
+  const cuts = [0, 5.556, 11.111, 16.667, 22.222, 27.778, 33.333, 38.889, 44.444, 50]
+  const cut = plain(sheets.section(cuts, [{x0: 0, y0: 0, x1: 50, y1: 30}]))
+  assert.ok(Math.abs(cut.at - 25) < 1e-6, 'the middle bay')
+  assert.deepEqual(cut.marks.map(m => m.letter), ['A', 'A'])
+  assert.deepEqual(cut.marks.map(m => [m.y, m.dir]), [[0, -1], [30, 1]])
+  const away = plain(sheets.section(cuts, [{x0: 0, y0: 0, x1: 50, y1: 30}], v => Math.abs(v - 25) > 4))
+  assert.ok(Math.abs(away.at - 19.4445) < 1e-3 || Math.abs(away.at - 30.5555) < 1e-3, 'the next bay when the middle is taken')
+  assert.ok(!cuts.some(c => Math.abs(c - away.at) < 1), 'never on an axis')
+  assert.equal(sheets.section(cuts, []), null)
+  const field = {x0: 26, y0: 32, x1: 329, y1: 281}
+  assert.deepEqual(plain(sheets.northSpot(field, {x0: 40, y0: 60, x1: 300, y1: 250}, 4.5)), [field.x1 - 6.5, field.y0 + 10.5])
+  assert.deepEqual(plain(sheets.northSpot(field, {x0: 40, y0: 32, x1: 329, y1: 250}, 4.5)), [field.x0 + 6.5, field.y0 + 10.5], 'top right taken')
 })

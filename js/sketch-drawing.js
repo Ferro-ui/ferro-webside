@@ -291,6 +291,80 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
     }
     use('edge');
   }
+  // A plan on a printed sheet (js/sketch-pdf.js) is drawn as a building plan: the outer walls as a sandwich wall of
+  // SHEET_WALL outside the axis rectangle (two lines, a light fill between, the outer line heavier), the steel columns
+  // standing on the level as small black squares, and the openings in the wall with their swings and sizes.
+  // data-pen names the line's role; the sheet sets its weight on paper from it (cut, visible, thin).
+  const sheetPlan=plan && bare && !existing, SHEET_WALL=.15;
+  const penned=(tag,attrs,pen)=>element(tag,{...attrs,'data-pen':pen,'pointer-events':'none'});
+  const formatSize=v=>(Math.round(v*10)/10).toFixed(1).replace('.',',');
+  function sheetWalls() {
+    const T=SHEET_WALL, out=(w,t,d)=>wallPoint(w,t,0,d);
+    for(const w of Object.keys(ferroOpenings.walls)) {
+      const span=w.startsWith('side')?length:width;
+      let pieces=[[0,span]];
+      const cuts=[...(model.covered?.[w] || []),...placed.filter(o=>o.wall===w && planLevelOf(o)===level).map(o=>[o.start,o.end])];
+      for(const [u,v] of cuts) pieces=pieces.flatMap(([a,b])=>[[a,Math.min(b,u)],[Math.max(a,v),b]]).filter(([a,b])=>b-a>1e-6);
+      for(const [a,b] of pieces) {
+        // The corners belong to the long walls' fill; both outer lines run on to the outer corner.
+        const atStart=a<1e-6, atEnd=b>span-1e-6, side=w.startsWith('side');
+        const fa=side && atStart?-T:a, fb=side && atEnd?span+T:b, la=atStart?-T:a, lb=atEnd?span+T:b;
+        const fill=element('polygon',{points:[out(w,fa,0),out(w,fb,0),out(w,fb,T),out(w,fa,T)].map(q=>q.join(',')).join(' '),fill:'#e4e8ec',stroke:'none','pointer-events':'none'});
+        fill.dataset.wall='outer';
+        penned('line',{...seg(out(w,la,T),out(w,lb,T)),stroke:'#20395d','stroke-width':2.6,'stroke-linecap':'square'},'cut');
+        penned('line',{...seg(out(w,a,0),out(w,b,0)),stroke:'#20395d','stroke-width':1.8,'stroke-linecap':'square'},'visible');
+        for(const [t,end] of [[a,atStart],[b,atEnd]]) if(!end) penned('line',{...seg(out(w,t,0),out(w,t,T)),stroke:'#20395d','stroke-width':1.8},'visible');
+      }
+    }
+    use('wall');
+  }
+  // An opening in the sheet's wall: a window as three thin lines through the wall, a door as its leaf swung inwards a
+  // quarter turn with the arc it sweeps, a gate as a thin dashed line across. Doors and gates carry their size inside.
+  function sheetOpening(wall,op) {
+    const {start:a,end:b,type}=op, T=SHEET_WALL, q=(t,d)=>wallPoint(wall,t,0,d), stroke='#20395d';
+    const pts=list=>list.map(v=>v.join(',')).join(' ');
+    if(type==='window') {
+      for(const d of [0,T/2,T]) penned('line',{...seg(q(a,d),q(b,d)),stroke,'stroke-width':.9},'thin').dataset.window='';
+      use('pwindow');return;
+    }
+    const w=b-a, h=op.top-op.bottom;
+    let reach;
+    if(type==='door') {
+      const hinge=q(a,0), shut=q(b,0), leaf=q(a,-w);
+      penned('line',{...seg(hinge,leaf),stroke,'stroke-width':1.8},'visible').dataset.doorLeaf='';
+      penned('polyline',{points:pts(arc(hinge,shut,leaf)),fill:'none',stroke,'stroke-width':.9},'thin').dataset.doorSwing='';
+      use('pdoor');reach=w+.5;
+    } else {
+      penned('line',{...seg(q(a,T/2),q(b,T/2)),stroke,'stroke-width':.9,'stroke-dasharray':'5 3'},'thin').dataset.gateLine='';
+      use('pgate');reach=.9;
+    }
+    // The size beside the opening, inside the building: read along the wall from the middle of the opening.
+    const text=(type==='door'?'DØR '+formatSize(w):'PORT '+formatSize(w)+'×'+formatSize(h));
+    if(!(w>0 && h>0)) return;
+    const mid=(a+b)/2, from=q(mid,0), to=q(mid,-reach), dx=to[0]-from[0], dy=to[1]-from[1], size=9;
+    const flat=Math.abs(dx)>=Math.abs(dy);
+    const x=flat?to[0]:to[0], y=flat?to[1]+size*.35:to[1]+(dy>0?size*.9:-size*.25);
+    const anchor=flat?(dx>0?'start':'end'):'middle';
+    const n=element('text',{x,y,fill:'#20395d','font-family':'Helvetica Neue,Arial,sans-serif','font-size':size,'font-weight':400,'text-anchor':anchor,'pointer-events':'none'},text);
+    n.dataset.openingLabel=type;
+  }
+  // The steel columns that stand on this level (js/sketch-steel.js): a filled square of the profile's size, at least
+  // 1 mm on paper when the sheet tells its scale (model.inkPt: points per drawing unit).
+  function sheetColumns() {
+    if(!steelRules) return;
+    const lv=level || 'ground';
+    const z=lv==='ground'?0:lv==='deck'?Math.min(...levelRooms('deck').map(r=>zOf('deck',r)),Infinity):zOf(lv);
+    if(!Number.isFinite(z)) return;
+    const least=model.inkPt>0?(72/25.4)/model.inkPt:0;
+    for(const m of steelRules.members(model)) {
+      if(!/column/i.test(m.kind) || m.a[2]>z+1e-6 || Math.max(m.a[2],m.b[2])<z+.5) continue;
+      const [cx,cy]=p(m.a[0],m.a[1]), s=Math.max(Math.max(m.depth,m.width)*scale,least);
+      if(![cx,cy,s].every(Number.isFinite)) continue;
+      const n=element('rect',{x:cx-s/2,y:cy-s/2,width:s,height:s,fill:'#20395d',stroke:'none','pointer-events':'none'});
+      n.dataset.column=m.kind;
+    }
+    use('column');
+  }
   // Inner walls 0,1 m thick along the room edges of this level, with a gap and a swung leaf at each room's door.
   function innerWalls() {
     const fill=ink?'#20395d':'#5d7083', items=levelRooms(level);
@@ -343,6 +417,7 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
         // the door with its leaf swung inwards, the gate with a dashed line across.
         const inner=(t,d)=>wallPoint(wall,t,0,-d), jamb=Math.max(4/scale,.25);
         const band=(stroke,weight)=>element('line',{x1:q(a,0)[0],y1:q(a,0)[1],x2:q(b,0)[0],y2:q(b,0)[1],stroke,'stroke-width':weight});
+        if(sheetPlan) {sheetOpening(wall,op);continue;}
         if(type==='window') {planOpening(wall,op);use('pwindow');continue;}
         band('#fff',4.6);
         // On a sheet a door is its leaf and the arc it swings through; the wall line stops at the opening.
@@ -1138,7 +1213,7 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
   if (plan) {
     const shown=levelRooms(level), full=[p(0,0),p(length,0),p(length,width),p(0,width)];
     // On a sheet of several parts the caller draws the outer line and the junctions, so the parts' own edges stay unstroked.
-    const edge=bare && compose?'none':'#879bad';
+    const edge=(bare && compose) || sheetPlan?'none':'#879bad';
     if(level==='ground') {face(full,ink?'#fff':hallFill,edge,ink?2.2:1.2).dataset.hall='';if(ink && !existing) use('hall');}
     else {
       face(full,ink?'#fff':'#f2f5f8',edge,ink?2.2:1).dataset.plate='';
@@ -1164,7 +1239,8 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
     if(ink && !bare) aboveCut();
     for(const r of shown) roomSlab(r);
     if(!existing) {innerWalls();}
-    outerBands();
+    if(sheetPlan) {sheetWalls();sheetColumns();}
+    else outerBands();
     if(bare || !ink) aboveCut();
     // Stairs on the floor they start from, and dashed where they arrive, over the rooms.
     for(const s of stairs.filter(q=>q.from===level)) drawStair(s);
@@ -1783,7 +1859,8 @@ function drawFerroSketch(drawing, model, view, angle, interactive=false) {
     else label(x,y+(flip?17:-8),value,13);
   };
   if(!single && plan && bare) {
-    for(const e of ferroBodies.outline(rects)) line(g(...e.from),g(...e.to),list[e.body].existing?'#8d98a3':'#20395d',list[e.body].existing?.9:1.6).setAttribute('stroke-linecap','square');
+    // New parts draw their own outer walls (sheet walls); only a building that stands there already gets the thin grey line.
+    for(const e of ferroBodies.outline(rects)) if(list[e.body].existing) line(g(...e.from),g(...e.to),'#8d98a3',.9).setAttribute('stroke-linecap','square');
     for(const j of ferroBodies.junctions(rects)) {
       const a=ferroBodies.onSide(rects[j.a],j.side,j.lo), b=ferroBodies.onSide(rects[j.a],j.side,j.hi);
       line(g(...a),g(...b),'#20395d',.9,'8 3 2 3');use('junction');
