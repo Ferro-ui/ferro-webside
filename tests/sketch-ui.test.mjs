@@ -165,3 +165,9 @@ test('a room has its name, use, storey, size and place in the popover, and no zo
   assert.match(room, /data-room-duplicate>Dupliser</)
   for (const gone of ['zoneShare', 'Sonens andel', 'Etasjer i bygget', 'name="stories"', 'data-split', 'data-row', 'rowWall', 'deckDepth', 'loftWidth', 'sone']) assert.ok(!html.includes(gone), gone)
 })
+
+test('the editor has a field for own bay spacing and a button to reset it', () => {
+  assert.match(html, /<label class="sketch-field" data-bays>Akseavstander[^<]*<input[^>]*name="bays"/)
+  assert.match(html, /<button type="button" data-bays-reset>Jevnt fordelt<\/button>/)
+  assert.match(read('js/sketch.js'), /BODY_KEYS=\[[^\]]*'bays'/)
+})

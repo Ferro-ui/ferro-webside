@@ -6,6 +6,8 @@ import {read} from './helpers.mjs'
 // The geometry of a building made of several parts: where each part stands, where parts meet, what is left outside.
 const ctx = {}
 vm.runInNewContext(read('js/sketch-bodies.js') + ';this.bodies=ferroBodies', ctx)
+const fctx = {}
+vm.runInNewContext(read('js/sketch-frame.js') + ';this.frame=ferroFrame', fctx)
 const {bodies: B} = ctx
 const plain = v => JSON.parse(JSON.stringify(v))
 const main = {id: 1, turn: 0, length: 30, width: 15, height: 6}
@@ -104,4 +106,18 @@ test('one axis grid runs over all new parts: shared lines are one axis, an exist
   // Lines less than 0.1 m apart are one axis.
   const near = [{...main, length: 12, width: 6}, part({length: 6.05, width: 4, attach: {to: 1, side: 'sideA', offset: 0}})]
   assert.equal(plain(B.grid(near, B.layout(near), frame)).numbers.length, 4)
+})
+
+test('the merged grid honours a part\'s own bays', () => {
+  const list = [{...main, length: 22.8, width: 10, bays: [5.4, 6, 6, 5.4]}]
+  const g = plain(B.grid(list, B.layout(list), fctx.frame))
+  assert.deepEqual(g.numbers.map(n => [n.label, n.at]), [['1', 0], ['2', 5.4], ['3', 11.4], ['4', 17.4], ['5', 22.8]])
+})
+
+test('a turned part with bays contributes letters at the custom spacing', () => {
+  const list = [{...main, length: 12, width: 6}, part({turn: 1, length: 22.8, width: 4, bays: [5.4, 6, 6, 5.4], attach: {to: 1, side: 'back', offset: 0}})]
+  const g = plain(B.grid(list, B.layout(list), fctx.frame))
+  const at = g.letters.map(n => n.at)
+  const r = plain(B.layout(list))[1]
+  for (const t of [0, 5.4, 11.4, 17.4, 22.8]) assert.ok(at.some(a => Math.abs(a - (r.y0 + t)) < .06), 'letter at ' + t)
 })

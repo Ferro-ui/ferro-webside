@@ -12,7 +12,7 @@ ferroSketchLink.whenReady(linked => {
   const dimensions = [['length','lengde'],['width','bredde'],['height','hoyde']];
   const state = {
     ...Object.fromEntries(dimensions.map(([prop,name])=>[prop,field(name).valueAsNumber])),
-    parts:{},roof:'gable',...ferroSketchState.envelope,cover:ferroSketchState.coverDefault,
+    parts:{},bays:null,roof:'gable',...ferroSketchState.envelope,cover:ferroSketchState.coverDefault,
     scope:[],comment:'',openings:[],rooms:[],
     // The concrete base wall (betongbrystning) at the foot of the outer walls: on unless the visitor takes it away.
     base:true
@@ -21,7 +21,7 @@ ferroSketchLink.whenReady(linked => {
   // A building is one or more parts (js/sketch-bodies.js). The part being edited, active, keeps its fields on state itself,
   // so every popover and drag works on it unchanged; the others wait in bodies until they are selected.
   // bodies[0] is the main building from step 1. Links and the summary read a canonical copy (exportState).
-  const BODY_KEYS=['length','width','height','roof','ridgeRise','floor2','floor3','cover','wallColor','base','openings','rooms','parts'];
+  const BODY_KEYS=['length','width','height','roof','ridgeRise','floor2','floor3','cover','wallColor','base','openings','rooms','parts','bays'];
   const bodies=[{id:1,turn:0,existing:false,attach:null}];
   let active=0;
   const choices = {roof:['gable','mono','flat']};
@@ -44,6 +44,8 @@ ferroSketchLink.whenReady(linked => {
         input.value = saved[prop];
         if (input.validity.valid) state[prop] = input.valueAsNumber;
       }
+      // Own bays along the length, kept only while they still add up.
+      state.bays=ferroFrame.custom({length:state.length,bays:saved.bays});
       for (const [prop,options] of Object.entries(choices)) if (options.includes(saved[prop])) state[prop]=saved[prop];
       state.rooms=savedRooms(saved,state);
       // Older sketches marked automatic building-type suggestions with customOpenings:false; only manual openings are kept.
@@ -72,6 +74,7 @@ ferroSketchLink.whenReady(linked => {
       ridgeRise:Number.isFinite(raw.ridgeRise) && raw.ridgeRise>=.1 && raw.ridgeRise<=30?raw.ridgeRise:null,
       cover:ferroSketchState.cover(raw),wallColor:ferroColors.valid('wall',raw.wallColor)?raw.wallColor:state.wallColor,
       base:raw.base!==false,parts:ferroMassing.restore(raw.parts)};
+    b.bays=raw.existing===true?null:ferroFrame.custom({length:b.length,bays:raw.bays});
     for(const k of ['floor2','floor3']) if(floorOk(raw[k])) b[k]=raw[k];
     b.rooms=b.existing?[]:savedRooms(raw,b);
     b.openings=ferroOpenings.restore({openings:Array.isArray(raw.openings)?raw.openings:[]},b);
@@ -189,7 +192,11 @@ ferroSketchLink.whenReady(linked => {
     for(const s of ferroStairs.place(m)) lines.push(ferroStairs.describe(s,ferroStairs.target(m,s.to),k=>lower(side(k))));
     return lines;
   }
-  function update() {render();persist();}
+  function update() {
+    // Own bays only count while they add up to the length: a resize resets them to even.
+    if(state.bays && !ferroFrame.custom(state)) {state.bays=null;field('bays').value='';field('bays').setCustomValidity('');}
+    render();persist();
+  }
   // Puts the active part's fields back in its place in bodies.
   function stash() {const b=bodies[active];for(const k of BODY_KEYS) b[k]=state[k];}
   // Every part with its own fields, the active one included.
@@ -205,6 +212,7 @@ ferroSketchLink.whenReady(linked => {
     for(const k of BODY_KEYS) state[k]=bodies[active][k];
     for(const [prop,name] of dimensions) field(name).value=state[prop];
     field('ridgeRise').value=state.ridgeRise ?? '';
+    field('bays').value=state.bays?ferroFrame.format(state.bays):'';field('bays').setCustomValidity('');
     for(const input of root.querySelectorAll('[name=wallColor]')) input.checked=input.value===state.wallColor;
     field('baseWall').checked=state.base!==false;
     if(!shownFloors().includes(level)) level='ground';
@@ -373,7 +381,7 @@ ferroSketchLink.whenReady(linked => {
     const [ex,ey]=side==='sideA' || side==='sideB'?[along,out]:[out,along];
     const [length,width]=turn%2?[ey,ex]:[ex,ey];
     const body={id:Math.max(...list.map(b=>b.id))+1,turn,existing,attach:{to:parent.id,side,offset:0},length,width,height:parent.height,roof,ridgeRise:null,
-      cover:parent.cover,wallColor:parent.wallColor,base:!existing,openings:[],rooms:[],parts:{}};
+      cover:parent.cover,wallColor:parent.wallColor,base:!existing,openings:[],rooms:[],parts:{},bays:null};
     const [lo,hi]=ferroBodies.range(r,side,along);
     const tries=[ferroBodies.snap(r,side,along,at-along/2),lo,hi,(lo+hi)/2];
     const offset=tries.find(o=>ferroBodies.valid([...list,{...body,attach:{...body.attach,offset:o}}]));
@@ -956,6 +964,8 @@ ferroSketchLink.whenReady(linked => {
     // One switch for the steel frame; the shell opens by itself while a room inside is selected.
     layer=steel?'steel':interior?'open':'shell';
     find('[data-elevation]').hidden=view!=='facade';
+    for(const n of root.querySelectorAll('[data-bays],[data-bays-actions]')) n.hidden=!!bodies[active].existing;
+    field('bays').placeholder=ferroFrame.format(ferroFrame.spacing(state))+' (jevnt)';
     find('[data-rise]').hidden=state.roof!=='gable';field('ridgeRise').placeholder=fmt.format(ferroRooms.ridgeRise(state))+' (skisse)';
     root.querySelectorAll('[data-roof]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.roof===state.roof));
     root.querySelectorAll('[data-cover]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.cover===state.cover));
@@ -2130,6 +2140,15 @@ ferroSketchLink.whenReady(linked => {
     if(sel?.kind==='opening' && view==='facade') field('elevation').value=globalWall(state.openings[sel.group].wall);
     render();pinAbove();
   });
+  // Bay lengths along the length: parsed on change, kept only when they fit the length. Empty = even.
+  field('bays').onchange=e=>{
+    const list=ferroFrame.parse(e.target.value);
+    const bad=list===null?'Skriv akseavstander i meter, for eksempel 5,4 + 6 + 6 + 5,4.':list.length?ferroFrame.problem(list,state.length):'';
+    e.target.setCustomValidity(bad);
+    if(bad) {e.target.reportValidity();return;}
+    state.bays=list.length?list:null;update();
+  };
+  find('[data-bays-reset]').onclick=()=>{state.bays=null;field('bays').value='';field('bays').setCustomValidity('');update();};
   field('ridgeRise').oninput=e=>{if(e.target.validity.valid){state.ridgeRise=e.target.value?e.target.valueAsNumber:null;update();}};
   // What a tap on the drawing means when it hits no opening or room: a wing or terrace, the roof, or a wall.
   // With several parts, the nearest part under the tap: a tap on another part makes it the active one.

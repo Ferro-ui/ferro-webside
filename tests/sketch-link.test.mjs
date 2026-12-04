@@ -65,3 +65,8 @@ test('whenReady starts at once without a link, and with null for a bad link', as
   assert.equal(linked.width, 15)
   assert.equal(await new Promise(resolve => whenReady(resolve, '?skisse=1zgarbage')), null)
 })
+
+test('own bays survive a link round-trip', async () => {
+  const withBays = {...sketch, length: 22.8, bays: [5.4, 6, 6, 5.4], bodies: [{id: 2, length: 18, bays: [6, 6, 6]}]}
+  for (const deflate of [true, false]) assert.deepEqual(plain(await decode(await encode(withBays, {deflate}))), withBays)
+})
