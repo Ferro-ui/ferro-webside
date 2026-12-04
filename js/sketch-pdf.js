@@ -138,6 +138,38 @@ const ferroSheets=(()=>{
     }
     return out;
   }
+  // The axes a plan shows, from the merged grid of the building (ferroBodies.grid) and the sides its chains dimension:
+  // the numbers on top (else bottom), the letters on the right (else left). With focus only the axes through that part
+  // stay, labelled as in the whole building. Each axis {at, label, far}: far is the edge (m) of the parts it runs through
+  // on the side away from its bubbles. A group {side, axes, cuts} (cuts ascending), or null when fewer than two axes.
+  function planAxes(grid,rects,focus,c) {
+    const pick=(list,side,far)=>{
+      const axes=list.filter(a=>!Number.isInteger(focus) || a.bodies.includes(focus))
+        .map(a=>({at:a.at,label:a.label,far:far(a.bodies.map(i=>rects[i]).filter(Boolean))})).sort((p,q)=>p.at-q.at);
+      return axes.length<2?null:{side,axes,cuts:axes.map(a=>a.at)};
+    };
+    const top=c?.top?'top':'bottom', right=c?.right?'right':'left';
+    const hi=k=>list=>Math.max(...list.map(r=>r[k])), lo=k=>list=>Math.min(...list.map(r=>r[k]));
+    return {numbers:pick(grid.numbers,top,top==='top'?hi('y1'):lo('y0')),letters:pick(grid.letters,right,right==='right'?lo('x0'):hi('x1'))};
+  }
+  // Which of the bubbles at paper positions (mm, along their side) go in a second row: none when each is at least d
+  // from the next, else every other one (0 first row, 1 second).
+  function bubbleRows(pos,d) {
+    const near=pos.some((v,i)=>i && Math.abs(v-pos[i-1])<d-1e-9);
+    return pos.map((v,i)=>near?i%2:0);
+  }
+  // The bubbles of one side: radius (3.2 mm, 2.2 when two rows still touch) and a row for each.
+  function bubbleLayout(pos) {
+    const rows=bubbleRows(pos,2*3.2+.6);
+    const tight=r=>rows.some(row=>row) && pos.some((v,i)=>i>1 && Math.abs(v-pos[i-2])<2*r+.6);
+    return {r:tight(3.2)?2.2:3.2,rows};
+  }
+  // The cuts of the axis tier of a dimension side, or null when there are none or they repeat another tier of c.
+  function axisTier(group,c) {
+    const same=(a,b)=>a.length===b.length && a.every((v,i)=>Math.abs(v-b[i])<.005);
+    if(!group || !c || (c.inner && same(group.cuts,c.cuts)) || (c.total && same(group.cuts,[c.cuts[0],c.cuts.at(-1)]))) return null;
+    return group.cuts;
+  }
   // Openings in the written description, one line per opening as the sketch lists them, grouped: equal openings
   // (type, size and wall) in the same part become one line with their count. Positions are left to the drawings;
   // a sill height stays when all share it, else its range is given.
@@ -193,7 +225,7 @@ const ferroSheets=(()=>{
   // The notes for the customer's sheet: what the building as drawn needs clarified, each said once.
   const sheetNotes=notes=>mergeNotes(notes.filter(n=>!history(n)));
   // One series of drawing numbers per kind of sheet; the sheets of a kind are numbered 01, 02 … in reading order.
-  const SERIES={summary:'00',plan:'10',facade:'20',section:'30',steel:'40',perspective:'90',open:'91',text:'99'};
+  const SERIES={summary:'00',plan:'20',section:'40',facade:'41',steel:'50',perspective:'60',open:'61',text:'99'};
   const number=(kind,i)=>'F-'+SERIES[kind]+'.'+String(i).padStart(2,'0');
   // The sheets of a sketch in reading order, each {kind, title, no, sheet, of, …}.
   // levels: [{level, title, focus?}] for the plans (focus: the one part a level concerns, drawn enlarged with a key plan);
@@ -288,7 +320,7 @@ const ferroSheets=(()=>{
     rows.push(...useRows());
     return rows;
   }
-  return {SCALES,scaleFor,flow,wrap,spread,figures,stack,jointStep,skyline,chains,groupOpenings,mergeNotes,sheetNotes,history,number,list,partsOf,levels,table};
+  return {SCALES,scaleFor,flow,wrap,spread,figures,stack,jointStep,skyline,chains,planAxes,bubbleRows,bubbleLayout,axisTier,groupOpenings,mergeNotes,sheetNotes,history,number,list,partsOf,levels,table};
 })();
 
 // A drawing made by js/sketch-drawing.js as a flat list of shapes and texts, in drawing units (the 720 × 440 sheet).
@@ -416,7 +448,7 @@ async function ferroSketchPdf(model,angle,brief,files,brand,review={rows:[],hint
   const wide=(value,size,font=regular)=>font.widthOfTextAtSize(safe(font,value),size)/mm;
   const tall=size=>size*.3528;
   // Line weights on paper (points): dimensions thin, their ticks a little heavier, witness lines thinnest.
-  const DIM=.3, TICK=.6, WITNESS=.25;
+  const DIM=.3, TICK=.6, WITNESS=.25, AXIS=rgb(.42,.5,.6), BUBBLE=3.2;
 
   // Drawings ------------------------------------------------------------------------------------------------
   // Text and line weights on paper do not follow the drawing's scale: drawing units give points by fixed factors.
@@ -539,12 +571,13 @@ async function ferroSketchPdf(model,angle,brief,files,brand,review={rows:[],hint
     pwindow:['Vindu',(x,y,p)=>{p.line(x,y,x+11,y,3.4,null,rgb(.84,.92,.97));p.line(x,y,x+11,y,.4);}],
     pdoor:['Dør',(x,y,p)=>{p.line(x,y-1.4,x,y+1.4,.8);p.line(x+8,y-1.4,x+8,y+1.4,.8);p.line(x,y,x+3.4,y+2.6,.6);}],
     pgate:['Port',(x,y,p)=>{p.line(x,y-1.4,x,y+1.4,.8);p.line(x+11,y-1.4,x+11,y+1.4,.8);p.line(x,y,x+11,y,.5,[2.5,1.5]);}],
+    axis:['Akse',(x,y,p)=>p.line(x,y,x+11,y,.2,[6,1.2,.6,1.2],AXIS)],
     dim:['Målelinje',(x,y,p)=>{p.line(x,y,x+11,y,DIM);for(const t of [x,x+11]) p.line(t-.9,y+.9,t+.9,y-.9,TICK);}],
     level:['Kotehøyde',(x,y,p)=>{p.line(x+2,y,x+11,y,DIM);p.tri(x+3.5,y);}],
   };
   const NOTES={
     summary:['Arealer er beregnet fra skissen.','Merknadene viser hva som må','avklares i tilbudsfasen.','Mål kontrolleres på stedet.'],
-    plan:['Mål i meter. Arealer i m².','Romplassering er veiledende.','Grunnlag: kundens byggskisse.','Mål kontrolleres på stedet.'],
+    plan:['Mål i meter. Arealer i m².','Rom og akser er veiledende;','endelig aksesystem fastsettes','i prosjektering.','Mål kontrolleres på stedet.'],
     facade:['Mål i meter. Koter i meter.','OK ferdig gulv = ±0,000.','Åpninger er vist omtrentlig.','Mål kontrolleres på stedet.'],
     perspective:['Mål i meter. Koter i meter.','OK ferdig gulv = ±0,000.','Grunnlag: kundens byggskisse.','Mål kontrolleres på stedet.'],
     open:['Veggene mot betrakteren er','tatt bort, slik at rom og','dekker synes.','Mål kontrolleres på stedet.'],
@@ -557,6 +590,7 @@ async function ferroSketchPdf(model,angle,brief,files,brand,review={rows:[],hint
     const box=(x,y,w,h,color,border=null,borderWidth=0)=>page.drawRectangle({x:toX(x),y:toY(y+h),width:w*mm,height:h*mm,...(color?{color}:{}),...(border?{borderColor:border,borderWidth}:{})});
     return {
       text,line,box,
+      circle:(x,y,r,color,border,borderWidth)=>page.drawCircle({x:toX(x),y:toY(y),size:r*mm,color,borderColor:border,borderWidth}),
       right:(x,y,value,size=9,font=regular,color=ink)=>{const v=safe(font,value);page.drawText(v,{x:toX(x)-font.widthOfTextAtSize(v,size),y:toY(y),size,font,color});},
       // Centred on (x, y): the middle of the text's height. up: turned a quarter, read from below. mask: a ground under it.
       centred:(x,y,value,size,font=regular,color=ink,{up=false,mask=null}={})=>{
@@ -608,21 +642,25 @@ async function ferroSketchPdf(model,angle,brief,files,brand,review={rows:[],hint
   const DSIZE=7, FIRST=7, LABEL=6.5;
   // How far a side's dimensions reach out from the building (mm), and where its outer tier lies.
   const reachOf=c=>!c?0:FIRST+(c.inner?4.6+3:0)+tall(DSIZE)+1.5;
+  // What the axes add on a side: their own tier of spacings, a row of bubbles and, when they crowd, a second row.
+  const axisReach=({tier,bubbles,stagger}={})=>(tier?7.6:0)+(bubbles?1+2*BUBBLE:0)+(stagger?2*BUBBLE+.6:0);
   // One side of dimension chains. side: top, bottom, left or right. at(m): paper position along the side of a cut in
   // metres; edge: paper position across the side of the building's outer edge; from(cut): where its witness line starts.
-  function chainSide(p,side,c,{at,edge,from}) {
+  function chainSide(p,side,c,{at,edge,from,axis=null}) {
     const horizontal=side==='top' || side==='bottom', out=side==='top' || side==='left'?-1:1;
+    // axis: the cuts of the axes, a tier of their own between the steps and the overall length, without witness lines.
     const tiers=[];
-    if(c.inner) tiers.push(c.cuts);
-    if(c.total) tiers.push([c.cuts[0],c.cuts.at(-1)]);
+    if(c.inner) tiers.push({cuts:c.cuts});
+    if(axis) tiers.push({cuts:axis,bare:true});
+    if(c.total) tiers.push({cuts:[c.cuts[0],c.cuts.at(-1)]});
     let d=FIRST, last=edge;
-    tiers.forEach(cuts=>{
+    tiers.forEach(({cuts,bare})=>{
       const pos=cuts.map(at), across=edge+out*d;
       const seg=pos.slice(1).map((v,i)=>[Math.min(pos[i],v),Math.max(pos[i],v)]);
       const values=cuts.slice(1).map((v,i)=>num(Math.abs(v-cuts[i])));
       const placed=ferroSheets.figures(seg,values.map(v=>wide(v,DSIZE)));
       // Witness lines from just off the building to just past the line; the line, its ticks and the figures.
-      cuts.forEach((cut,i)=>{
+      if(!bare) cuts.forEach((cut,i)=>{
         const start=from(cut)+out*1.5, end=across+out*1.2, a=pos[i];
         if(horizontal) p.line(a,start,a,end,WITNESS,null,thin); else p.line(start,a,end,a,WITNESS,null,thin);
       });
@@ -679,7 +717,8 @@ async function ferroSketchPdf(model,angle,brief,files,brand,review={rows:[],hint
   // Plans --------------------------------------------------------------------------------------------------------
   const SIDE_NAME={top:'Langside B',bottom:'Langside A',left:'Fremre gavl',right:'Bakre gavl'};
   // Paper margins round a plan of rectangles: its dimensions and the names of its sides.
-  const planMargins=c=>Object.fromEntries([['t','top'],['b','bottom'],['l','left'],['r','right']].map(([k,s])=>[k,reachOf(c[s])+6.5]));
+  const planMargins=(c,ax={})=>Object.fromEntries([['t','top'],['b','bottom'],['l','left'],['r','right']].map(([k,s])=>[k,reachOf(c[s])+axisReach(ax[s])+6.5]));
+  const grid=ferroBodies.grid(parts,rects,ferroFrame);
   const KEY=64;
   function planSheet(sheet) {
     const focus=Number.isInteger(sheet.focus)?sheet.focus:null;
@@ -694,11 +733,23 @@ async function ferroSketchPdf(model,angle,brief,files,brand,review={rows:[],hint
       box={x0:Math.min(box.x0,(g.x0-map.left)/sc),y0:Math.min(box.y0,(g.y0-map.top)/sc),x1:Math.max(box.x1,(g.x1-map.left)/sc),y1:Math.max(box.y1,(g.y1-map.top)/sc)};
     }
     const field=focus===null?FIELD:{...FIELD,x1:FIELD.x1-KEY-4};
-    const m=planMargins(c), fw=field.x1-field.x0, fh=field.y1-field.y0, w=box.x1-box.x0, h=box.y1-box.y0;
-    const n=ferroSheets.scaleFor([w,h],[fw,fh],m), s=1000/n;
+    // The axes of the plan: a group on one side of each direction; their tier of spacings unless it repeats another tier.
+    const axes=ferroSheets.planAxes(grid,rects,focus,c), groups={};
+    for(const g of [axes.numbers,axes.letters]) if(g) groups[g.side]=g;
+    const tier=Object.fromEntries(Object.entries(groups).map(([side,g])=>[side,ferroSheets.axisTier(g,c[side])]));
+    const fw=field.x1-field.x0, fh=field.y1-field.y0, w=box.x1-box.x0, h=box.y1-box.y0;
+    // Bubbles that crowd take a second row, which needs room; at a smaller scale they crowd more, so the margins grow only.
+    let n, s, m, stagger={};
+    for(let k=0;k<3;k++) {
+      m=planMargins(c,Object.fromEntries(Object.entries(groups).map(([side])=>[side,{tier:!!tier[side],bubbles:true,stagger:!!stagger[side]}])));
+      n=ferroSheets.scaleFor([w,h],[fw,fh],m);s=1000/n;
+      const more=Object.entries(groups).filter(([side,g])=>!stagger[side] && ferroSheets.bubbleRows(g.cuts.map(v=>v*s),2*BUBBLE+.6).some(Boolean));
+      if(!more.length) break;
+      for(const [side] of more) stagger[side]=true;
+    }
     const x0=field.x0+(fw-(w*s+m.l+m.r))/2+m.l, y0=field.y0+(fh-(h*s+m.t+m.b))/2+m.t;
     const X=xm=>x0+(xm-box.x0)*s, Y=ym=>y0+(ym-box.y0)*s;
-    const legend=[...drawing.legend,'dim'];
+    const legend=[...drawing.legend,'dim',...(Object.keys(groups).length?['axis']:[])];
     const {page,p}=sheetPage(sheet,{scale:'1:'+n,legend});
     let items=drawing.items;
     if(focus!==null) {
@@ -707,7 +758,7 @@ async function ferroSketchPdf(model,angle,brief,files,brand,review={rows:[],hint
       items=[{type:'clip',pts:[[u(r.x0-e),v(r.y0-e)],[u(r.x1+e),v(r.y0-e)],[u(r.x1+e),v(r.y1+e)],[u(r.x0-e),v(r.y1+e)]],items}];
     }
     paint(page,items,place(drawing,s,X(box.x0),Y(box.y0),box.x0,box.y0));
-    // Dimension chains and the names of the sides.
+    // Dimension chains, the axes with their bubbles and the names of the sides.
     const ends={};
     for(const side of ['top','bottom','left','right']) {
       const segs=ferroSheets.skyline(shown.filter(Boolean),side);
@@ -719,7 +770,27 @@ async function ferroSketchPdf(model,angle,brief,files,brand,review={rows:[],hint
         return side==='top' || side==='left'?Math.min(...near):Math.max(...near);
       };
       const at=v=>horizontal?X(v):Y(v);
-      ends[side]=c[side]?chainSide(p,side,c[side],{at,edge:outer,from}):outer+(side==='top' || side==='left'?-2:2);
+      ends[side]=c[side]?chainSide(p,side,c[side],{at,edge:outer,from,axis:tier[side]}):outer+(side==='top' || side==='left'?-2:2);
+      const g=groups[side];
+      if(g) {
+        // Dash-dot axis lines from just past the parts they run through to their bubbles: lines first, then the bubbles on top.
+        const sign=side==='top' || side==='left'?-1:1, pos=g.cuts.map(at), {r,rows}=ferroSheets.bubbleLayout(pos), pitch=2*r+.6;
+        const centre=ends[side]+sign*(1+r), reach=i=>centre+sign*rows[i]*pitch;
+        // The line breaks where the dimension chains run (their ticks mark the axes there), so no figure is crossed.
+        const run=(v,a,b)=>{if(sign*(b-a)>.3) horizontal?p.line(v,a,v,b,.18,[6,1.2,.6,1.2],AXIS):p.line(a,v,b,v,.18,[6,1.2,.6,1.2],AXIS);};
+        const gap=c[side]?ends[side]-sign*.4:null;
+        g.axes.forEach((a,i)=>{
+          const far=(horizontal?Y(a.far):X(a.far))-sign*3, end=reach(i)-sign*r, v=pos[i];
+          if(gap===null) run(v,far,end);
+          else {run(v,far,outer+sign*1.5);run(v,gap,end);}
+        });
+        g.axes.forEach((a,i)=>{
+          const [cx,cy]=horizontal?[pos[i],reach(i)]:[reach(i),pos[i]];
+          p.circle(cx,cy,r,white,ink,.18);
+          p.centred(cx,cy,a.label,r<3?6:7.5,bold);
+        });
+        ends[side]=reach(rows.lastIndexOf(Math.max(...rows)))+sign*r;
+      }
       const mid=horizontal?(X(box.x0)+X(box.x1))/2:(Y(box.y0)+Y(box.y1))/2, name=SIDE_NAME[side].toUpperCase();
       const off=(side==='top' || side==='left'?-1:1)*(2.2+tall(LABEL)/2);
       if(horizontal) p.centred(mid,ends[side]+off,name,LABEL,bold,muted);

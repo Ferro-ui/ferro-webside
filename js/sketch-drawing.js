@@ -162,7 +162,7 @@ function drawFerroBody(drawing, model, view, angle, interactive=false) {
   if(steelView && groundDims) for(let i=0;i<3;i++) {
     const s=fit().scale, o=project(0,0,0), unit=q=>Math.hypot(q[0]-o[0],q[1]-o[1])*s;
     const alongX=unit(project(1,0,0)), alongY=unit(project(0,1,0));
-    tagRow.numbers=length/bays*alongX<TAG?ROW:0;
+    tagRow.numbers=Math.min(...stations.slice(1).map((x,i)=>x-stations[i]))*alongX<TAG?ROW:0;
     tagRow.letters=width/(columns.length-1)*alongY<TAG?ROW:0;
     dimY=nearY+sy*Math.max(offset(nearY?'sideA':'sideB'),reach(nearY?'sideA':'sideB')+(40*tagK+tagRow.numbers)/alongY);
     dimX=nearX+sx*Math.max(offset(nearX?'back':'front'),reach(nearX?'back':'front')+(40*tagK+tagRow.letters)/alongX);

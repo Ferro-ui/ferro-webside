@@ -18,13 +18,13 @@ const document = {createElementNS: (ns, tag) => new Node(tag), createDocumentFra
 const files = ['js/openings.js', 'js/zone-plan.js', 'js/room-plan.js', 'js/sketch-massing.js', 'js/sketch-frame.js', 'js/sketch-colors.js',
   'js/sketch-stairs.js', 'js/sketch-bodies.js', 'js/sketch-checks.js', 'js/sketch-drawing.js', 'js/sketch-pdf.js']
 const ctx = {document}
-vm.runInNewContext(files.map(read).join('\n;\n') + ';this.sheets=ferroSheets;this.shapes=ferroInkShapes;this.draw=drawFerroSketch;this.openings=ferroOpenings;this.bodies=ferroBodies', ctx)
+vm.runInNewContext(files.map(read).join('\n;\n') + ';this.sheets=ferroSheets;this.shapes=ferroInkShapes;this.draw=drawFerroSketch;this.openings=ferroOpenings;this.bodies=ferroBodies;this.frame=ferroFrame', ctx)
 const {sheets} = ctx
 const plain = v => JSON.parse(JSON.stringify(v))
 
 test('the default sketch gets one coherent series of drawing numbers in reading order', () => {
   const list = plain(sheets.list({facades: [[{wall: 'sideA', title: 'Langside A'}, {wall: 'sideB', title: 'Langside B'}], [{wall: 'front', title: 'Fremre gavl'}, {wall: 'back', title: 'Bakre gavl'}]]}))
-  assert.deepEqual(list.map(s => s.no), ['F-00.01', 'F-10.01', 'F-20.01', 'F-20.02', 'F-90.01', 'F-91.01', 'F-99.01'])
+  assert.deepEqual(list.map(s => s.no), ['F-00.01', 'F-20.01', 'F-41.01', 'F-41.02', 'F-60.01', 'F-61.01', 'F-99.01'])
   assert.deepEqual(list.map(s => s.title), ['Oppsummering', 'Plan · 1. etasje', 'Fasader · Langside A og Langside B',
     'Fasader · Fremre gavl og Bakre gavl', 'Perspektiv', 'Åpen modell', 'Prosjektopplysninger'])
   assert.deepEqual(list.map(s => s.sheet + '/' + s.of), ['1/7', '2/7', '3/7', '4/7', '5/7', '6/7', '7/7'])
@@ -32,8 +32,8 @@ test('the default sketch gets one coherent series of drawing numbers in reading 
 
 test('continuation sheets follow their own sheet and continue its series', () => {
   const list = plain(sheets.list({summaryPages: 2, textPages: 2, levels: [{level: 'ground', title: '1. etasje'}, {level: 'deck', title: 'Mesanin'}]}))
-  assert.deepEqual(list.map(s => s.no + ' ' + s.title), ['F-00.01 Oppsummering', 'F-00.02 Oppsummering, fortsetter', 'F-10.01 Plan · 1. etasje',
-    'F-10.02 Plan · Mesanin', 'F-90.01 Perspektiv', 'F-91.01 Åpen modell', 'F-99.01 Prosjektopplysninger', 'F-99.02 Prosjektopplysninger, fortsetter'])
+  assert.deepEqual(list.map(s => s.no + ' ' + s.title), ['F-00.01 Oppsummering', 'F-00.02 Oppsummering, fortsetter', 'F-20.01 Plan · 1. etasje',
+    'F-20.02 Plan · Mesanin', 'F-60.01 Perspektiv', 'F-61.01 Åpen modell', 'F-99.01 Prosjektopplysninger', 'F-99.02 Prosjektopplysninger, fortsetter'])
   assert.ok(list.every(s => s.of === list.length))
 })
 
@@ -227,8 +227,8 @@ test('notes: identical ones once, removed openings in one sentence, and what the
 test('the sheet list leaves out the open model without rooms and names a plan drawn for one part', () => {
   const list = plain(sheets.list({levels: [{level: 'ground', title: '1. etasje'}, {level: 'deck', title: 'Mesanin', focus: 1, focusTitle: 'Del 2'}],
     facades: [[{wall: 'sideA', title: 'Langside A'}], [{wall: 'sideB', title: 'Langside B'}]], open: false}))
-  assert.deepEqual(list.map(s => s.no + ' ' + s.title), ['F-00.01 Oppsummering', 'F-10.01 Plan · 1. etasje', 'F-10.02 Plan · Mesanin · Del 2',
-    'F-20.01 Fasade · Langside A', 'F-20.02 Fasade · Langside B', 'F-90.01 Perspektiv', 'F-99.01 Prosjektopplysninger'])
+  assert.deepEqual(list.map(s => s.no + ' ' + s.title), ['F-00.01 Oppsummering', 'F-20.01 Plan · 1. etasje', 'F-20.02 Plan · Mesanin · Del 2',
+    'F-41.01 Fasade · Langside A', 'F-41.02 Fasade · Langside B', 'F-60.01 Perspektiv', 'F-99.01 Prosjektopplysninger'])
   assert.equal(list[2].focus, 1)
 })
 
@@ -275,4 +275,74 @@ test('the table groups room area by use, biggest first, and gives BRA per storey
   const block = lines.slice(at + 1)
   assert.deepEqual(block.slice(0, 3), ['Kontor (4): 48 m²', 'Gang (1): 24 m²', 'Lager (1): 12 m²'].map(s => s.replace(/ (?=m²)/, ' ')))
   assert.ok(block.includes('BRA 1. etasje: 72 m²') && block.includes('Rom på mesanin: 12 m²'))
+})
+
+// Axes on the plans ---------------------------------------------------------------------------------------------
+const body = (extra = {}) => ({length: 24, width: 12, height: 6, turn: 0, ...extra})
+const axesOf = (bodies, rects, focus, c) => plain(sheets.planAxes(ctx.bodies.grid(bodies, rects, ctx.frame), rects, focus, c))
+const box = {x0: 0, y0: 0, x1: 24, y1: 12}
+const dimAll = {top: {}, bottom: {}, left: {}, right: {}}
+
+test('plan axes of one rectangle: numbers on top, letters on the right, the lines run to the far edge', () => {
+  const g = axesOf([body()], [box], null, dimAll)
+  assert.equal(g.numbers.side, 'top'); assert.equal(g.letters.side, 'right')
+  assert.deepEqual(g.numbers.cuts, [0, 6, 12, 18, 24])
+  assert.deepEqual(g.numbers.axes.map(a => a.label), ['1', '2', '3', '4', '5'])
+  assert.ok(g.numbers.axes.every(a => a.far === 12), 'the numbers hang from the top: their lines end at y1')
+  assert.ok(g.letters.axes.every(a => a.far === 0), 'the letters sit on the right: their lines end at x0')
+  assert.deepEqual(g.letters.axes.map(a => a.label).sort(), ['A', 'B', 'C'].slice(0, g.letters.axes.length))
+})
+
+test('plan axes follow the dimensioned side', () => {
+  const g = axesOf([body()], [box], null, {bottom: {}, left: {}})
+  assert.equal(g.numbers.side, 'bottom'); assert.equal(g.letters.side, 'left')
+  assert.ok(g.numbers.axes.every(a => a.far === 0) && g.letters.axes.every(a => a.far === 24))
+})
+
+test('a plan of one part keeps the labels of the whole building', () => {
+  const bodies = [body(), body({length: 12, width: 10})], rects = [box, {x0: 24, y0: 0, x1: 36, y1: 10}]
+  const all = axesOf(bodies, rects, null, dimAll), one = axesOf(bodies, rects, 1, dimAll)
+  assert.ok(all.numbers.axes.length > one.numbers.axes.length)
+  const labels = new Map(all.numbers.axes.map(a => [a.at, a.label]))
+  assert.ok(one.numbers.axes.every(a => labels.get(a.at) === a.label))
+  assert.equal(one.numbers.axes[0].label, labels.get(24))
+})
+
+test('an existing building brings no axes; fewer than two axes in a direction give none', () => {
+  assert.deepEqual(axesOf([body({existing: true})], [box], null, dimAll), {numbers: null, letters: null})
+  const bodies = [body(), body({length: 12, width: 10, existing: true})], rects = [box, {x0: 24, y0: 0, x1: 36, y1: 10}]
+  const g = axesOf(bodies, rects, null, dimAll)
+  assert.deepEqual(g.numbers.cuts, [0, 6, 12, 18, 24], 'only the new part')
+  assert.equal(axesOf(bodies, rects, 1, dimAll).numbers, null)
+})
+
+test('the line of an axis ends at the far edge of the parts it runs through, not the whole building', () => {
+  const bodies = [body(), body({length: 12, width: 8})], rects = [box, {x0: 4, y0: 12, x1: 16, y1: 20}]
+  const g = axesOf(bodies, rects, null, {top: {}, bottom: {}, left: {}, right: {}})
+  const far = at => g.numbers.axes.find(a => Math.abs(a.at - at) < .01).far
+  assert.equal(far(0), 12, 'a main axis ends at the main part')
+  assert.equal(far(16), 20, 'an axis through the wing reaches the wing')
+})
+
+test('bubbles stay in one row when they fit and alternate when they crowd', () => {
+  assert.deepEqual(plain(sheets.bubbleRows([0, 10, 20], 7)), [0, 0, 0])
+  assert.deepEqual(plain(sheets.bubbleRows([0, 5, 10], 7)), [0, 1, 0])
+  assert.equal(sheets.bubbleLayout([0, 10, 20]).r, 3.2)
+  assert.equal(sheets.bubbleLayout([0, 3, 6, 9]).r, 2.2, 'rows that still touch shrink the bubbles')
+})
+
+test('the spacing tier is left out when it repeats another tier', () => {
+  const one = {cuts: [0, 24]}, many = {cuts: [0, 6, 12, 18, 24]}
+  assert.equal(sheets.axisTier(one, {cuts: [0, 24], inner: false, total: true}), null)
+  assert.equal(sheets.axisTier(many, {cuts: [0, 6, 12, 18, 24], inner: true, total: true}), null)
+  assert.deepEqual(plain(sheets.axisTier(many, {cuts: [0, 24], inner: false, total: true})), [0, 6, 12, 18, 24])
+  assert.equal(sheets.axisTier(null, {cuts: [0, 24], total: true}), null)
+})
+
+test('the printed plan drawing itself carries no axis tags: the sheet draws the axes', () => {
+  const svg = new Node('svg')
+  svg.replaceChildren = (...nodes) => { svg.children = nodes.flatMap(n => n.tag === '#fragment' ? n.children : [n]) }
+  ctx.draw(svg, {...model({showAxes: false}), elevationWall: 'sideA', ink: true, legend: new Set()}, 'plan', -.64)
+  const dump = n => n.tag + JSON.stringify(n.attrs) + n.children.map(dump).join('')
+  assert.ok(!dump(svg).includes('data-axis-tag'))
 })
