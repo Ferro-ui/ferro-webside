@@ -21,7 +21,7 @@ ferroSketchLink.whenReady(linked => {
   // A building is one or more parts (js/sketch-bodies.js). The part being edited, active, keeps its fields on state itself,
   // so every popover and drag works on it unchanged; the others wait in bodies until they are selected.
   // bodies[0] is the main building from step 1. Links and the summary read a canonical copy (exportState).
-  const BODY_KEYS=['length','width','height','roof','ridgeRise','cover','wallColor','base','openings','rooms','parts'];
+  const BODY_KEYS=['length','width','height','roof','ridgeRise','floor2','floor3','cover','wallColor','base','openings','rooms','parts'];
   const bodies=[{id:1,turn:0,existing:false,attach:null}];
   let active=0;
   const choices = {roof:['gable','mono','flat']};
@@ -38,6 +38,7 @@ ferroSketchLink.whenReady(linked => {
     if (saved) {
       state.parts=ferroMassing.restore(saved.parts);
       if(Number.isFinite(saved.ridgeRise) && saved.ridgeRise>=.1 && saved.ridgeRise<=30) state.ridgeRise=saved.ridgeRise;
+      for(const k of ['floor2','floor3']) if(floorOk(saved[k])) state[k]=saved[k];
       for (const [prop,name] of dimensions) {
         const input = field(name);
         input.value = saved[prop];
@@ -57,6 +58,8 @@ ferroSketchLink.whenReady(linked => {
       state.comment=saved.comment;
     }
   } catch { /* The editor also works without browser storage. */ }
+  // A floor height of an upper storey set by the visitor (js/room-plan.js floorHeight): a number of metres, or nothing.
+  function floorOk(v) {return Number.isFinite(v) && v>=1 && v<=30;}
   // Rooms of a part from a link: today's rectangles, or the zones of an older sketch as rooms where the old plan drew them.
   function savedRooms(raw,part) {
     if(Array.isArray(raw.rooms)) return ferroRooms.restore(raw.rooms,part);
@@ -69,6 +72,7 @@ ferroSketchLink.whenReady(linked => {
       ridgeRise:Number.isFinite(raw.ridgeRise) && raw.ridgeRise>=.1 && raw.ridgeRise<=30?raw.ridgeRise:null,
       cover:ferroSketchState.cover(raw),wallColor:ferroColors.valid('wall',raw.wallColor)?raw.wallColor:state.wallColor,
       base:raw.base!==false,parts:ferroMassing.restore(raw.parts)};
+    for(const k of ['floor2','floor3']) if(floorOk(raw[k])) b[k]=raw[k];
     b.rooms=b.existing?[]:savedRooms(raw,b);
     b.openings=ferroOpenings.restore({openings:Array.isArray(raw.openings)?raw.openings:[]},b);
     return b;
@@ -610,6 +614,22 @@ ferroSketchLink.whenReady(linked => {
         r.height=before;e.target.value=fmt2(ferroRooms.floorHeight(state,'deck',r));
         addFlag('Mesaninen må ligge minst '+fmt.format(ferroRooms.CLEAR)+' m over eller under gulvet i etasjen ved siden av.');
       } else if(Math.abs(h-v)>1e-9) addFlag((v>hi?'Maks ':'Minst ')+fmt.format(v>hi?hi:lo)+' m'+(v>hi && r.level!=='deck'?': gulvet over eller veggen setter grensen.':'.'));
+    }
+    update();
+  };
+  // The floor of the selected room's storey: the whole storey moves. Empty: the storeys share the wall height evenly again.
+  // A floor that would bring a mezzanine within 2,2 m of the storey is not taken.
+  field('storeyFloor').onchange=e=>{
+    const r=selectedRoom();if(!r || (r.level!=='second' && r.level!=='third')) return;
+    const key=r.level==='second'?'floor2':'floor3', before=state[key], v=roomNumber(e), {lo,hi}=ferroRooms.floorRange(state,r.level);
+    if(e.target.value==='') delete state[key];
+    else if(Number.isFinite(v)) {
+      state[key]=round2(Math.max(lo,Math.min(hi,v)));
+      if(Math.abs(state[key]-v)>1e-9) addFlag((v>hi?'Maks ':'Minst ')+fmt.format(v>hi?hi:lo)+' m: hver etasje trenger minst '+fmt.format(ferroRooms.STOREY)+' m.');
+    }
+    if(ferroRooms.misfits(state).length>ferroRooms.misfits({...state,[key]:before}).length) {
+      if(before===undefined) delete state[key]; else state[key]=before;
+      addFlag('Etasjen må ligge minst '+fmt.format(ferroRooms.CLEAR)+' m over eller under mesaninen.');
     }
     update();
   };
@@ -1323,6 +1343,17 @@ ferroSketchLink.whenReady(linked => {
         put(input,'min',fmt2(lo));put(input,'max',fmt2(hi));input.required=r.level==='deck';
         input.placeholder=r.level==='deck'?'':'ca. '+fmt.format(ferroRooms.roomHeight(state,r))+' netto (automatisk)';
         setValue(input,Number.isFinite(r.height)?fmt2(r.height):r.level==='deck'?fmt2(ferroRooms.floorHeight(state,'deck',r)):'');
+      }
+      // Gulvet i 2. (3.) etasje: how high over 1. etasje the floor of the room's storey lies, for the whole storey.
+      const storeyBox=find('[data-storey-floor]');
+      storeyBox.hidden=r.level!=='second' && r.level!=='third';
+      if(!storeyBox.hidden) {
+        const input=field('storeyFloor'), {lo,hi}=ferroRooms.floorRange(state,r.level), key=r.level==='second'?'floor2':'floor3';
+        text(find('[data-storey-floor-label]'),'Gulvet i '+ferroRooms.titles[r.level]+' (m)');
+        put(input,'min',fmt2(lo));put(input,'max',fmt2(hi));
+        input.placeholder=fmt.format(Math.round(ferroRooms.floorHeight(state,r.level)*100)/100)+' (fordelt jevnt)';
+        input.title='Høyden fra gulvet i 1. etasje til gulvet i '+ferroRooms.titles[r.level]+'. Gjelder hele etasjen.';
+        setValue(input,Number.isFinite(state[key])?fmt2(ferroRooms.floorHeight(state,r.level)):'');
       }
       find('[data-loft-insulation]').hidden=r.level!=='loft';
       if(r.level==='loft') setValue(field('loftInsulation'),r.insulation || 'Avklares');

@@ -58,13 +58,28 @@ const ferroRooms=(()=>{
   }
   const storeyNeed=level=>STOREY*(storeys.indexOf(level)+1);
   const deckDefault=model=>Math.max(.5,Math.round(model.height/2*10)/10);
-  // Floor height of a level. The upper storeys share the wall height evenly between the storeys in use.
+  // Floor height of a level. The upper storeys share the wall height evenly between the storeys in use, unless the visitor
+  // set the floor of 2. etasje (model.floor2) or 3. etasje (model.floor3): a hall with an office part often has a tall
+  // 1. etasje (about 5 m) under a lower 2. etasje. A set floor that no longer fits the walls is kept within them.
   function floorHeight(model,level,item) {
     if(level==='ground') return 0;
     if(level==='deck') return Number.isFinite(item?.height)?item.height:deckDefault(model);
     if(level==='loft') return model.height;
-    const n=(model.rooms || []).some(r=>r.level==='third')?3:2;
-    return model.height*storeys.indexOf(level)/n;
+    const third=(model.rooms || []).some(r=>r.level==='third'), n=third?3:2, even=model.height*storeys.indexOf(level)/n;
+    if(level==='second') {
+      if(!Number.isFinite(model.floor2)) return even;
+      return Math.max(STOREY,Math.min(model.floor2,model.height-STOREY*(third?2:1)));
+    }
+    const second=floorHeight(model,'second');
+    const want=Number.isFinite(model.floor3)?model.floor3:Number.isFinite(model.floor2)?second+(model.height-second)/2:even;
+    return Math.max(second+STOREY,Math.min(want,model.height-STOREY));
+  }
+  // The floor heights a storey can be given: {lo, hi}, each storey at least 2,5 m high.
+  function floorRange(model,level) {
+    const third=(model.rooms || []).some(r=>r.level==='third');
+    if(level==='second') return {lo:STOREY,hi:Math.max(STOREY,model.height-STOREY*(third?2:1))};
+    const second=floorHeight(model,'second');
+    return {lo:second+STOREY,hi:Math.max(second+STOREY,model.height-STOREY)};
   }
   // A floor above a room takes 0,4 m of build-up (beams, deck and flooring) under its surface.
   const BUILDUP=.4, CLEAR=2.2, LOFT_HEAD=1.9;
@@ -454,6 +469,6 @@ const ferroRooms=(()=>{
     if(max>=3 && h>=size*lineH) return {size,lines:[name.slice(0,max-1)+'…']};
     return {size,lines:[]};
   }
-  return {BUILDUP,CLEAR,LOFT_HEAD,floorAbove,heightLimit,clash,misfits,roofAt,loftBand,loftUseful,loftArea,titles,order,smallUses,useFor,DOOR,doorOf,placeDoor,dragDoor,doorLine,reachable,wallRuns,onOuter,labelLines,storeys,uses,insulations,STOREY,MIN,STEP,SNAP,MAX,ridgeRise,color,label,names,allowed,storeyNeed,deckDefault,floorHeight,roomHeight,
+  return {BUILDUP,CLEAR,LOFT_HEAD,floorAbove,heightLimit,clash,misfits,roofAt,loftBand,loftUseful,loftArea,titles,order,smallUses,useFor,DOOR,doorOf,placeDoor,dragDoor,doorLine,reachable,wallRuns,onOuter,labelLines,storeys,uses,insulations,STOREY,MIN,STEP,SNAP,MAX,ridgeRise,color,label,names,allowed,storeyNeed,deckDefault,floorHeight,floorRange,roomHeight,
     inside,overlaps,fits,targets,snapPosition,snapEdge,reach,move,resize,freeSpot,largestFree,hall,levels,below,nextId,restore,fitInside,area};
 })();
